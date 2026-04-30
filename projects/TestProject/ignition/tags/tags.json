@@ -11,7 +11,7 @@
     },
     {
       "valueSource": "memory",
-      "name": "yesting",
+      "name": "heytgtf",
       "defaultValue": 100.0,
       "tagType": "AtomicTag",
       "dataType": "Float4"
