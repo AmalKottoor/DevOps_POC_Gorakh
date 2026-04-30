@@ -1,0 +1,277 @@
+{
+  "custom": {
+    "Alert_Path": "[UNS_POC_TAG]Edge Nodes/IgnitionEdgeUNS/CompanyName/FactoryName/LineName1/AreaName1/Cell1/001_Drying_Machine/Alarm_Metrics",
+    "Resource_Name": "001_Drying_Machine",
+    "activeAckCount": 0,
+    "activeCount": 0,
+    "activeUnackCount": 0,
+    "highestActiveName": "Clear"
+  },
+  "params": {
+    "payload": {
+      "Area": "AreaName1",
+      "Cell": "Cell1",
+      "Equipment": "",
+      "Final_Hirarchy": "",
+      "Line": "LineName1",
+      "Machine": "001_Drying_Machine",
+      "Organization": "CompanyName",
+      "Sensor_Info": "",
+      "Site": "FactoryName"
+    }
+  },
+  "propConfig": {
+    "custom.Alert_Path": {
+      "binding": {
+        "config": {
+          "path": "view.params.payload"
+        },
+        "transforms": [
+          {
+            "code": "\t\t\n\tparentPath \u003d system.tag.readBlocking(\"[default]TagHirarchy_ParentPath\")[0].value\t\n\tpath \u003d parentPath\n\thir \u003d [\"Organization\",\"Site\",\"Line\",\"Area\",\"Cell\",\"Machine\",\"Equipment\"]\n\tfor level in hir:\n\t\tif value[level] !\u003d \u0027\u0027:\n\t\t\tpath \u003d path +\"/\"+value[level]\n\tpath \u003d path +\u0027/Alarm_Metrics\u0027\n\treturn path",
+            "type": "script"
+          }
+        ],
+        "type": "property"
+      },
+      "persistent": true
+    },
+    "custom.Resource_Name": {
+      "binding": {
+        "config": {
+          "path": "view.custom.Alert_Path"
+        },
+        "transforms": [
+          {
+            "code": "\tresourceName \u003d value.split(\u0027/\u0027)[-2]\n\treturn resourceName",
+            "type": "script"
+          }
+        ],
+        "type": "property"
+      },
+      "persistent": true
+    },
+    "custom.activeAckCount": {
+      "binding": {
+        "config": {
+          "fallbackDelay": 2.5,
+          "mode": "indirect",
+          "references": {
+            "1": "{view.custom.Alert_Path}"
+          },
+          "tagPath": "{1}/activeAckCount"
+        },
+        "type": "tag"
+      },
+      "persistent": true
+    },
+    "custom.activeCount": {
+      "binding": {
+        "config": {
+          "struct": {
+            "c1": "{view.custom.activeAckCount}",
+            "c2": "{view.custom.activeUnackCount}"
+          },
+          "waitOnAll": true
+        },
+        "transforms": [
+          {
+            "expression": "{value}[\u0027c1\u0027]+{value}[\u0027c2\u0027]",
+            "type": "expression"
+          }
+        ],
+        "type": "expr-struct"
+      },
+      "persistent": true
+    },
+    "custom.activeUnackCount": {
+      "binding": {
+        "config": {
+          "fallbackDelay": 2.5,
+          "mode": "indirect",
+          "references": {
+            "1": "{view.custom.Alert_Path}"
+          },
+          "tagPath": "{1}/activeUnackCount"
+        },
+        "type": "tag"
+      },
+      "persistent": true
+    },
+    "custom.highestActiveName": {
+      "binding": {
+        "config": {
+          "fallbackDelay": 2.5,
+          "mode": "indirect",
+          "references": {
+            "1": "{view.custom.Alert_Path}"
+          },
+          "tagPath": "{1}/highestActiveName"
+        },
+        "transforms": [
+          {
+            "code": "\tif value \u003d\u003d None:\n\t\treturn \u0027Clear\u0027\n\treturn value",
+            "type": "script"
+          }
+        ],
+        "type": "tag"
+      },
+      "persistent": true
+    },
+    "params.payload": {
+      "paramDirection": "input",
+      "persistent": true
+    }
+  },
+  "props": {
+    "defaultSize": {
+      "height": 110,
+      "width": 250
+    }
+  },
+  "root": {
+    "children": [
+      {
+        "meta": {
+          "name": "Label"
+        },
+        "position": {
+          "basis": "60px"
+        },
+        "propConfig": {
+          "props.text": {
+            "binding": {
+              "config": {
+                "path": "view.custom.Resource_Name"
+              },
+              "type": "property"
+            }
+          }
+        },
+        "props": {
+          "style": {
+            "fontSize": 14,
+            "textAlign": "center"
+          },
+          "textStyle": {
+            "fontWeight": "bold",
+            "overflowWrap": "break-word"
+          }
+        },
+        "type": "ia.display.label"
+      },
+      {
+        "children": [
+          {
+            "meta": {
+              "name": "Label_0"
+            },
+            "position": {
+              "basis": "130px",
+              "display": false
+            },
+            "propConfig": {
+              "props.text": {
+                "binding": {
+                  "config": {
+                    "path": "view.custom.highestActiveName"
+                  },
+                  "type": "property"
+                }
+              }
+            },
+            "props": {
+              "style": {
+                "backgroundColor": "#8A8AFF",
+                "textAlign": "center"
+              },
+              "textStyle": {
+                "fontWeight": "bold"
+              }
+            },
+            "type": "ia.display.label"
+          },
+          {
+            "meta": {
+              "name": "Label"
+            },
+            "position": {
+              "basis": "121px"
+            },
+            "props": {
+              "style": {
+                "fontSize": 14
+              },
+              "text": "Current Alert Number"
+            },
+            "type": "ia.display.label"
+          },
+          {
+            "meta": {
+              "name": "Label_1"
+            },
+            "position": {
+              "basis": "70px"
+            },
+            "propConfig": {
+              "props.style.backgroundColor": {
+                "binding": {
+                  "config": {
+                    "path": "this.props.text"
+                  },
+                  "transforms": [
+                    {
+                      "code": "\tif value \u003e 0:\n\t\treturn \"#FF4747\"\n\telif value \u003c\u003d 0\t:\n\t\treturn \"#8AFF8A\"",
+                      "type": "script"
+                    }
+                  ],
+                  "type": "property"
+                }
+              },
+              "props.text": {
+                "binding": {
+                  "config": {
+                    "path": "view.custom.activeCount"
+                  },
+                  "type": "property"
+                }
+              }
+            },
+            "props": {
+              "style": {
+                "textAlign": "center"
+              },
+              "textStyle": {
+                "fontWeight": "bold"
+              }
+            },
+            "type": "ia.display.label"
+          }
+        ],
+        "meta": {
+          "name": "FlexContainer"
+        },
+        "position": {
+          "basis": "45px"
+        },
+        "props": {
+          "alignContent": "flex-start",
+          "justify": "space-evenly"
+        },
+        "type": "ia.container.flex"
+      }
+    ],
+    "meta": {
+      "name": "root"
+    },
+    "props": {
+      "alignContent": "space-between",
+      "direction": "column",
+      "style": {
+        "borderStyle": "solid",
+        "borderWidth": 1
+      }
+    },
+    "type": "ia.container.flex"
+  }
+}

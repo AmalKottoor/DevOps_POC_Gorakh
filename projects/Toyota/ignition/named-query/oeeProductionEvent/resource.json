@@ -1,0 +1,65 @@
+{
+  "scope": "DG",
+  "version": 2,
+  "restricted": false,
+  "overridable": true,
+  "files": [
+    "query.sql"
+  ],
+  "attributes": {
+    "useMaxReturnSize": false,
+    "autoBatchEnabled": false,
+    "fallbackValue": "",
+    "maxReturnSize": 100,
+    "cacheUnit": "SEC",
+    "type": "Query",
+    "enabled": true,
+    "cacheAmount": 1,
+    "cacheEnabled": false,
+    "database": "UNS_POC_DB",
+    "fallbackEnabled": false,
+    "lastModificationSignature": "952effcd4415c9e14acf6c6eaa0749928eb57a33cd928e838a6b3ea918c8f3f0",
+    "permissions": [
+      {
+        "zone": "",
+        "role": ""
+      }
+    ],
+    "lastModification": {
+      "actor": "admin",
+      "timestamp": "2026-01-10T08:02:36Z"
+    },
+    "parameters": [
+      {
+        "type": "Parameter",
+        "identifier": "entity_type",
+        "sqlType": 7
+      },
+      {
+        "type": "Parameter",
+        "identifier": "entity_id",
+        "sqlType": 7
+      },
+      {
+        "type": "Parameter",
+        "identifier": "ts",
+        "sqlType": 8
+      },
+      {
+        "type": "Parameter",
+        "identifier": "order_id",
+        "sqlType": 2
+      },
+      {
+        "type": "Parameter",
+        "identifier": "count_pulse",
+        "sqlType": 2
+      },
+      {
+        "type": "Parameter",
+        "identifier": "product_id",
+        "sqlType": 2
+      }
+    ]
+  }
+}

@@ -1,0 +1,65 @@
+{
+  "scope": "DG",
+  "version": 2,
+  "restricted": false,
+  "overridable": true,
+  "files": [
+    "query.sql"
+  ],
+  "attributes": {
+    "useMaxReturnSize": false,
+    "autoBatchEnabled": false,
+    "fallbackValue": "",
+    "maxReturnSize": 100,
+    "cacheUnit": "SEC",
+    "type": "Query",
+    "enabled": true,
+    "cacheAmount": 1,
+    "cacheEnabled": false,
+    "database": "UNS_POC_DB",
+    "fallbackEnabled": false,
+    "lastModificationSignature": "d1a159c2548b0269ccc5f6368c804bfb41b2451728179aa4af6b5f4f6aa2b14d",
+    "permissions": [
+      {
+        "zone": "",
+        "role": ""
+      }
+    ],
+    "lastModification": {
+      "actor": "arun",
+      "timestamp": "2026-01-08T15:13:25Z"
+    },
+    "parameters": [
+      {
+        "type": "Parameter",
+        "identifier": "enterprise",
+        "sqlType": 7
+      },
+      {
+        "type": "Parameter",
+        "identifier": "site",
+        "sqlType": 7
+      },
+      {
+        "type": "Parameter",
+        "identifier": "line",
+        "sqlType": 7
+      },
+      {
+        "type": "Parameter",
+        "identifier": "area",
+        "sqlType": 7
+      },
+      {
+        "type": "Parameter",
+        "identifier": "cell",
+        "sqlType": 7
+      },
+      {
+        "type": "Parameter",
+        "identifier": "machine",
+        "sqlType": 7
+      }
+    ]
+  }
+}

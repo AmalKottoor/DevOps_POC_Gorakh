@@ -1,0 +1,81 @@
+{
+  "scope": "DG",
+  "version": 2,
+  "restricted": false,
+  "overridable": true,
+  "files": [
+    "query.sql"
+  ],
+  "attributes": {
+    "useMaxReturnSize": false,
+    "autoBatchEnabled": false,
+    "fallbackValue": "",
+    "maxReturnSize": 100,
+    "cacheUnit": "SEC",
+    "type": "UpdateQuery",
+    "enabled": true,
+    "cacheAmount": 1,
+    "cacheEnabled": false,
+    "database": "UNS_POC_DB",
+    "fallbackEnabled": false,
+    "lastModificationSignature": "a2a7fb54bf11b50d94dfcfad7041f4ad5eb2ff04aec420a5373c8747c8c0e89c",
+    "permissions": [
+      {
+        "zone": "",
+        "role": ""
+      }
+    ],
+    "lastModification": {
+      "actor": "arun",
+      "timestamp": "2026-01-06T07:47:30Z"
+    },
+    "syntaxProvider": "class com.adbs.syntax.PostgreSQLSyntaxProvider",
+    "parameters": [
+      {
+        "type": "Parameter",
+        "identifier": "equipmenttagid",
+        "sqlType": 7
+      },
+      {
+        "type": "Parameter",
+        "identifier": "equipment",
+        "sqlType": 7
+      },
+      {
+        "type": "Parameter",
+        "identifier": "sensortagid",
+        "sqlType": 7
+      },
+      {
+        "type": "Parameter",
+        "identifier": "sensorname",
+        "sqlType": 7
+      },
+      {
+        "type": "Parameter",
+        "identifier": "sensortype",
+        "sqlType": 7
+      },
+      {
+        "type": "Parameter",
+        "identifier": "lowlimit",
+        "sqlType": 7
+      },
+      {
+        "type": "Parameter",
+        "identifier": "highlimit",
+        "sqlType": 7
+      },
+      {
+        "type": "Parameter",
+        "identifier": "unit",
+        "sqlType": 7
+      },
+      {
+        "type": "Parameter",
+        "identifier": "machineid",
+        "sqlType": 2
+      }
+    ]
+  }
+}

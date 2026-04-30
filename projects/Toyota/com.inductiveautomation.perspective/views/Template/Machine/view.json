@@ -1,0 +1,241 @@
+{
+  "custom": {
+    "Machine_Full_Path": "[UNS_POC_TAG]Edge Nodes/IgnitionEdgeUNS/CompanyName/FactoryName/LineName1/AreaName1/Cell1/001_Drying_Machine/001_Drying_Machine",
+    "Machine_Name": "001_Drying_Machine",
+    "Machine_Path": "[UNS_POC_TAG]Edge Nodes/IgnitionEdgeUNS/CompanyName/FactoryName/LineName1/AreaName1/Cell1/001_Drying_Machine",
+    "Machine_Process_Str": null,
+    "Machine_Status": "Product Entry Permitted"
+  },
+  "params": {
+    "payload": {
+      "Area": "AreaName1",
+      "Cell": "Cell1",
+      "Equipment": "",
+      "Final_Hirarchy": "",
+      "Line": "LineName1",
+      "Machine": "001_Drying_Machine",
+      "Organization": "CompanyName",
+      "Sensor_Info": "",
+      "Site": "FactoryName"
+    }
+  },
+  "propConfig": {
+    "custom.Machine_Full_Path": {
+      "binding": {
+        "config": {
+          "path": "view.params.payload"
+        },
+        "transforms": [
+          {
+            "code": "\tparentPath \u003d system.tag.readBlocking(\"[default]TagHirarchy_ParentPath\")[0].value\t\n\tpath \u003d parentPath\n\thir \u003d [\"Organization\",\"Site\",\"Line\",\"Area\",\"Cell\",\"Machine\",\"Equipment\"]\n\tfor level in hir:\n\t\tif value[level] !\u003d \u0027\u0027:\n\t\t\tpath \u003d path +\"/\"+value[level]\n\tpath \u003d path + \"/\"+value[\"Machine\"]\n\treturn path",
+            "type": "script"
+          }
+        ],
+        "type": "property"
+      },
+      "persistent": true
+    },
+    "custom.Machine_Name": {
+      "binding": {
+        "config": {
+          "path": "view.params.payload.Machine"
+        },
+        "type": "property"
+      },
+      "persistent": true
+    },
+    "custom.Machine_Path": {
+      "binding": {
+        "config": {
+          "path": "view.params.payload"
+        },
+        "transforms": [
+          {
+            "code": "\t\t\n\tparentPath \u003d system.tag.readBlocking(\"[default]TagHirarchy_ParentPath\")[0].value\t\n\tpath \u003d parentPath\n\thir \u003d [\"Organization\",\"Site\",\"Line\",\"Area\",\"Cell\",\"Machine\",\"Equipment\"]\n\tfor level in hir:\n\t\tif value[level] !\u003d \u0027\u0027:\n\t\t\tpath \u003d path +\"/\"+value[level]\n\treturn path",
+            "type": "script"
+          }
+        ],
+        "type": "property"
+      },
+      "persistent": true
+    },
+    "custom.Machine_Process_Str": {
+      "binding": {
+        "config": {
+          "fallbackDelay": 2.5,
+          "mode": "indirect",
+          "references": {
+            "1": "{view.custom.Machine_Full_Path}"
+          },
+          "tagPath": "{1}/Product_Process_Str"
+        },
+        "type": "tag"
+      },
+      "persistent": true
+    },
+    "custom.Machine_Status": {
+      "binding": {
+        "config": {
+          "fallbackDelay": 2.5,
+          "mode": "indirect",
+          "references": {
+            "1": "{view.custom.Machine_Full_Path}"
+          },
+          "tagPath": "{1}/Machine_Status_Str"
+        },
+        "transforms": [
+          {
+            "code": "\tif value \u003d\u003d \"\":\n\t\treturn \"Ready to Run\"\n\treturn value",
+            "type": "script"
+          }
+        ],
+        "type": "tag"
+      },
+      "persistent": true
+    },
+    "params.payload": {
+      "paramDirection": "input",
+      "persistent": true
+    }
+  },
+  "props": {
+    "defaultSize": {
+      "height": 300,
+      "width": 350
+    }
+  },
+  "root": {
+    "children": [
+      {
+        "meta": {
+          "name": "Label"
+        },
+        "position": {
+          "basis": "300px",
+          "grow": 1
+        },
+        "propConfig": {
+          "props.text": {
+            "binding": {
+              "config": {
+                "path": "view.custom.Machine_Name"
+              },
+              "type": "property"
+            }
+          }
+        },
+        "props": {
+          "style": {
+            "fontSize": 25,
+            "textAlign": "center"
+          },
+          "textStyle": {
+            "fontWeight": "bold"
+          }
+        },
+        "type": "ia.display.label"
+      },
+      {
+        "meta": {
+          "name": "Label_30"
+        },
+        "position": {
+          "basis": "100px",
+          "grow": 1
+        },
+        "propConfig": {
+          "props.text": {
+            "binding": {
+              "config": {
+                "path": "view.custom.Machine_Status"
+              },
+              "type": "property"
+            }
+          }
+        },
+        "props": {
+          "style": {
+            "borderStyle": "solid",
+            "fontWeight": "bold",
+            "marginBottom": 10,
+            "marginLeft": 20,
+            "marginRight": 20
+          },
+          "textStyle": {
+            "textAlign": "center"
+          }
+        },
+        "type": "ia.display.label"
+      }
+    ],
+    "events": {
+      "dom": {
+        "onClick": [
+          {
+            "config": {
+              "script": "\tsystem.perspective.print(\"Machine Click Event Executed\")\n\tcurPage \u003d self.page.props.path\n\tsystem.perspective.print(curPage)\n\tif curPage \u003d\u003d \u0027/Machine\u0027:\n\t\tnavView \u003d \u0027/Machine_Equipment\u0027\n\t\tnavPage \u003d \u0027Page/Equipment\u0027\n\telse :\n\t\tnavView \u003d \u0027/Machine\u0027\n\t\tnavPage \u003d \u0027Page/Machine\u0027\n\n\tpayload \u003d self.view.params.payload\n\n\tsystem.perspective.navigate(page \u003d navView)\n\tsystem.perspective.navigate(\n\t\tview \u003d navPage,\t\t\t\t\t# Perspective page view path\n\t    params\u003d {\"payload\": payload},   # Page URL parameters\n\t)"
+            },
+            "scope": "G",
+            "type": "script"
+          },
+          {
+            "config": {
+              "page": "/Machine"
+            },
+            "enabled": false,
+            "scope": "C",
+            "type": "nav"
+          },
+          {
+            "config": {
+              "params": {
+                "payload": "{view.params.payload}"
+              },
+              "view": "Page/Machine"
+            },
+            "enabled": false,
+            "scope": "C",
+            "type": "nav"
+          }
+        ]
+      }
+    },
+    "meta": {
+      "name": "root"
+    },
+    "propConfig": {
+      "custom.Status": {
+        "binding": {
+          "config": {
+            "path": "view.custom.Machine_Status"
+          },
+          "type": "property"
+        }
+      },
+      "props.style.backgroundColor": {
+        "binding": {
+          "config": {
+            "path": "this.custom.Status"
+          },
+          "transforms": [
+            {
+              "code": "\n\n\tred \t\u003d \"#FF0000\"#\"#FF0000\"\n\tgreen \t\u003d \"#00B050\" #\"#00A000\"\n\tblue \t\u003d \"#00B0F0\"\n\tyellow \t\u003d \"#FFFF00\"\n\tpurple \t\u003d \"#7030A0\"\n\t\n\tif value \u003d\u003d \u0027Alert\u0027:\n\t\treturn red  # , \"#FFFFFF\"   # red\n\telif value \u003d\u003d \u0027Running\u0027:\n\t\treturn  green\n\telif  value \u003d\u003d \u0027Product Entry Permitted\u0027 :\n\t\treturn blue # Light Blue\n\telif value \u003d\u003d \u0027Product Take Out Permitted\u0027:\n\t\treturn purple # Yellow\n\telif value \u003d\u003d \"Manual Mode\":\n\t\treturn yellow\n\telse:\n\t\treturn \u0027#C0C0C0\u0027",
+              "type": "script"
+            }
+          ],
+          "type": "property"
+        }
+      }
+    },
+    "props": {
+      "alignContent": "space-between",
+      "direction": "column",
+      "justify": "space-around",
+      "style": {
+        "borderStyle": "solid",
+        "borderWidth": 1
+      }
+    },
+    "type": "ia.container.flex"
+  }
+}

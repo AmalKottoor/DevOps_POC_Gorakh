@@ -1,0 +1,1448 @@
+{
+  "custom": {},
+  "params": {
+    "payload": {
+      "Area": "",
+      "Cell": "",
+      "Equipment": "",
+      "Final_Hirarchy": "",
+      "Line": "LineName1",
+      "Machine": "",
+      "Organization": "CompanyName",
+      "Sensor_Info": "",
+      "Site": "FactoryName"
+    }
+  },
+  "propConfig": {
+    "params.payload": {
+      "paramDirection": "input",
+      "persistent": true
+    }
+  },
+  "props": {
+    "defaultSize": {
+      "height": 900,
+      "width": 1100
+    }
+  },
+  "root": {
+    "children": [
+      {
+        "meta": {
+          "name": "Label"
+        },
+        "position": {
+          "basis": "45px",
+          "shrink": 0
+        },
+        "propConfig": {
+          "props.text": {
+            "binding": {
+              "config": {
+                "path": "view.params.payload"
+              },
+              "transforms": [
+                {
+                  "code": "\n\tpath \u003d value[\u0027Organization\u0027]\n\thir \u003d [\"Site\",\"Line\",\"Area\",\"Cell\",\"Machine\",\"Equipment\"]\n\tfor level in hir:\n\t\tif value[level] !\u003d \u0027\u0027:\n\t\t\tpath \u003d path+\u0027/\u0027+value[level]\n\t\n#\tif \"CompanyName/\" in path:\n#\t\tpath \u003d \"CompanyName/\"+path.split(\"CompanyName/\",1)[1]\n\treturn path",
+                  "type": "script"
+                }
+              ],
+              "type": "property"
+            }
+          }
+        },
+        "props": {
+          "style": {
+            "color": "#000048",
+            "fontSize": 18,
+            "fontWeight": "bold",
+            "paddingLeft": 10
+          }
+        },
+        "type": "ia.display.label"
+      },
+      {
+        "children": [
+          {
+            "meta": {
+              "name": "FlexRepeater"
+            },
+            "position": {
+              "basis": "300px",
+              "grow": 1
+            },
+            "propConfig": {
+              "props.instances": {
+                "binding": {
+                  "config": {
+                    "path": "view.params.payload"
+                  },
+                  "transforms": [
+                    {
+                      "code": "\tinstanceList \u003d MachineInstance.getMachineInstances(value)\n\treturn instanceList",
+                      "type": "script"
+                    }
+                  ],
+                  "type": "property"
+                }
+              }
+            },
+            "props": {
+              "elementStyle": {
+                "marginRight": 10
+              },
+              "path": "Template/Machine"
+            },
+            "type": "ia.display.flex-repeater"
+          }
+        ],
+        "meta": {
+          "name": "Top_FlexContainer"
+        },
+        "position": {
+          "basis": "315px",
+          "shrink": 0
+        },
+        "type": "ia.container.flex"
+      },
+      {
+        "children": [
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "meta": {
+                      "name": "DateTimeInput",
+                      "tooltip": {
+                        "style": {
+                          "borderColor": "#000048"
+                        }
+                      }
+                    },
+                    "position": {
+                      "height": 32,
+                      "width": 170,
+                      "x": 450.2,
+                      "y": 44
+                    },
+                    "propConfig": {
+                      "props.value": {
+                        "binding": {
+                          "config": {
+                            "path": "parent.custom.selectedDateFrom"
+                          },
+                          "type": "property"
+                        }
+                      }
+                    },
+                    "props": {
+                      "formattedValue": "Jan 16, 2026 12:00 AM",
+                      "placeholder": "Start Time",
+                      "style": {
+                        "borderColor": "#000048",
+                        "borderStyle": "solid",
+                        "borderWidth": 1
+                      }
+                    },
+                    "type": "ia.input.date-time-input"
+                  },
+                  {
+                    "meta": {
+                      "name": "Label_1"
+                    },
+                    "position": {
+                      "height": 32,
+                      "width": 154,
+                      "x": 450.2,
+                      "y": 6
+                    },
+                    "props": {
+                      "text": "From",
+                      "textStyle": {
+                        "color": "#000048"
+                      }
+                    },
+                    "type": "ia.display.label"
+                  },
+                  {
+                    "meta": {
+                      "name": "DateTimeInput_0"
+                    },
+                    "position": {
+                      "height": 32,
+                      "width": 170,
+                      "x": 630.2,
+                      "y": 44
+                    },
+                    "propConfig": {
+                      "props.value": {
+                        "binding": {
+                          "config": {
+                            "path": "parent.custom.selectedDateTo"
+                          },
+                          "type": "property"
+                        }
+                      }
+                    },
+                    "props": {
+                      "formattedValue": "Jan 16, 2026 7:05 PM",
+                      "placeholder": "End Time",
+                      "style": {
+                        "borderColor": "#000048",
+                        "borderStyle": "solid",
+                        "borderWidth": 1
+                      }
+                    },
+                    "type": "ia.input.date-time-input"
+                  },
+                  {
+                    "meta": {
+                      "name": "Label_2"
+                    },
+                    "position": {
+                      "height": 32,
+                      "width": 148,
+                      "x": 630.2,
+                      "y": 6
+                    },
+                    "props": {
+                      "text": "To",
+                      "textStyle": {
+                        "color": "#000048"
+                      }
+                    },
+                    "type": "ia.display.label"
+                  },
+                  {
+                    "events": {
+                      "dom": {
+                        "onClick": {
+                          "config": {
+                            "script": "\thir \u003d self.view.params.payload\n\tsite \u003d hir[\"Site\"]\n\tarea \u003d hir[\"Area\"]\n\tline \u003d hir[\"Line\"]\n\tcell \u003d hir[\"Cell\"]\n\tmachine \u003d hir[\"Machine\"]\n\tequipFilter \u003d self.getSibling(\"TextField\").props.text\n\tstartTime \u003d self.getSibling(\"DateTimeInput\").props.value\n\tendTime \u003d self.getSibling(\"DateTimeInput_0\").props.value\n#\tself.getSibling(\"TextArea\").props.text \u003d site+\" \" + area+\" \" +line+\" \"+ cell+\" \" +machine\n#\tparams \u003d {\"equipfilter\": equipFilter,\"starttime\": startTime,\"endtime\": endTime,\"site\": site}\n\tparams \u003d {\"equipfilter\": equipFilter,\"starttime\": startTime,\"endtime\": endTime,\"site\": site,\"area\": area,\"line\": line,\"cell\": cell,\"machine\": machine}\n\tDataset \u003d system.db.runNamedQuery(\"Alerts\", params)\n\tself.parent.parent.parent.getChild(\"Table\").props.data \u003d Dataset"
+                          },
+                          "scope": "G",
+                          "type": "script"
+                        }
+                      }
+                    },
+                    "meta": {
+                      "name": "Button_0"
+                    },
+                    "position": {
+                      "height": 34,
+                      "width": 87,
+                      "x": 810.2,
+                      "y": 43
+                    },
+                    "props": {
+                      "style": {
+                        "backgroundColor": "#000048"
+                      },
+                      "text": "Display"
+                    },
+                    "type": "ia.input.button"
+                  },
+                  {
+                    "meta": {
+                      "name": "TextField",
+                      "tooltip": {
+                        "style": {
+                          "borderColor": "#000048"
+                        }
+                      }
+                    },
+                    "position": {
+                      "height": 32,
+                      "width": 150,
+                      "x": 289.5,
+                      "y": 44
+                    },
+                    "props": {
+                      "placeholder": "Text to Filter",
+                      "style": {
+                        "borderColor": "#000048",
+                        "borderStyle": "solid",
+                        "borderWidth": 1
+                      }
+                    },
+                    "type": "ia.input.text-field"
+                  },
+                  {
+                    "meta": {
+                      "name": "Label_4"
+                    },
+                    "position": {
+                      "height": "auto",
+                      "width": "auto",
+                      "x": 289.5,
+                      "y": 11
+                    },
+                    "props": {
+                      "text": "Search Alerts",
+                      "textStyle": {
+                        "color": "#000048"
+                      }
+                    },
+                    "type": "ia.display.label"
+                  },
+                  {
+                    "events": {
+                      "dom": {
+                        "onClick": [
+                          {
+                            "config": {
+                              "draggable": true,
+                              "id": "hgS6h-cr",
+                              "modal": false,
+                              "overlayDismiss": false,
+                              "resizable": true,
+                              "showCloseIcon": true,
+                              "title": "Export To CSV",
+                              "type": "open",
+                              "viewParams": {
+                                "From": "{/root/Buttom_FlexContainer/HeaderRow/CoordinateContainer/DateTimeInput.props.value}",
+                                "To": "{/root/Buttom_FlexContainer/HeaderRow/CoordinateContainer/DateTimeInput_0.props.value}",
+                                "payload": "{view.params.payload}"
+                              },
+                              "viewPath": "PopUpScreen/ExportCSV",
+                              "viewportBound": false
+                            },
+                            "scope": "C",
+                            "type": "popup"
+                          },
+                          {
+                            "config": {
+                              "script": "\tdata \u003d self.parent.parent.parent.getChild(\"Table\").props.data\n\tcsvText \u003d system.dataset.toCSV(dataset\u003ddata)\n\tsystem.perspective.download(filename\u003d\"export.csv\", data\u003dcsvText, contentType\u003d\"text/csv\")\n"
+                            },
+                            "enabled": false,
+                            "scope": "G",
+                            "type": "script"
+                          }
+                        ]
+                      }
+                    },
+                    "meta": {
+                      "name": "Button"
+                    },
+                    "position": {
+                      "height": 34,
+                      "width": 87,
+                      "x": 950.67,
+                      "y": 43
+                    },
+                    "props": {
+                      "style": {
+                        "backgroundColor": "#000048"
+                      },
+                      "text": "Export CSV"
+                    },
+                    "type": "ia.input.button"
+                  }
+                ],
+                "custom": {
+                  "selectedDateFrom": {
+                    "$": [
+                      "ts",
+                      192,
+                      1768557942692
+                    ],
+                    "$ts": 1768489200000
+                  },
+                  "selectedDateTo": {
+                    "$": [
+                      "ts",
+                      192,
+                      1768557942692
+                    ],
+                    "$ts": 1768557942692
+                  }
+                },
+                "events": {
+                  "system": {
+                    "onStartup": {
+                      "config": {
+                        "script": "\tself.custom.selectedDateFrom \u003d system.date.midnight(system.date.now())\n\tself.custom.selectedDateTo \u003d system.date.now()\n\t\n\thir \u003d self.view.params.payload\n\tsite \u003d hir[\"Site\"]\n\tarea \u003d hir[\"Area\"]\n\tline \u003d hir[\"Line\"]\n\tcell \u003d hir[\"Cell\"]\n\tmachine \u003d hir[\"Machine\"]\n\tequipFilter \u003d self.getChild(\"TextField\").props.text\n\tstartTime \u003d self.getChild(\"DateTimeInput\").props.value\n\tendTime \u003d self.getChild(\"DateTimeInput_0\").props.value\n#\tself.getSibling(\"TextArea\").props.text \u003d site+\" \" + area+\" \" +line+\" \"+ cell+\" \" +machine\n#\tparams \u003d {\"equipfilter\": equipFilter,\"starttime\": startTime,\"endtime\": endTime,\"site\": site}\n\tparams \u003d {\"equipfilter\": equipFilter,\"starttime\": startTime,\"endtime\": endTime,\"site\": site,\"area\": area,\"line\": line,\"cell\": cell,\"machine\": machine}\n\tDataset \u003d system.db.runNamedQuery(\"Alerts\", params)\n\tself.parent.parent.getChild(\"Table\").props.data \u003d Dataset"
+                      },
+                      "scope": "G",
+                      "type": "script"
+                    }
+                  }
+                },
+                "meta": {
+                  "name": "CoordinateContainer"
+                },
+                "position": {
+                  "basis": "1059px",
+                  "grow": 1,
+                  "shrink": 0
+                },
+                "type": "ia.container.coord"
+              }
+            ],
+            "meta": {
+              "name": "HeaderRow"
+            },
+            "position": {
+              "basis": "85px",
+              "shrink": 0
+            },
+            "props": {
+              "alignContent": "flex-end"
+            },
+            "type": "ia.container.flex"
+          },
+          {
+            "events": {
+              "system": {
+                "onStartup": {
+                  "config": {
+                    "script": "\thir \u003d self.view.params.payload\n\tsite \u003d hir[\"Site\"]\n\tarea \u003d hir[\"Area\"]\n\tline \u003d hir[\"Line\"]\n\tcell \u003d hir[\"Cell\"]\n\tmachine \u003d hir[\"Machine\"]\n\tequipFilter \u003d self.parent.getChild(\"HeaderRow\").getChild(\"CoordinateContainer\").getChild(\"TextField\").props.text\n\tstartTime \u003d self.parent.getChild(\"HeaderRow\").getChild(\"CoordinateContainer\").getChild(\"DateTimeInput\").props.value\n\tendTime \u003d self.parent.getChild(\"HeaderRow\").getChild(\"CoordinateContainer\").getChild(\"DateTimeInput_0\").props.value\n\tparams \u003d {\"equipfilter\": equipFilter,\"starttime\": startTime,\"endtime\": endTime,\"site\": site,\"area\": area,\"line\": line,\"cell\": cell,\"machine\": machine}\n\tDataset \u003d system.db.runNamedQuery(\"Alerts\", params)\n#\tself.parent.parent.parent.getChild(\"Table\").props.data \u003d Dataset\n\tself.props.data \u003d Dataset"
+                  },
+                  "scope": "G",
+                  "type": "script"
+                }
+              }
+            },
+            "meta": {
+              "name": "Table"
+            },
+            "position": {
+              "basis": "360px",
+              "grow": 1
+            },
+            "props": {
+              "bodyStyle": {
+                "color": "#000048"
+              },
+              "cells": {
+                "style": {
+                  "borderColor": "#FFFFFF",
+                  "borderStyle": "solid",
+                  "borderWidth": 1,
+                  "padding": 5
+                }
+              },
+              "columns": [
+                {
+                  "align": "center",
+                  "boolean": "checkbox",
+                  "dateFormat": "MM/DD/YYYY",
+                  "editable": true,
+                  "field": "machine_name",
+                  "filter": {
+                    "boolean": {
+                      "condition": ""
+                    },
+                    "date": {
+                      "condition": "",
+                      "value": ""
+                    },
+                    "enabled": false,
+                    "number": {
+                      "condition": "",
+                      "value": ""
+                    },
+                    "string": {
+                      "condition": "",
+                      "value": ""
+                    },
+                    "visible": "on-hover"
+                  },
+                  "footer": {
+                    "align": "center",
+                    "justify": "left",
+                    "style": {
+                      "classes": ""
+                    },
+                    "title": ""
+                  },
+                  "header": {
+                    "align": "center",
+                    "justify": "left",
+                    "style": {
+                      "classes": ""
+                    },
+                    "title": "Machine Name"
+                  },
+                  "justify": "auto",
+                  "nullFormat": {
+                    "includeNullStrings": false,
+                    "nullFormatValue": "",
+                    "strict": false
+                  },
+                  "number": "value",
+                  "numberFormat": "0,0.##",
+                  "progressBar": {
+                    "bar": {
+                      "color": "",
+                      "style": {
+                        "classes": ""
+                      }
+                    },
+                    "max": 100,
+                    "min": 0,
+                    "track": {
+                      "color": "",
+                      "style": {
+                        "classes": ""
+                      }
+                    },
+                    "value": {
+                      "enabled": true,
+                      "format": "0,0.##",
+                      "justify": "center",
+                      "style": {
+                        "classes": ""
+                      }
+                    }
+                  },
+                  "render": "auto",
+                  "resizable": true,
+                  "sort": "none",
+                  "sortable": true,
+                  "strictWidth": false,
+                  "style": {
+                    "classes": ""
+                  },
+                  "toggleSwitch": {
+                    "color": {
+                      "selected": "",
+                      "unselected": ""
+                    }
+                  },
+                  "viewParams": {},
+                  "viewPath": "",
+                  "visible": true,
+                  "width": ""
+                },
+                {
+                  "align": "center",
+                  "boolean": "checkbox",
+                  "dateFormat": "MM/DD/YYYY",
+                  "editable": true,
+                  "field": "alerttype",
+                  "filter": {
+                    "boolean": {
+                      "condition": ""
+                    },
+                    "date": {
+                      "condition": "",
+                      "value": ""
+                    },
+                    "enabled": false,
+                    "number": {
+                      "condition": "",
+                      "value": ""
+                    },
+                    "string": {
+                      "condition": "",
+                      "value": ""
+                    },
+                    "visible": "on-hover"
+                  },
+                  "footer": {
+                    "align": "center",
+                    "justify": "left",
+                    "style": {
+                      "classes": ""
+                    },
+                    "title": ""
+                  },
+                  "header": {
+                    "align": "center",
+                    "justify": "left",
+                    "style": {
+                      "classes": ""
+                    },
+                    "title": "Alerts"
+                  },
+                  "justify": "auto",
+                  "nullFormat": {
+                    "includeNullStrings": false,
+                    "nullFormatValue": "",
+                    "strict": false
+                  },
+                  "number": "value",
+                  "numberFormat": "0,0.##",
+                  "progressBar": {
+                    "bar": {
+                      "color": "",
+                      "style": {
+                        "classes": ""
+                      }
+                    },
+                    "max": 100,
+                    "min": 0,
+                    "track": {
+                      "color": "",
+                      "style": {
+                        "classes": ""
+                      }
+                    },
+                    "value": {
+                      "enabled": true,
+                      "format": "0,0.##",
+                      "justify": "center",
+                      "style": {
+                        "classes": ""
+                      }
+                    }
+                  },
+                  "render": "auto",
+                  "resizable": true,
+                  "sort": "none",
+                  "sortable": true,
+                  "strictWidth": false,
+                  "style": {
+                    "classes": ""
+                  },
+                  "toggleSwitch": {
+                    "color": {
+                      "selected": "",
+                      "unselected": ""
+                    }
+                  },
+                  "viewParams": {},
+                  "viewPath": "",
+                  "visible": true,
+                  "width": ""
+                },
+                {
+                  "align": "center",
+                  "boolean": "checkbox",
+                  "dateFormat": "MM/DD/YYYY HH:mm:ss",
+                  "editable": true,
+                  "field": "occured_start_time",
+                  "filter": {
+                    "boolean": {
+                      "condition": ""
+                    },
+                    "date": {
+                      "condition": "",
+                      "value": ""
+                    },
+                    "enabled": false,
+                    "number": {
+                      "condition": "",
+                      "value": ""
+                    },
+                    "string": {
+                      "condition": "",
+                      "value": ""
+                    },
+                    "visible": "on-hover"
+                  },
+                  "footer": {
+                    "align": "center",
+                    "justify": "left",
+                    "style": {
+                      "classes": ""
+                    },
+                    "title": ""
+                  },
+                  "header": {
+                    "align": "center",
+                    "justify": "left",
+                    "style": {
+                      "classes": ""
+                    },
+                    "title": "Occured Start Time"
+                  },
+                  "justify": "auto",
+                  "nullFormat": {
+                    "includeNullStrings": false,
+                    "nullFormatValue": "",
+                    "strict": false
+                  },
+                  "number": "value",
+                  "numberFormat": "0,0.##",
+                  "progressBar": {
+                    "bar": {
+                      "color": "",
+                      "style": {
+                        "classes": ""
+                      }
+                    },
+                    "max": 100,
+                    "min": 0,
+                    "track": {
+                      "color": "",
+                      "style": {
+                        "classes": ""
+                      }
+                    },
+                    "value": {
+                      "enabled": true,
+                      "format": "0,0.##",
+                      "justify": "center",
+                      "style": {
+                        "classes": ""
+                      }
+                    }
+                  },
+                  "render": "auto",
+                  "resizable": true,
+                  "sort": "none",
+                  "sortable": true,
+                  "strictWidth": false,
+                  "style": {
+                    "classes": ""
+                  },
+                  "toggleSwitch": {
+                    "color": {
+                      "selected": "",
+                      "unselected": ""
+                    }
+                  },
+                  "viewParams": {},
+                  "viewPath": "",
+                  "visible": true,
+                  "width": ""
+                },
+                {
+                  "align": "center",
+                  "boolean": "checkbox",
+                  "dateFormat": "MM/DD/YYYY HH:mm:ss",
+                  "editable": true,
+                  "field": "occured_end_time",
+                  "filter": {
+                    "boolean": {
+                      "condition": ""
+                    },
+                    "date": {
+                      "condition": "",
+                      "value": ""
+                    },
+                    "enabled": false,
+                    "number": {
+                      "condition": "",
+                      "value": ""
+                    },
+                    "string": {
+                      "condition": "",
+                      "value": ""
+                    },
+                    "visible": "on-hover"
+                  },
+                  "footer": {
+                    "align": "center",
+                    "justify": "left",
+                    "style": {
+                      "classes": ""
+                    },
+                    "title": ""
+                  },
+                  "header": {
+                    "align": "center",
+                    "justify": "left",
+                    "style": {
+                      "classes": ""
+                    },
+                    "title": "Occured End Time"
+                  },
+                  "justify": "auto",
+                  "nullFormat": {
+                    "includeNullStrings": false,
+                    "nullFormatValue": "",
+                    "strict": false
+                  },
+                  "number": "value",
+                  "numberFormat": "0,0.##",
+                  "progressBar": {
+                    "bar": {
+                      "color": "",
+                      "style": {
+                        "classes": ""
+                      }
+                    },
+                    "max": 100,
+                    "min": 0,
+                    "track": {
+                      "color": "",
+                      "style": {
+                        "classes": ""
+                      }
+                    },
+                    "value": {
+                      "enabled": true,
+                      "format": "0,0.##",
+                      "justify": "center",
+                      "style": {
+                        "classes": ""
+                      }
+                    }
+                  },
+                  "render": "auto",
+                  "resizable": true,
+                  "sort": "none",
+                  "sortable": true,
+                  "strictWidth": false,
+                  "style": {
+                    "classes": ""
+                  },
+                  "toggleSwitch": {
+                    "color": {
+                      "selected": "",
+                      "unselected": ""
+                    }
+                  },
+                  "viewParams": {},
+                  "viewPath": "",
+                  "visible": true,
+                  "width": ""
+                },
+                {
+                  "align": "center",
+                  "boolean": "checkbox",
+                  "dateFormat": "none",
+                  "editable": true,
+                  "field": "duration",
+                  "filter": {
+                    "boolean": {
+                      "condition": ""
+                    },
+                    "date": {
+                      "condition": "",
+                      "value": ""
+                    },
+                    "enabled": false,
+                    "number": {
+                      "condition": "",
+                      "value": ""
+                    },
+                    "string": {
+                      "condition": "",
+                      "value": ""
+                    },
+                    "visible": "on-hover"
+                  },
+                  "footer": {
+                    "align": "center",
+                    "justify": "left",
+                    "style": {
+                      "classes": ""
+                    },
+                    "title": ""
+                  },
+                  "header": {
+                    "align": "center",
+                    "justify": "left",
+                    "style": {
+                      "classes": ""
+                    },
+                    "title": "Duration"
+                  },
+                  "justify": "auto",
+                  "nullFormat": {
+                    "includeNullStrings": false,
+                    "nullFormatValue": "",
+                    "strict": false
+                  },
+                  "number": "value",
+                  "numberFormat": "0,0.##",
+                  "progressBar": {
+                    "bar": {
+                      "color": "",
+                      "style": {
+                        "classes": ""
+                      }
+                    },
+                    "max": 100,
+                    "min": 0,
+                    "track": {
+                      "color": "",
+                      "style": {
+                        "classes": ""
+                      }
+                    },
+                    "value": {
+                      "enabled": true,
+                      "format": "0,0.##",
+                      "justify": "center",
+                      "style": {
+                        "classes": ""
+                      }
+                    }
+                  },
+                  "render": "auto",
+                  "resizable": true,
+                  "sort": "none",
+                  "sortable": true,
+                  "strictWidth": false,
+                  "style": {
+                    "classes": ""
+                  },
+                  "toggleSwitch": {
+                    "color": {
+                      "selected": "",
+                      "unselected": ""
+                    }
+                  },
+                  "viewParams": {},
+                  "viewPath": "",
+                  "visible": true,
+                  "width": ""
+                },
+                {
+                  "align": "center",
+                  "boolean": "checkbox",
+                  "dateFormat": "MM/DD/YYYY",
+                  "editable": false,
+                  "field": "genai",
+                  "filter": {
+                    "boolean": {
+                      "condition": ""
+                    },
+                    "date": {
+                      "condition": "",
+                      "value": ""
+                    },
+                    "enabled": false,
+                    "number": {
+                      "condition": "",
+                      "value": ""
+                    },
+                    "string": {
+                      "condition": "",
+                      "value": ""
+                    },
+                    "visible": "on-hover"
+                  },
+                  "footer": {
+                    "align": "center",
+                    "justify": "left",
+                    "style": {
+                      "classes": ""
+                    },
+                    "title": ""
+                  },
+                  "header": {
+                    "align": "center",
+                    "justify": "left",
+                    "style": {
+                      "classes": ""
+                    },
+                    "title": "Cause And Fix Instruction"
+                  },
+                  "justify": "auto",
+                  "nullFormat": {
+                    "includeNullStrings": false,
+                    "nullFormatValue": "",
+                    "strict": false
+                  },
+                  "number": "value",
+                  "numberFormat": "0,0.##",
+                  "progressBar": {
+                    "bar": {
+                      "color": "",
+                      "style": {
+                        "classes": ""
+                      }
+                    },
+                    "max": 100,
+                    "min": 0,
+                    "track": {
+                      "color": "",
+                      "style": {
+                        "classes": ""
+                      }
+                    },
+                    "value": {
+                      "enabled": true,
+                      "format": "0,0.##",
+                      "justify": "center",
+                      "style": {
+                        "classes": ""
+                      }
+                    }
+                  },
+                  "render": "view",
+                  "resizable": true,
+                  "sort": "none",
+                  "sortable": true,
+                  "strictWidth": false,
+                  "style": {
+                    "classes": ""
+                  },
+                  "toggleSwitch": {
+                    "color": {
+                      "selected": "",
+                      "unselected": ""
+                    }
+                  },
+                  "viewParams": {},
+                  "viewPath": "Icon/CauseFixIcon",
+                  "visible": true,
+                  "width": ""
+                },
+                {
+                  "align": "center",
+                  "boolean": "checkbox",
+                  "dateFormat": "MM/DD/YYYY",
+                  "editable": false,
+                  "field": "payload",
+                  "filter": {
+                    "boolean": {
+                      "condition": ""
+                    },
+                    "date": {
+                      "condition": "",
+                      "value": ""
+                    },
+                    "enabled": false,
+                    "number": {
+                      "condition": "",
+                      "value": ""
+                    },
+                    "string": {
+                      "condition": "",
+                      "value": ""
+                    },
+                    "visible": "on-hover"
+                  },
+                  "footer": {
+                    "align": "center",
+                    "justify": "left",
+                    "style": {
+                      "classes": ""
+                    },
+                    "title": ""
+                  },
+                  "header": {
+                    "align": "center",
+                    "justify": "left",
+                    "style": {
+                      "classes": ""
+                    },
+                    "title": ""
+                  },
+                  "justify": "auto",
+                  "nullFormat": {
+                    "includeNullStrings": false,
+                    "nullFormatValue": "",
+                    "strict": false
+                  },
+                  "number": "value",
+                  "numberFormat": "0,0.##",
+                  "progressBar": {
+                    "bar": {
+                      "color": "",
+                      "style": {
+                        "classes": ""
+                      }
+                    },
+                    "max": 100,
+                    "min": 0,
+                    "track": {
+                      "color": "",
+                      "style": {
+                        "classes": ""
+                      }
+                    },
+                    "value": {
+                      "enabled": true,
+                      "format": "0,0.##",
+                      "justify": "center",
+                      "style": {
+                        "classes": ""
+                      }
+                    }
+                  },
+                  "render": "auto",
+                  "resizable": true,
+                  "sort": "none",
+                  "sortable": true,
+                  "strictWidth": false,
+                  "style": {
+                    "classes": ""
+                  },
+                  "toggleSwitch": {
+                    "color": {
+                      "selected": "",
+                      "unselected": ""
+                    }
+                  },
+                  "viewParams": {},
+                  "viewPath": "",
+                  "visible": false,
+                  "width": ""
+                }
+              ],
+              "data": {
+                "$": [
+                  "ds",
+                  192,
+                  1768557942698
+                ],
+                "$columns": [
+                  {
+                    "data": [
+                      "002_Drying_Machine",
+                      "001_Drying_Machine",
+                      "001_Drying_Machine",
+                      "001_Drying_Machine",
+                      "002_Drying_Machine",
+                      "001_Drying_Machine",
+                      "001_Drying_Machine",
+                      "002_Drying_Machine",
+                      "002_Drying_Machine",
+                      "002_Drying_Machine",
+                      "001_Drying_Machine",
+                      "002_Drying_Machine",
+                      "001_Drying_Machine",
+                      "001_Drying_Machine",
+                      "001_Drying_Machine",
+                      "002_Drying_Machine",
+                      "002_Drying_Machine",
+                      "001_Drying_Machine",
+                      "002_Drying_Machine",
+                      "001_Drying_Machine",
+                      "002_Drying_Machine",
+                      "001_Drying_Machine",
+                      "002_Drying_Machine",
+                      "001_Drying_Machine",
+                      "001_Drying_Machine",
+                      "002_Drying_Machine",
+                      "001_Drying_Machine",
+                      "002_Drying_Machine",
+                      "001_Drying_Machine",
+                      "002_Drying_Machine",
+                      "002_Drying_Machine",
+                      "001_Drying_Machine",
+                      "001_Drying_Machine",
+                      "001_Drying_Machine",
+                      "002_Drying_Machine"
+                    ],
+                    "name": "machine_name",
+                    "type": "String"
+                  },
+                  {
+                    "data": [
+                      "Compressor Alert",
+                      "Compressor Alert",
+                      "Exhaust Fan Overload Alert",
+                      "Blower Fan Overload Alert",
+                      "Blower Fan Overload Alert",
+                      "Hot_Air_Temperature High Alert",
+                      "Cooling Fan Overload Alert",
+                      "Cooling Fan Overload Alert",
+                      "Hot_Air_Temperature High Alert",
+                      "Inner_Pressure High Alert",
+                      "Inner_Pressure High Alert",
+                      "Compressor Alert",
+                      "Compressor Alert",
+                      "Exhaust Fan Overload Alert",
+                      "Blower Fan Overload Alert",
+                      "Blower Fan Overload Alert",
+                      "Cooling Fan Overload Alert",
+                      "Cooling Fan Overload Alert",
+                      "Hot_Air_Temperature High Alert",
+                      "Hot_Air_Temperature High Alert",
+                      "Air_Pressure High Alert",
+                      "Air_Pressure High Alert",
+                      "Inner_Pressure High Alert",
+                      "Inner_Pressure High Alert",
+                      "Compressor Alert",
+                      "Compressor Alert",
+                      "Exhaust Fan Overload Alert",
+                      "Blower Fan Overload Alert",
+                      "Blower Fan Overload Alert",
+                      "Air_Pressure High Alert",
+                      "Cooling Fan Overload Alert",
+                      "Air_Pressure High Alert",
+                      "Cooling Fan Overload Alert",
+                      "Hot_Air_Temperature High Alert",
+                      "Hot_Air_Temperature High Alert"
+                    ],
+                    "name": "alerttype",
+                    "type": "String"
+                  },
+                  {
+                    "data": [
+                      1768552160000,
+                      1768552160000,
+                      1768551920000,
+                      1768551680000,
+                      1768551680000,
+                      1768551590000,
+                      1768551590000,
+                      1768551590000,
+                      1768551590000,
+                      1768548288000,
+                      1768548288000,
+                      1768546708000,
+                      1768546708000,
+                      1768546468000,
+                      1768546228000,
+                      1768546228000,
+                      1768546138000,
+                      1768546138000,
+                      1768546138000,
+                      1768546138000,
+                      1768546138000,
+                      1768546138000,
+                      1768542836000,
+                      1768542836000,
+                      1768541995000,
+                      1768541995000,
+                      1768541755000,
+                      1768541515000,
+                      1768541515000,
+                      1768541425000,
+                      1768541425000,
+                      1768541425000,
+                      1768541425000,
+                      1768541425000,
+                      1768541425000
+                    ],
+                    "name": "occured_start_time",
+                    "type": "Date"
+                  },
+                  {
+                    "data": [
+                      1768552190000,
+                      1768552190000,
+                      1768551950000,
+                      1768551710000,
+                      1768551710000,
+                      1768551590000,
+                      1768551590000,
+                      1768551590000,
+                      1768551590000,
+                      1768548318000,
+                      1768548318000,
+                      1768546739000,
+                      1768546739000,
+                      1768546498000,
+                      1768546258000,
+                      1768546258000,
+                      1768546138000,
+                      1768546138000,
+                      1768546138000,
+                      1768546138000,
+                      1768546138000,
+                      1768546138000,
+                      1768542866000,
+                      1768542866000,
+                      1768542025000,
+                      1768542025000,
+                      1768541785000,
+                      1768541545000,
+                      1768541545000,
+                      1768541425000,
+                      1768541425000,
+                      1768541425000,
+                      1768541425000,
+                      1768541425000,
+                      1768541425000
+                    ],
+                    "name": "occured_end_time",
+                    "type": "Date"
+                  },
+                  {
+                    "data": [
+                      "0 days 0 hrs 0 mins 30 sec",
+                      "0 days 0 hrs 0 mins 30 sec",
+                      "0 days 0 hrs 0 mins 30 sec",
+                      "0 days 0 hrs 0 mins 30 sec",
+                      "0 days 0 hrs 0 mins 30 sec",
+                      "0 days 0 hrs 0 mins 0 sec",
+                      "0 days 0 hrs 0 mins 0 sec",
+                      "0 days 0 hrs 0 mins 0 sec",
+                      "0 days 0 hrs 0 mins 0 sec",
+                      "0 days 0 hrs 0 mins 30 sec",
+                      "0 days 0 hrs 0 mins 30 sec",
+                      "0 days 0 hrs 0 mins 31 sec",
+                      "0 days 0 hrs 0 mins 31 sec",
+                      "0 days 0 hrs 0 mins 30 sec",
+                      "0 days 0 hrs 0 mins 30 sec",
+                      "0 days 0 hrs 0 mins 30 sec",
+                      "0 days 0 hrs 0 mins 0 sec",
+                      "0 days 0 hrs 0 mins 0 sec",
+                      "0 days 0 hrs 0 mins 0 sec",
+                      "0 days 0 hrs 0 mins 0 sec",
+                      "0 days 0 hrs 0 mins 0 sec",
+                      "0 days 0 hrs 0 mins 0 sec",
+                      "0 days 0 hrs 0 mins 30 sec",
+                      "0 days 0 hrs 0 mins 30 sec",
+                      "0 days 0 hrs 0 mins 30 sec",
+                      "0 days 0 hrs 0 mins 30 sec",
+                      "0 days 0 hrs 0 mins 30 sec",
+                      "0 days 0 hrs 0 mins 30 sec",
+                      "0 days 0 hrs 0 mins 30 sec",
+                      "0 days 0 hrs 0 mins 0 sec",
+                      "0 days 0 hrs 0 mins 0 sec",
+                      "0 days 0 hrs 0 mins 0 sec",
+                      "0 days 0 hrs 0 mins 0 sec",
+                      "0 days 0 hrs 0 mins 0 sec",
+                      "0 days 0 hrs 0 mins 0 sec"
+                    ],
+                    "name": "duration",
+                    "type": "String"
+                  },
+                  {
+                    "data": [
+                      "",
+                      "",
+                      "",
+                      "",
+                      "",
+                      "",
+                      "",
+                      "",
+                      "",
+                      "",
+                      "",
+                      "",
+                      "",
+                      "",
+                      "",
+                      "",
+                      "",
+                      "",
+                      "",
+                      "",
+                      "",
+                      "",
+                      "",
+                      "",
+                      "",
+                      "",
+                      "",
+                      "",
+                      "",
+                      "",
+                      "",
+                      "",
+                      "",
+                      "",
+                      ""
+                    ],
+                    "name": "genai",
+                    "type": "String"
+                  },
+                  {
+                    "data": [
+                      "{\"enterprise\" : \"CompanyName\", \"site\" : \"FactoryName\", \"line\" : \"LineName1\", \"area\" : \"AreaName1\", \"cell\" : \"Cell2\", \"machine\" : \"002_Drying_Machine\", \"alerttype\" : \"Compressor Alert\"}",
+                      "{\"enterprise\" : \"CompanyName\", \"site\" : \"FactoryName\", \"line\" : \"LineName1\", \"area\" : \"AreaName1\", \"cell\" : \"Cell1\", \"machine\" : \"001_Drying_Machine\", \"alerttype\" : \"Compressor Alert\"}",
+                      "{\"enterprise\" : \"CompanyName\", \"site\" : \"FactoryName\", \"line\" : \"LineName1\", \"area\" : \"AreaName1\", \"cell\" : \"Cell1\", \"machine\" : \"001_Drying_Machine\", \"alerttype\" : \"Exhaust Fan Overload Alert\"}",
+                      "{\"enterprise\" : \"CompanyName\", \"site\" : \"FactoryName\", \"line\" : \"LineName1\", \"area\" : \"AreaName1\", \"cell\" : \"Cell1\", \"machine\" : \"001_Drying_Machine\", \"alerttype\" : \"Blower Fan Overload Alert\"}",
+                      "{\"enterprise\" : \"CompanyName\", \"site\" : \"FactoryName\", \"line\" : \"LineName1\", \"area\" : \"AreaName1\", \"cell\" : \"Cell2\", \"machine\" : \"002_Drying_Machine\", \"alerttype\" : \"Blower Fan Overload Alert\"}",
+                      "{\"enterprise\" : \"CompanyName\", \"site\" : \"FactoryName\", \"line\" : \"LineName1\", \"area\" : \"AreaName1\", \"cell\" : \"Cell1\", \"machine\" : \"001_Drying_Machine\", \"alerttype\" : \"Hot_Air_Temperature High Alert\"}",
+                      "{\"enterprise\" : \"CompanyName\", \"site\" : \"FactoryName\", \"line\" : \"LineName1\", \"area\" : \"AreaName1\", \"cell\" : \"Cell1\", \"machine\" : \"001_Drying_Machine\", \"alerttype\" : \"Cooling Fan Overload Alert\"}",
+                      "{\"enterprise\" : \"CompanyName\", \"site\" : \"FactoryName\", \"line\" : \"LineName1\", \"area\" : \"AreaName1\", \"cell\" : \"Cell2\", \"machine\" : \"002_Drying_Machine\", \"alerttype\" : \"Cooling Fan Overload Alert\"}",
+                      "{\"enterprise\" : \"CompanyName\", \"site\" : \"FactoryName\", \"line\" : \"LineName1\", \"area\" : \"AreaName1\", \"cell\" : \"Cell2\", \"machine\" : \"002_Drying_Machine\", \"alerttype\" : \"Hot_Air_Temperature High Alert\"}",
+                      "{\"enterprise\" : \"CompanyName\", \"site\" : \"FactoryName\", \"line\" : \"LineName1\", \"area\" : \"AreaName1\", \"cell\" : \"Cell2\", \"machine\" : \"002_Drying_Machine\", \"alerttype\" : \"Inner_Pressure High Alert\"}",
+                      "{\"enterprise\" : \"CompanyName\", \"site\" : \"FactoryName\", \"line\" : \"LineName1\", \"area\" : \"AreaName1\", \"cell\" : \"Cell1\", \"machine\" : \"001_Drying_Machine\", \"alerttype\" : \"Inner_Pressure High Alert\"}",
+                      "{\"enterprise\" : \"CompanyName\", \"site\" : \"FactoryName\", \"line\" : \"LineName1\", \"area\" : \"AreaName1\", \"cell\" : \"Cell2\", \"machine\" : \"002_Drying_Machine\", \"alerttype\" : \"Compressor Alert\"}",
+                      "{\"enterprise\" : \"CompanyName\", \"site\" : \"FactoryName\", \"line\" : \"LineName1\", \"area\" : \"AreaName1\", \"cell\" : \"Cell1\", \"machine\" : \"001_Drying_Machine\", \"alerttype\" : \"Compressor Alert\"}",
+                      "{\"enterprise\" : \"CompanyName\", \"site\" : \"FactoryName\", \"line\" : \"LineName1\", \"area\" : \"AreaName1\", \"cell\" : \"Cell1\", \"machine\" : \"001_Drying_Machine\", \"alerttype\" : \"Exhaust Fan Overload Alert\"}",
+                      "{\"enterprise\" : \"CompanyName\", \"site\" : \"FactoryName\", \"line\" : \"LineName1\", \"area\" : \"AreaName1\", \"cell\" : \"Cell1\", \"machine\" : \"001_Drying_Machine\", \"alerttype\" : \"Blower Fan Overload Alert\"}",
+                      "{\"enterprise\" : \"CompanyName\", \"site\" : \"FactoryName\", \"line\" : \"LineName1\", \"area\" : \"AreaName1\", \"cell\" : \"Cell2\", \"machine\" : \"002_Drying_Machine\", \"alerttype\" : \"Blower Fan Overload Alert\"}",
+                      "{\"enterprise\" : \"CompanyName\", \"site\" : \"FactoryName\", \"line\" : \"LineName1\", \"area\" : \"AreaName1\", \"cell\" : \"Cell2\", \"machine\" : \"002_Drying_Machine\", \"alerttype\" : \"Cooling Fan Overload Alert\"}",
+                      "{\"enterprise\" : \"CompanyName\", \"site\" : \"FactoryName\", \"line\" : \"LineName1\", \"area\" : \"AreaName1\", \"cell\" : \"Cell1\", \"machine\" : \"001_Drying_Machine\", \"alerttype\" : \"Cooling Fan Overload Alert\"}",
+                      "{\"enterprise\" : \"CompanyName\", \"site\" : \"FactoryName\", \"line\" : \"LineName1\", \"area\" : \"AreaName1\", \"cell\" : \"Cell2\", \"machine\" : \"002_Drying_Machine\", \"alerttype\" : \"Hot_Air_Temperature High Alert\"}",
+                      "{\"enterprise\" : \"CompanyName\", \"site\" : \"FactoryName\", \"line\" : \"LineName1\", \"area\" : \"AreaName1\", \"cell\" : \"Cell1\", \"machine\" : \"001_Drying_Machine\", \"alerttype\" : \"Hot_Air_Temperature High Alert\"}",
+                      "{\"enterprise\" : \"CompanyName\", \"site\" : \"FactoryName\", \"line\" : \"LineName1\", \"area\" : \"AreaName1\", \"cell\" : \"Cell2\", \"machine\" : \"002_Drying_Machine\", \"alerttype\" : \"Air_Pressure High Alert\"}",
+                      "{\"enterprise\" : \"CompanyName\", \"site\" : \"FactoryName\", \"line\" : \"LineName1\", \"area\" : \"AreaName1\", \"cell\" : \"Cell1\", \"machine\" : \"001_Drying_Machine\", \"alerttype\" : \"Air_Pressure High Alert\"}",
+                      "{\"enterprise\" : \"CompanyName\", \"site\" : \"FactoryName\", \"line\" : \"LineName1\", \"area\" : \"AreaName1\", \"cell\" : \"Cell2\", \"machine\" : \"002_Drying_Machine\", \"alerttype\" : \"Inner_Pressure High Alert\"}",
+                      "{\"enterprise\" : \"CompanyName\", \"site\" : \"FactoryName\", \"line\" : \"LineName1\", \"area\" : \"AreaName1\", \"cell\" : \"Cell1\", \"machine\" : \"001_Drying_Machine\", \"alerttype\" : \"Inner_Pressure High Alert\"}",
+                      "{\"enterprise\" : \"CompanyName\", \"site\" : \"FactoryName\", \"line\" : \"LineName1\", \"area\" : \"AreaName1\", \"cell\" : \"Cell1\", \"machine\" : \"001_Drying_Machine\", \"alerttype\" : \"Compressor Alert\"}",
+                      "{\"enterprise\" : \"CompanyName\", \"site\" : \"FactoryName\", \"line\" : \"LineName1\", \"area\" : \"AreaName1\", \"cell\" : \"Cell2\", \"machine\" : \"002_Drying_Machine\", \"alerttype\" : \"Compressor Alert\"}",
+                      "{\"enterprise\" : \"CompanyName\", \"site\" : \"FactoryName\", \"line\" : \"LineName1\", \"area\" : \"AreaName1\", \"cell\" : \"Cell1\", \"machine\" : \"001_Drying_Machine\", \"alerttype\" : \"Exhaust Fan Overload Alert\"}",
+                      "{\"enterprise\" : \"CompanyName\", \"site\" : \"FactoryName\", \"line\" : \"LineName1\", \"area\" : \"AreaName1\", \"cell\" : \"Cell2\", \"machine\" : \"002_Drying_Machine\", \"alerttype\" : \"Blower Fan Overload Alert\"}",
+                      "{\"enterprise\" : \"CompanyName\", \"site\" : \"FactoryName\", \"line\" : \"LineName1\", \"area\" : \"AreaName1\", \"cell\" : \"Cell1\", \"machine\" : \"001_Drying_Machine\", \"alerttype\" : \"Blower Fan Overload Alert\"}",
+                      "{\"enterprise\" : \"CompanyName\", \"site\" : \"FactoryName\", \"line\" : \"LineName1\", \"area\" : \"AreaName1\", \"cell\" : \"Cell2\", \"machine\" : \"002_Drying_Machine\", \"alerttype\" : \"Air_Pressure High Alert\"}",
+                      "{\"enterprise\" : \"CompanyName\", \"site\" : \"FactoryName\", \"line\" : \"LineName1\", \"area\" : \"AreaName1\", \"cell\" : \"Cell2\", \"machine\" : \"002_Drying_Machine\", \"alerttype\" : \"Cooling Fan Overload Alert\"}",
+                      "{\"enterprise\" : \"CompanyName\", \"site\" : \"FactoryName\", \"line\" : \"LineName1\", \"area\" : \"AreaName1\", \"cell\" : \"Cell1\", \"machine\" : \"001_Drying_Machine\", \"alerttype\" : \"Air_Pressure High Alert\"}",
+                      "{\"enterprise\" : \"CompanyName\", \"site\" : \"FactoryName\", \"line\" : \"LineName1\", \"area\" : \"AreaName1\", \"cell\" : \"Cell1\", \"machine\" : \"001_Drying_Machine\", \"alerttype\" : \"Cooling Fan Overload Alert\"}",
+                      "{\"enterprise\" : \"CompanyName\", \"site\" : \"FactoryName\", \"line\" : \"LineName1\", \"area\" : \"AreaName1\", \"cell\" : \"Cell1\", \"machine\" : \"001_Drying_Machine\", \"alerttype\" : \"Hot_Air_Temperature High Alert\"}",
+                      "{\"enterprise\" : \"CompanyName\", \"site\" : \"FactoryName\", \"line\" : \"LineName1\", \"area\" : \"AreaName1\", \"cell\" : \"Cell2\", \"machine\" : \"002_Drying_Machine\", \"alerttype\" : \"Hot_Air_Temperature High Alert\"}"
+                    ],
+                    "name": "payload",
+                    "type": "String"
+                  }
+                ]
+              },
+              "dragOrderable": false,
+              "headerStyle": {
+                "backgroundColor": "#000048",
+                "borderStyle": "none",
+                "color": "#FFFFFF",
+                "outlineColor": "#FAFAFB",
+                "outlineStyle": "double",
+                "outlineWidth": "1"
+              },
+              "rows": {
+                "striped": {
+                  "color": {
+                    "even": "#CBCBCF",
+                    "odd": "#E7E7E9"
+                  }
+                }
+              },
+              "selection": {
+                "enableColumnSelection": true,
+                "style": {
+                  "color": "#000048"
+                }
+              }
+            },
+            "type": "ia.display.table"
+          }
+        ],
+        "meta": {
+          "name": "Buttom_FlexContainer"
+        },
+        "position": {
+          "basis": "457px",
+          "grow": 1
+        },
+        "props": {
+          "direction": "column"
+        },
+        "type": "ia.container.flex"
+      },
+      {
+        "meta": {
+          "name": "TextArea_0"
+        },
+        "position": {
+          "basis": "40px",
+          "display": false
+        },
+        "propConfig": {
+          "props.text": {
+            "binding": {
+              "config": {
+                "path": "view.params.payload"
+              },
+              "type": "property"
+            }
+          }
+        },
+        "type": "ia.input.text-area"
+      }
+    ],
+    "events": {
+      "system": {
+        "onStartup": {
+          "config": {
+            "script": "\tself.view.params.payload \u003d self.session.custom.payload"
+          },
+          "enabled": false,
+          "scope": "G",
+          "type": "script"
+        }
+      }
+    },
+    "meta": {
+      "name": "root"
+    },
+    "props": {
+      "direction": "column"
+    },
+    "type": "ia.container.flex"
+  }
+}

@@ -1,0 +1,70 @@
+{
+  "scope": "DG",
+  "version": 2,
+  "restricted": false,
+  "overridable": true,
+  "files": [
+    "query.sql"
+  ],
+  "attributes": {
+    "useMaxReturnSize": false,
+    "autoBatchEnabled": false,
+    "fallbackValue": "",
+    "maxReturnSize": 100,
+    "cacheUnit": "SEC",
+    "type": "Query",
+    "enabled": true,
+    "cacheAmount": 1,
+    "cacheEnabled": false,
+    "database": "UNS_POC_DB",
+    "fallbackEnabled": false,
+    "lastModificationSignature": "d03254a7f3038c7b202cab419f9948c508a34a5b386d2148bfd5486af2f72dc2",
+    "permissions": [
+      {
+        "zone": "",
+        "role": ""
+      }
+    ],
+    "lastModification": {
+      "actor": "admin",
+      "timestamp": "2026-01-10T02:03:53Z"
+    },
+    "parameters": [
+      {
+        "type": "Parameter",
+        "identifier": "entity_type",
+        "sqlType": 7
+      },
+      {
+        "type": "Parameter",
+        "identifier": "entity_id",
+        "sqlType": 7
+      },
+      {
+        "type": "Parameter",
+        "identifier": "state_code",
+        "sqlType": 7
+      },
+      {
+        "type": "Parameter",
+        "identifier": "start_ts",
+        "sqlType": 8
+      },
+      {
+        "type": "Parameter",
+        "identifier": "end_ts",
+        "sqlType": 8
+      },
+      {
+        "type": "Parameter",
+        "identifier": "reason_text",
+        "sqlType": 7
+      },
+      {
+        "type": "Parameter",
+        "identifier": "planned_flag",
+        "sqlType": 6
+      }
+    ]
+  }
+}

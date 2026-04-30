@@ -1,0 +1,78 @@
+{
+  "custom": {
+    "loading": true,
+    "reply": ""
+  },
+  "params": {},
+  "propConfig": {
+    "custom.loading": {
+      "persistent": true
+    },
+    "custom.reply": {
+      "persistent": true
+    }
+  },
+  "props": {
+    "defaultSize": {
+      "height": 400,
+      "width": 634
+    }
+  },
+  "root": {
+    "children": [
+      {
+        "children": [
+          {
+            "meta": {
+              "name": "Label"
+            },
+            "position": {
+              "basis": "351px"
+            },
+            "propConfig": {
+              "props.text": {
+                "binding": {
+                  "config": {
+                    "fallbackDelay": 2.5,
+                    "mode": "direct",
+                    "tagPath": "[MQTT Engine]genai/message/message"
+                  },
+                  "transforms": [
+                    {
+                      "code": "\tif value is None or str(value).strip() \u003d\u003d\"\":\n\t\treturn \"➡️ Processing ⏳\"\n\treturn str(value)",
+                      "type": "script"
+                    }
+                  ],
+                  "type": "tag"
+                }
+              }
+            },
+            "props": {
+              "style": {
+                "textAlign": "left"
+              }
+            },
+            "type": "ia.display.label"
+          }
+        ],
+        "meta": {
+          "name": "FlexContainer"
+        },
+        "position": {
+          "height": 345,
+          "width": 571,
+          "x": 30,
+          "y": 27.5
+        },
+        "props": {
+          "direction": "column"
+        },
+        "type": "ia.container.flex"
+      }
+    ],
+    "meta": {
+      "name": "root"
+    },
+    "type": "ia.container.coord"
+  }
+}

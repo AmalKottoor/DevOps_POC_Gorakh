@@ -1,0 +1,56 @@
+{
+  "scope": "DG",
+  "version": 2,
+  "restricted": false,
+  "overridable": true,
+  "files": [
+    "query.sql"
+  ],
+  "attributes": {
+    "useMaxReturnSize": false,
+    "autoBatchEnabled": false,
+    "fallbackValue": "",
+    "maxReturnSize": 100,
+    "cacheUnit": "SEC",
+    "type": "Query",
+    "enabled": true,
+    "cacheAmount": 1,
+    "cacheEnabled": false,
+    "database": "UNS_POC_DB",
+    "fallbackEnabled": false,
+    "lastModificationSignature": "f391ca74dc2e252b0627ec42bd5e57a3b473d4292820a44f29f81ca3e24b2c6d",
+    "permissions": [
+      {
+        "zone": "",
+        "role": ""
+      }
+    ],
+    "lastModification": {
+      "actor": "satish",
+      "timestamp": "2026-01-14T15:43:40Z"
+    },
+    "syntaxProvider": "class com.adbs.syntax.PostgreSQLSyntaxProvider",
+    "parameters": [
+      {
+        "type": "Parameter",
+        "identifier": "start_ts",
+        "sqlType": 8
+      },
+      {
+        "type": "Parameter",
+        "identifier": "end_ts",
+        "sqlType": 8
+      },
+      {
+        "type": "Parameter",
+        "identifier": "entity_id",
+        "sqlType": 7
+      },
+      {
+        "type": "Parameter",
+        "identifier": "entity_type",
+        "sqlType": 7
+      }
+    ]
+  }
+}

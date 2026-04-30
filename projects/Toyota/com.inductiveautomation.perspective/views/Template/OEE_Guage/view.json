@@ -1,0 +1,192 @@
+{
+  "custom": {
+    "Machine_Full_path": "[MQTT Engine]Edge Nodes/IgnitionEdgeUNS//CompanyName/FactoryName/LineName1/AreaName1/Cell1/001_Drying_Machine/OEE/001_Drying_Machine_OEE",
+    "OEE_Screen_value": 23.734246723727363
+  },
+  "params": {
+    "Gauge_Title": "OEE",
+    "Guage_Max_Value": 100,
+    "Guage_Min_Value": 0,
+    "Guage_Value": 50
+  },
+  "propConfig": {
+    "custom.Machine_Full_path": {
+      "persistent": true
+    },
+    "custom.OEE_Screen_value": {
+      "persistent": true
+    },
+    "params.Gauge_Title": {
+      "paramDirection": "input",
+      "persistent": true
+    },
+    "params.Guage_Max_Value": {
+      "paramDirection": "input",
+      "persistent": true
+    },
+    "params.Guage_Min_Value": {
+      "paramDirection": "input",
+      "persistent": true
+    },
+    "params.Guage_Value": {
+      "paramDirection": "input",
+      "persistent": true
+    }
+  },
+  "props": {
+    "defaultSize": {
+      "height": 172,
+      "width": 197
+    }
+  },
+  "root": {
+    "children": [
+      {
+        "children": [
+          {
+            "meta": {
+              "name": "Title_Label"
+            },
+            "position": {
+              "basis": "50px",
+              "grow": 1
+            },
+            "propConfig": {
+              "props.text": {
+                "binding": {
+                  "config": {
+                    "path": "view.params.Gauge_Title"
+                  },
+                  "type": "property"
+                }
+              }
+            },
+            "props": {
+              "textStyle": {
+                "textAlign": "center"
+              }
+            },
+            "type": "ia.display.label"
+          },
+          {
+            "meta": {
+              "name": "Value_Label"
+            },
+            "position": {
+              "basis": "25px",
+              "grow": 1
+            },
+            "propConfig": {
+              "props.text": {
+                "binding": {
+                  "config": {
+                    "path": "view.params.Guage_Value"
+                  },
+                  "transforms": [
+                    {
+                      "expression": "{value}/100",
+                      "type": "expression"
+                    },
+                    {
+                      "formatType": "numeric",
+                      "formatValue": "0.## %",
+                      "type": "format"
+                    }
+                  ],
+                  "type": "property"
+                }
+              }
+            },
+            "props": {
+              "alignVertical": "bottom",
+              "style": {
+                "marginTop": 5
+              },
+              "textStyle": {
+                "textAlign": "center"
+              }
+            },
+            "type": "ia.display.label"
+          },
+          {
+            "meta": {
+              "name": "SimpleGauge"
+            },
+            "position": {
+              "basis": "150px",
+              "grow": 1
+            },
+            "propConfig": {
+              "props.maxValue": {
+                "binding": {
+                  "config": {
+                    "path": "view.params.Guage_Max_Value"
+                  },
+                  "type": "property"
+                }
+              },
+              "props.minValue": {
+                "binding": {
+                  "config": {
+                    "path": "view.params.Guage_Min_Value"
+                  },
+                  "type": "property"
+                }
+              },
+              "props.value": {
+                "binding": {
+                  "config": {
+                    "path": "view.params.Guage_Value"
+                  },
+                  "type": "property"
+                }
+              }
+            },
+            "props": {
+              "arc": {
+                "color": "#4FC86C",
+                "width": 10
+              },
+              "arcBackground": {
+                "color": "#EC4B3D",
+                "opacity": 100
+              },
+              "endAngle": 405,
+              "label": {
+                "color": "#4FC86C",
+                "offsetX": -40,
+                "offsetY": -30,
+                "size": 22,
+                "visible": false
+              },
+              "startAngle": 135
+            },
+            "type": "ia.chart.simple-gauge"
+          }
+        ],
+        "meta": {
+          "name": "FlexContainer"
+        },
+        "position": {
+          "basis": "221px"
+        },
+        "props": {
+          "direction": "column",
+          "style": {
+            "overflow": "hidden"
+          }
+        },
+        "type": "ia.container.flex"
+      }
+    ],
+    "meta": {
+      "name": "root"
+    },
+    "props": {
+      "style": {
+        "overflow": "hidden"
+      }
+    },
+    "type": "ia.container.flex"
+  }
+}

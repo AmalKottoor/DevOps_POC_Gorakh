@@ -1,0 +1,45 @@
+{
+  "scope": "DG",
+  "version": 2,
+  "restricted": false,
+  "overridable": true,
+  "files": [
+    "query.sql"
+  ],
+  "attributes": {
+    "useMaxReturnSize": false,
+    "autoBatchEnabled": false,
+    "fallbackValue": "",
+    "maxReturnSize": 100,
+    "cacheUnit": "SEC",
+    "type": "Query",
+    "enabled": true,
+    "cacheAmount": 1,
+    "cacheEnabled": false,
+    "database": "UNS_POC_DB",
+    "fallbackEnabled": false,
+    "lastModificationSignature": "ee48acf0397209f0911b600c17a85cdc0f1bb2955d2cab9871d171d3b80675a8",
+    "permissions": [
+      {
+        "zone": "",
+        "role": ""
+      }
+    ],
+    "lastModification": {
+      "actor": "pradeep",
+      "timestamp": "2026-01-08T10:52:36Z"
+    },
+    "parameters": [
+      {
+        "type": "Parameter",
+        "identifier": "Start_Date",
+        "sqlType": 8
+      },
+      {
+        "type": "Parameter",
+        "identifier": "end_time",
+        "sqlType": 8
+      }
+    ]
+  }
+}

@@ -1,0 +1,121 @@
+{
+  "custom": {},
+  "params": {
+    "aggregateMode": "default",
+    "axis": "",
+    "color": "#8e463d",
+    "enabled": true,
+    "name": "001_Drying_Machine/MachineAlert",
+    "plot": 0,
+    "source": ""
+  },
+  "propConfig": {
+    "params.aggregateMode": {
+      "paramDirection": "input",
+      "persistent": true
+    },
+    "params.axis": {
+      "paramDirection": "input",
+      "persistent": true
+    },
+    "params.color": {
+      "paramDirection": "input",
+      "persistent": true
+    },
+    "params.enabled": {
+      "paramDirection": "inout",
+      "persistent": true
+    },
+    "params.name": {
+      "paramDirection": "input",
+      "persistent": true
+    },
+    "params.plot": {
+      "paramDirection": "input",
+      "persistent": true
+    },
+    "params.source": {
+      "paramDirection": "input",
+      "persistent": true
+    }
+  },
+  "props": {
+    "defaultSize": {
+      "height": 25,
+      "width": 300
+    }
+  },
+  "root": {
+    "children": [
+      {
+        "meta": {
+          "name": "Checkbox_0"
+        },
+        "position": {
+          "basis": "290px",
+          "grow": 1
+        },
+        "propConfig": {
+          "props.checkedIcon.color.enabled": {
+            "binding": {
+              "config": {
+                "path": "view.params.color"
+              },
+              "type": "property"
+            }
+          },
+          "props.selected": {
+            "binding": {
+              "config": {
+                "bidirectional": true,
+                "coalesce": true,
+                "path": "view.params.enabled"
+              },
+              "type": "property"
+            }
+          },
+          "props.text": {
+            "binding": {
+              "config": {
+                "path": "view.params.name"
+              },
+              "type": "property"
+            }
+          },
+          "props.uncheckedIcon.color.enabled": {
+            "binding": {
+              "config": {
+                "path": "view.params.color"
+              },
+              "type": "property"
+            }
+          }
+        },
+        "props": {
+          "checkedIcon": {
+            "color": {}
+          },
+          "style": {
+            "fontSize": 12
+          },
+          "uncheckedIcon": {
+            "color": {}
+          }
+        },
+        "type": "ia.input.checkbox"
+      }
+    ],
+    "meta": {
+      "name": "root"
+    },
+    "props": {
+      "alignItems": "flex-start",
+      "direction": "column",
+      "style": {
+        "overflow": "visible"
+      },
+      "wrap": "wrap"
+    },
+    "type": "ia.container.flex"
+  }
+}

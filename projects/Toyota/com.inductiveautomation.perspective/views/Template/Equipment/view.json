@@ -1,0 +1,168 @@
+{
+  "custom": {
+    "Equipment_Name": "Air_FlowRate",
+    "Equipment_Path": "[UNS_POC_TAG]Edge Nodes/IgnitionEdgeUNS/CompanyName/FactoryName/LineName1/AreaName1/Cell1/001_Drying_Machine/Air_FlowRate"
+  },
+  "params": {
+    "Equipment_Path": "[UNS_POC_TAG]Edge Nodes/IgnitionEdgeUNS/CompanyName/FactoryName/LineName1/AreaName1/Cell1/001_Drying_Machine/Air_FlowRate"
+  },
+  "propConfig": {
+    "custom.Equipment_Name": {
+      "binding": {
+        "config": {
+          "fallbackDelay": 2.5,
+          "mode": "indirect",
+          "references": {
+            "1": "{view.custom.Equipment_Path}"
+          },
+          "tagPath": "{1}/Parameters.DeviceName"
+        },
+        "transforms": [
+          {
+            "code": "\tif value \u003d\u003d \u0027\u0027 or value \u003d\u003d None:\n\t\tname \u003d self.custom.Equipment_Path\n\t\treturn name.split(\u0027/\u0027)[-1]\n\treturn value",
+            "type": "script"
+          }
+        ],
+        "type": "tag"
+      },
+      "persistent": true
+    },
+    "custom.Equipment_Path": {
+      "binding": {
+        "config": {
+          "path": "view.params.Equipment_Path"
+        },
+        "transforms": [
+          {
+            "code": "\treturn value\t\n#\tparentPath \u003d system.tag.readBlocking(\"[default]TagHirarchy_ParentPath\")[0].value\t\n#\tpath \u003d parentPath\n#\thir \u003d [\"Organization\",\"Site\",\"Line\",\"Area\",\"Cell\",\"Machine\",\"Equipment\"]\n#\tfor level in hir:\n#\t\tif value[level] !\u003d \u0027\u0027:\n#\t\t\tpath \u003d path +\"/\"+value[level]\n#\treturn path",
+            "type": "script"
+          }
+        ],
+        "type": "property"
+      },
+      "persistent": true
+    },
+    "params.Equipment_Path": {
+      "paramDirection": "input",
+      "persistent": true
+    }
+  },
+  "props": {
+    "defaultSize": {
+      "height": 125,
+      "width": 350
+    }
+  },
+  "root": {
+    "children": [
+      {
+        "meta": {
+          "name": "Label"
+        },
+        "position": {
+          "basis": "32px",
+          "shrink": 0
+        },
+        "propConfig": {
+          "props.text": {
+            "binding": {
+              "config": {
+                "path": "view.custom.Equipment_Name"
+              },
+              "type": "property"
+            }
+          }
+        },
+        "props": {
+          "style": {
+            "fontWeight": "bold"
+          }
+        },
+        "type": "ia.display.label"
+      },
+      {
+        "meta": {
+          "name": "FlexRepeater"
+        },
+        "position": {
+          "basis": "50px",
+          "grow": 1
+        },
+        "propConfig": {
+          "position.display": {
+            "binding": {
+              "config": {
+                "path": "this.props.instances"
+              },
+              "transforms": [
+                {
+                  "code": "\tif len(value) \u003e 0:\n\t\treturn True\n\telse:\n\t\treturn False",
+                  "type": "script"
+                }
+              ],
+              "type": "property"
+            }
+          },
+          "props.instances": {
+            "binding": {
+              "config": {
+                "path": "view.custom.Equipment_Path"
+              },
+              "transforms": [
+                {
+                  "code": "\ttagPath \u003d value\n\tfilter1 \u003d {\u0027tagType\u0027:\u0027AtomicTag\u0027,\u0027recursive\u0027: False}\n\tresults \u003d  system.tag.browse(tagPath,filter1)\n\ttagPathList \u003d results.getResults()\n\tmem \u003d []\n\tfor item in tagPathList:\n\t\tattributes \u003d item[\u0027attributes\u0027]\n\t\tif \u0027history\u0027 in attributes:\n\t\t\tfullPath \u003d str(item[\u0027fullPath\u0027])\n\t\t\tdict1 \u003d {\n\t\t\t  \"instanceStyle\": {\n\t\t\t    \"classes\": \"\"\n\t\t\t  },\n\t\t\t  \"instancePosition\": {},\n\t\t\t  \"tagPath\": fullPath\n\t\t\t}\n\t\t\tmem.append(dict1)\n\treturn mem",
+                  "type": "script"
+                }
+              ],
+              "type": "property"
+            }
+          }
+        },
+        "props": {
+          "direction": "column",
+          "path": "Template/key_pair",
+          "useDefaultViewWidth": false
+        },
+        "type": "ia.display.flex-repeater"
+      }
+    ],
+    "events": {
+      "dom": {
+        "onClick": [
+          {
+            "config": {
+              "page": "/Machine"
+            },
+            "enabled": false,
+            "scope": "C",
+            "type": "nav"
+          },
+          {
+            "config": {
+              "params": {
+                "payload": "{view.params.payload}"
+              },
+              "view": "Page/Machine"
+            },
+            "enabled": false,
+            "scope": "C",
+            "type": "nav"
+          }
+        ]
+      }
+    },
+    "meta": {
+      "name": "root"
+    },
+    "props": {
+      "alignContent": "space-between",
+      "direction": "column",
+      "style": {
+        "backgroundColor": "#FFFFFF",
+        "borderStyle": "solid",
+        "borderWidth": 1
+      }
+    },
+    "type": "ia.container.flex"
+  }
+}

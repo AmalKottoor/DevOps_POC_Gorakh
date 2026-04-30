@@ -1,0 +1,160 @@
+{
+  "custom": {
+    "loading": true,
+    "reply": ""
+  },
+  "params": {},
+  "propConfig": {
+    "custom.loading": {
+      "persistent": true
+    },
+    "custom.reply": {
+      "persistent": true
+    }
+  },
+  "props": {
+    "defaultSize": {
+      "height": 397,
+      "width": 628
+    }
+  },
+  "root": {
+    "children": [
+      {
+        "meta": {
+          "name": "Image"
+        },
+        "position": {
+          "height": 395,
+          "rotate": {
+            "anchor": "46% 50%"
+          },
+          "width": 626,
+          "x": 1,
+          "y": 1
+        },
+        "propConfig": {
+          "meta.visible": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "tagPath": "[MQTT Engine]genai/message/message"
+              },
+              "transforms": [
+                {
+                  "code": "\tif value is None or str(value).strip()\u003d\u003d\"\":\n\t\treturn True\n\telse:\n\t\treturn False",
+                  "type": "script"
+                }
+              ],
+              "type": "tag"
+            }
+          }
+        },
+        "props": {
+          "fit": {
+            "mode": "percent"
+          },
+          "source": "/system/images/loading_gif/ai_robot.jpg"
+        },
+        "type": "ia.display.image"
+      },
+      {
+        "meta": {
+          "name": "Label_Message"
+        },
+        "position": {
+          "height": 312,
+          "width": 565,
+          "x": 31,
+          "y": 32.5
+        },
+        "propConfig": {
+          "meta.visible": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "tagPath": "[MQTT Engine]genai/message/message"
+              },
+              "transforms": [
+                {
+                  "code": "\tif value is None:\n\t\treturn False\n\tif str(value).strip()\u003d\u003d\"\":\n\t\treturn False\n\treturn True",
+                  "type": "script"
+                }
+              ],
+              "type": "tag"
+            }
+          },
+          "props.text": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "tagPath": "[MQTT Engine]genai/message/message"
+              },
+              "transforms": [
+                {
+                  "code": "\tif value is None or str(value).strip() \u003d\u003d\"\":\n\t\treturn \"\"\n\treturn str(value)",
+                  "type": "script"
+                }
+              ],
+              "type": "tag"
+            }
+          }
+        },
+        "props": {
+          "alignVertical": "top",
+          "textStyle": {
+            "fontSize": 18,
+            "textAlign": "left"
+          }
+        },
+        "type": "ia.display.label"
+      },
+      {
+        "meta": {
+          "name": "Thinking"
+        },
+        "position": {
+          "height": 33,
+          "width": 114,
+          "x": 435,
+          "y": 172.5
+        },
+        "propConfig": {
+          "meta.visible": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "tagPath": "[MQTT Engine]genai/message/message"
+              },
+              "transforms": [
+                {
+                  "code": "\tif value is None or str(value).strip()\u003d\u003d\"\":\n\t\treturn True\n\telse:\n\t\treturn False",
+                  "type": "script"
+                }
+              ],
+              "type": "tag"
+            }
+          }
+        },
+        "props": {
+          "text": "Thinking",
+          "textStyle": {
+            "color": "#FFFFFF",
+            "fontSize": 25,
+            "fontStyle": "italic",
+            "fontWeight": "bold"
+          }
+        },
+        "type": "ia.display.label"
+      }
+    ],
+    "meta": {
+      "name": "root"
+    },
+    "type": "ia.container.coord"
+  }
+}

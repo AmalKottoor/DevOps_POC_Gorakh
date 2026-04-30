@@ -1,0 +1,2 @@
+SELECT sensormaster.*
+FROM sensormaster

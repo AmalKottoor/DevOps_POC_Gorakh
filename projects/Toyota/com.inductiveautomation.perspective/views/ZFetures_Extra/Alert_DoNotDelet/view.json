@@ -1,0 +1,274 @@
+{
+  "custom": {},
+  "params": {
+    "payload": {
+      "Area": "AreaName1",
+      "Cell": "Cell1",
+      "Equipment": "",
+      "Final_Hirarchy": "",
+      "Line": "LineName1",
+      "Machine": "",
+      "Organization": "CompanyName",
+      "Sensor_Info": "",
+      "Site": "FactoryName"
+    }
+  },
+  "propConfig": {
+    "params.payload": {
+      "paramDirection": "input",
+      "persistent": true
+    }
+  },
+  "props": {},
+  "root": {
+    "children": [
+      {
+        "meta": {
+          "name": "TextArea"
+        },
+        "position": {
+          "basis": "45px",
+          "shrink": 0
+        },
+        "propConfig": {
+          "props.text": {
+            "binding": {
+              "config": {
+                "path": "view.params.payload"
+              },
+              "transforms": [
+                {
+                  "code": "\tparentPath \u003d system.tag.readBlocking(\"[default]TagHirarchy_ParentPath\")[0].value\n\tpath \u003d parentPath\n\thir \u003d [\"Organization\",\"Site\",\"Line\",\"Area\",\"Cell\",\"Machine\",\"Equipment\"]\n\tfor level in hir:\n\t\tif value[level] !\u003d \u0027\u0027:\n\t\t\tpath \u003d path+\"/\"+value[level]\n\t\n\tif \"CompanyName/\" in path:\n\t\tpath \u003d \"CompanyName/\"+path.split(\"CompanyName/\",1)[1]\n\treturn path",
+                  "type": "script"
+                }
+              ],
+              "type": "property"
+            }
+          }
+        },
+        "props": {
+          "style": {
+            "color": "#000048",
+            "fontSize": 18,
+            "fontWeight": "bold"
+          }
+        },
+        "type": "ia.input.text-area"
+      },
+      {
+        "children": [
+          {
+            "meta": {
+              "name": "Alert_Template"
+            },
+            "position": {
+              "basis": "120px",
+              "shrink": 0
+            },
+            "propConfig": {
+              "props.params.payload": {
+                "binding": {
+                  "config": {
+                    "path": "view.params.payload"
+                  },
+                  "type": "property"
+                }
+              }
+            },
+            "props": {
+              "path": "Template/Alert_Template",
+              "style": {
+                "borderBottomColor": "#555555",
+                "borderBottomStyle": "solid",
+                "borderBottomWidth": 2,
+                "borderLeftStyle": "none",
+                "borderRightStyle": "none",
+                "borderTopStyle": "none",
+                "marginBottom": 10,
+                "marginLeft": 10,
+                "marginTop": 10
+              },
+              "useDefaultViewHeight": true,
+              "useDefaultViewWidth": true
+            },
+            "type": "ia.display.view"
+          },
+          {
+            "children": [
+              {
+                "meta": {
+                  "name": "FlexRepeater"
+                },
+                "position": {
+                  "grow": 1
+                },
+                "propConfig": {
+                  "props.instances": {
+                    "binding": {
+                      "config": {
+                        "path": "view.params.payload"
+                      },
+                      "transforms": [
+                        {
+                          "code": "\t\n\tfrom copy import deepcopy\n\tInput_path \u003d {\n\t\"instanceStyle\": {\n\t  \"classes\": \"\"\n\t},\n\t\"instancePosition\": {},\n\t \"payload\": dict(value)\n\t}\n\t\n\tparentPath \u003d system.tag.readBlocking(\"[default]TagHirarchy_ParentPath\")[0].value\t\n\tpath \u003d parentPath\n\thir \u003d [\"Organization\",\"Site\",\"Line\",\"Area\",\"Cell\",\"Machine\",\"Equipment\"]\n\tfor level in hir:\n\t\tif value[level] !\u003d \u0027\u0027:\n\t\t\tpath \u003d path +\"/\"+value[level]\n\n\tfilter \u003d {\u0027tagType\u0027:\u0027Folder\u0027,\u0027recursive\u0027: False}\n\tresults \u003d  system.tag.browse(path,filter)\n\ttagPathList \u003d results.getResults()\n\tmem \u003d []\n\n\tfor item in tagPathList:\n\t\tif len(str(item[\u0027fullPath\u0027]).split(\u0027/\u0027))\u003e0:\n\t\t\tmem.append(str(item[\u0027fullPath\u0027]))\n\n\tdummy\u003d[]\n\n\tfor item in mem:\n\t\tlist1 \u003d item.split(\"/\")[2:]\n\t\t\n\t\ttmp \u003d deepcopy(Input_path)              # make an independent copy\n\t\tfor i in range (len(list1)):\n\t\t\tkey \u003d hir[i]\n\t\t\tval \u003d list1[i]\n\t\t\ttmp[\u0027payload\u0027][key]\u003dval\t\t\t# set per-iteration value\n\n\t\tdummy.append(tmp)\n\n\treturn dummy\n\t\n\t\n\t\n\t\n\t\n\t\n\t\n\t\n\t\n\t\n\t\n\t\n\t\n\t\n\t\n\t\n\t\n\t\n\t\n\t\n\t\n",
+                          "type": "script"
+                        }
+                      ],
+                      "type": "property"
+                    }
+                  }
+                },
+                "props": {
+                  "alignContent": "flex-start",
+                  "elementPosition": {
+                    "align": "auto"
+                  },
+                  "elementStyle": {
+                    "marginBottom": 10,
+                    "marginRight": 10,
+                    "marginTop": 10
+                  },
+                  "path": "Template/Alert_Template",
+                  "style": {
+                    "overflow": "visible"
+                  },
+                  "useDefaultViewHeight": false,
+                  "wrap": "wrap"
+                },
+                "type": "ia.display.flex-repeater"
+              }
+            ],
+            "meta": {
+              "name": "FlexContainer"
+            },
+            "props": {
+              "alignContent": "flex-start",
+              "alignItems": "flex-start",
+              "style": {
+                "borderBottomColor": "#555555",
+                "borderBottomStyle": "solid",
+                "borderBottomWidth": 2,
+                "marginLeft": 10,
+                "overflow": "visible"
+              },
+              "wrap": "wrap"
+            },
+            "type": "ia.container.flex"
+          },
+          {
+            "children": [
+              {
+                "meta": {
+                  "name": "FlexRepeater"
+                },
+                "position": {
+                  "basis": "300px",
+                  "grow": 1
+                },
+                "propConfig": {
+                  "props.instances": {
+                    "binding": {
+                      "config": {
+                        "path": "view.params.payload"
+                      },
+                      "transforms": [
+                        {
+                          "code": "\t\n\tfrom copy import deepcopy\n\tInput_path \u003d {\n\t\"instanceStyle\": {\n\t  \"classes\": \"\"\n\t},\n\t\"instancePosition\": {},\n\t \"payload\": dict(value)\n\t\t}\n\t\n\tOrg \u003d str(value[\u0027Organization\u0027])\n\tSit \u003d str(value[\u0027Site\u0027])\n\tLi \u003d str(value[\u0027Line\u0027])\n\tAr \u003d str(value[\u0027Area\u0027])\n\tcel \u003d str(value[\u0027Cell\u0027])\n\t\n\tparent_Path \u003d system.tag.readBlocking(\"[default]TagHirarchy_ParentPath\")[0].value\n\tstep_1 \u003d parent_Path+\u0027/\u0027 + Org+\u0027/\u0027+ Sit+\u0027/\u0027+ \u0027/\u0027+ Li + \u0027/\u0027+ Ar + \u0027/\u0027 + cel\n\tfilter \u003d {\u0027tagType\u0027:\u0027Folder\u0027,\u0027recursive\u0027: True}\n\tresults \u003d  system.tag.browse(step_1,filter)\n\ttagPathList \u003d results.getResults()\n\tmem \u003d []\n\t\n\tfor item in tagPathList:\n\t\tif len(str(item[\u0027fullPath\u0027]).split(\u0027/\u0027))\u003d\u003d8:\n\t\t\tmem.append(str(item[\u0027fullPath\u0027]))\n\t\t\tprint item[\u0027fullPath\u0027]\n\tdummy\u003d[]\n\t\n\tfor item in mem:\n\t\tlist1 \u003d item.split(\"/\")\n\t\tlineName \u003d list1[-4]\n\t\tareaName \u003d list1[-3]\n\t\tcellName\u003d list1[-2]\n\t\tmachineName \u003d list1[-1]\n\t\ttmp \u003d deepcopy(Input_path)              # make an independent copy\n\t\t\n\t\ttmp[\u0027payload\u0027][\u0027Line\u0027]\u003dlineName\t\t\t# set per-iteration value\n\t\ttmp[\u0027payload\u0027][\u0027Area\u0027]\u003dareaName\t\t\t# set per-iteration value\n\t\ttmp[\u0027payload\u0027][\u0027Cell\u0027]\u003dcellName\t\t\t# set per-iteration value\n\t\ttmp[\u0027payload\u0027][\u0027Machine\u0027] \u003d machineName\n\t\t\n\n\t\tdummy.append(tmp)\n\n\treturn dummy\n\t\n\t\n\t\n\t\n\t\n\t\n\t\n\t\n\t\n\t\n\t\n\t\n\t\n\t\n\t\n\t\n\t\n\t\n\t\n\t\n\t\n",
+                          "type": "script"
+                        }
+                      ],
+                      "type": "property"
+                    }
+                  }
+                },
+                "props": {
+                  "elementPosition": {
+                    "align": "baseline"
+                  },
+                  "elementStyle": {
+                    "marginLeft": 10,
+                    "marginRight": 10,
+                    "marginTop": 10
+                  },
+                  "path": "Template/Alert_Template",
+                  "style": {
+                    "overflow": "visible"
+                  },
+                  "wrap": "wrap"
+                },
+                "type": "ia.display.flex-repeater"
+              }
+            ],
+            "meta": {
+              "name": "FlexContainer_0"
+            },
+            "position": {
+              "basis": "100px",
+              "grow": 1
+            },
+            "props": {
+              "alignContent": "flex-start",
+              "alignItems": "flex-start",
+              "style": {
+                "overflow": "visible"
+              },
+              "wrap": "wrap"
+            },
+            "type": "ia.container.flex"
+          }
+        ],
+        "meta": {
+          "name": "FlexContainer"
+        },
+        "position": {
+          "basis": "200px",
+          "grow": 1
+        },
+        "props": {
+          "alignItems": "flex-start",
+          "direction": "column"
+        },
+        "type": "ia.container.flex"
+      },
+      {
+        "meta": {
+          "name": "TextArea_0"
+        },
+        "position": {
+          "basis": "40px"
+        },
+        "propConfig": {
+          "props.text": {
+            "binding": {
+              "config": {
+                "path": "view.params.payload"
+              },
+              "type": "property"
+            }
+          }
+        },
+        "type": "ia.input.text-area"
+      }
+    ],
+    "meta": {
+      "name": "root"
+    },
+    "props": {
+      "direction": "column"
+    },
+    "scripts": {
+      "customMethods": [],
+      "extensionFunctions": null,
+      "messageHandlers": [
+        {
+          "messageType": "hirPayloadMessage",
+          "pageScope": true,
+          "script": "\tself.view.params.payload \u003d payload",
+          "sessionScope": false,
+          "viewScope": false
+        }
+      ]
+    },
+    "type": "ia.container.flex"
+  }
+}

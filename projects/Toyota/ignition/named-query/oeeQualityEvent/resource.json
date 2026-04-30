@@ -1,0 +1,80 @@
+{
+  "scope": "DG",
+  "version": 2,
+  "restricted": false,
+  "overridable": true,
+  "files": [
+    "query.sql"
+  ],
+  "attributes": {
+    "useMaxReturnSize": false,
+    "autoBatchEnabled": false,
+    "fallbackValue": "",
+    "maxReturnSize": 100,
+    "cacheUnit": "SEC",
+    "type": "Query",
+    "enabled": true,
+    "cacheAmount": 1,
+    "cacheEnabled": false,
+    "database": "UNS_POC_DB",
+    "fallbackEnabled": false,
+    "lastModificationSignature": "21726b96bd0c9133b1df69baa61994f8ee8035414983e9e9889109e87ecce549",
+    "permissions": [
+      {
+        "zone": "",
+        "role": ""
+      }
+    ],
+    "lastModification": {
+      "actor": "admin",
+      "timestamp": "2026-01-11T00:14:12Z"
+    },
+    "parameters": [
+      {
+        "type": "Parameter",
+        "identifier": "entity_type",
+        "sqlType": 7
+      },
+      {
+        "type": "Parameter",
+        "identifier": "entity_id",
+        "sqlType": 7
+      },
+      {
+        "type": "Parameter",
+        "identifier": "start_ts",
+        "sqlType": 8
+      },
+      {
+        "type": "Parameter",
+        "identifier": "end_ts",
+        "sqlType": 8
+      },
+      {
+        "type": "Parameter",
+        "identifier": "product_id",
+        "sqlType": 2
+      },
+      {
+        "type": "Parameter",
+        "identifier": "order_id",
+        "sqlType": 2
+      },
+      {
+        "type": "Parameter",
+        "identifier": "is_good",
+        "sqlType": 6
+      },
+      {
+        "type": "Parameter",
+        "identifier": "qty",
+        "sqlType": 2
+      },
+      {
+        "type": "Parameter",
+        "identifier": "scrap_reason",
+        "sqlType": 7
+      }
+    ]
+  }
+}
