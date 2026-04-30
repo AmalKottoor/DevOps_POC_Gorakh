@@ -147,8 +147,6 @@ jobs:
           STAGING_GATEWAY_PASS:    ${{ secrets.STAGE_GATEWAY_PASS }}
           STAGING_GATEWAY_USER:    ${{ secrets.STAGGING_GATEWAY_USER }}
         run: |
-          $env:PATH += ";C:\ProgramData\chocolatey\bin"
-
           $env:STAGING_GATEWAY_URL     = "${{ secrets.STAGE_GATEWAY_URL }}"
           $env:STAGING_GATEWAY_API_KEY = "${{ secrets.STAGE_GATEWAY_API_KEY }}"
           $env:STAGING_GATEWAY_PASS    = "${{ secrets.STAGE_GATEWAY_PASS }}"
@@ -163,7 +161,7 @@ jobs:
           foreach ($project in $projects) {
             $projectName = $project.Name
             Write-Host "Deploying $projectName to Staging"
-            $bashCmd = "export PATH=`$PATH:/c/ProgramData/chocolatey/bin && STAGING_GATEWAY_URL='$env:STAGING_GATEWAY_URL' STAGING_GATEWAY_API_KEY='$env:STAGING_GATEWAY_API_KEY' STAGING_GATEWAY_PASS='$env:STAGING_GATEWAY_PASS' STAGING_GATEWAY_USER='$env:STAGING_GATEWAY_USER' ./scripts/deploy-project.sh staging projects/$projectName"
+            $bashCmd = "STAGING_GATEWAY_URL='$env:STAGING_GATEWAY_URL' STAGING_GATEWAY_API_KEY='$env:STAGING_GATEWAY_API_KEY' STAGING_GATEWAY_PASS='$env:STAGING_GATEWAY_PASS' STAGING_GATEWAY_USER='$env:STAGING_GATEWAY_USER' ./scripts/deploy-project.sh staging projects/$projectName"
             & 'C:\Program Files\Git\bin\bash.exe' -c $bashCmd
             Write-Host "DONE: $projectName deployed to Staging"
           }
