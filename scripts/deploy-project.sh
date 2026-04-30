@@ -37,11 +37,13 @@ if [ ! -f "$CONFIG_FILE" ]; then
   exit 1
 fi
 
+# ─── Read config values ───────────────────────────────────────────────────────
 DEPLOY_ROOT=$(grep "^deploy_root:" "$CONFIG_FILE" | sed 's/^deploy_root:[[:space:]]*//' | tr -d '"')
 TAGS_ROOT=$(grep "^tags_root:"    "$CONFIG_FILE" | sed 's/^tags_root:[[:space:]]*//'    | tr -d '"')
 GATEWAY_URL_FROM_CONFIG=$(grep "url:" "$CONFIG_FILE" | head -1 | awk '{print $2}')
 API_KEY_FROM_CONFIG=$(grep "api_key:" "$CONFIG_FILE" | head -1 | awk '{print $2}')
 
+# ─── Convert Windows paths to Git Bash compatible paths ──────────────────────
 convert_path() {
   local p="$1"
   echo "$p" | sed 's|^\([A-Za-z]\):[/\\]|/\L\1/|' | sed 's|\\|/|g'
@@ -53,6 +55,7 @@ TAGS_ROOT=$(convert_path "$TAGS_ROOT")
 echo "DEBUG deploy_root (converted): '$DEPLOY_ROOT'"
 echo "DEBUG tags_root   (converted): '$TAGS_ROOT'"
 
+# ─── Resolve credentials ──────────────────────────────────────────────────────
 GATEWAY_URL="$(eval echo \$${ENV_VAR_PREFIX}_GATEWAY_URL)"
 API_KEY="$(eval    echo \$${ENV_VAR_PREFIX}_GATEWAY_API_KEY)"
 GATEWAY_PASS="$(eval echo \$${ENV_VAR_PREFIX}_GATEWAY_PASS)"
@@ -64,12 +67,14 @@ if [ -z "$API_KEY" ] && [ -f "$PROJECT_ROOT/secrets/gateway_api_key" ]; then
   API_KEY=$(tr -d '\r\n' < "$PROJECT_ROOT/secrets/gateway_api_key")
 fi
 
+# ─── Deploy root ──────────────────────────────────────────────────────────────
 if [ -n "$DEPLOY_ROOT" ]; then
   DEPLOY_TARGET="$DEPLOY_ROOT"
 else
   DEPLOY_TARGET="$PROJECT_ROOT"
 fi
 
+# ─── Unzip if needed ──────────────────────────────────────────────────────────
 if [ "$IS_ZIP" = true ]; then
   TEMP_DIR=$(mktemp -d)
   unzip -q "$PROJECT_SOURCE" -d "$TEMP_DIR"
@@ -110,6 +115,7 @@ echo "  ✓ Project files updated"
 
 if [ "$IS_ZIP" = true ]; then rm -rf "$TEMP_DIR"; fi
 
+# ─── Tags deploy ──────────────────────────────────────────────────────────────
 TAGS_SOURCE="$DEPLOY_DIR/ignition/tags/tags.json"
 RESOURCE_SOURCE="$DEPLOY_DIR/ignition/tags/unary-resource.json"
 
@@ -192,6 +198,13 @@ else
   echo "  ℹ No tags.json found at: $TAGS_SOURCE — skipping tags deploy"
 fi
 
+# ─── FIX: Ignition ko process karne ka time do ───────────────────────────────
+echo ""
+echo "Waiting 15 seconds for Ignition to process files..."
+sleep 15
+echo "  ✓ Done waiting"
+
+# ─── Gateway health check ─────────────────────────────────────────────────────
 echo ""
 echo "Verifying gateway health..."
 if ! curl -s -f "${GATEWAY_URL}/StatusPing" > /dev/null 2>&1; then
@@ -200,6 +213,7 @@ if ! curl -s -f "${GATEWAY_URL}/StatusPing" > /dev/null 2>&1; then
 fi
 echo "✓ Gateway is healthy"
 
+# ─── Ignition reload ──────────────────────────────────────────────────────────
 echo ""
 echo "Reloading Ignition resources..."
 SCAN_SUCCESS=false
