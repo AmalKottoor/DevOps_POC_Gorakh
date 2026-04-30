@@ -101,27 +101,20 @@ echo "Deploying to: $DEPLOY_DIR"
 
 mkdir -p "$DEPLOY_DIR"
 
-# ─── FIX: rsync se sirf changed files copy ho, aur views bhi clean rahe ──────
+# ─── Robocopy — sirf changed files copy hongi, deleted bhi hategi ────────────
 echo "Copying project files..."
+SOURCE_WIN=$(cygpath -w "$SOURCE_DIR")
+DEST_WIN=$(cygpath -w "$DEPLOY_DIR")
+echo "  Source: $SOURCE_WIN"
+echo "  Dest:   $DEST_WIN"
 
-# Pehle views folder clean karo (deleted views hatane ke liye)
-VIEWS_DIR="$DEPLOY_DIR/com.inductiveautomation.perspective/views"
-if [ -d "$VIEWS_DIR" ]; then
-  echo "  Cleaning old views folder..."
-  rm -rf "$VIEWS_DIR"
-  echo "  ✓ Old views removed"
+# Robocopy exit codes: 0-7 success, 8+ error
+cmd //c robocopy "$SOURCE_WIN" "$DEST_WIN" //E //MIR //NFL //NDL //NJH //NJS
+ROBOCOPY_EXIT=$?
+if [ $ROBOCOPY_EXIT -ge 8 ]; then
+  echo "  ✗ Robocopy failed with exit code $ROBOCOPY_EXIT"
+  exit 1
 fi
-
-# rsync se sirf changed files copy hongi — pura project nahi
-rsync -a --delete \
-  --exclude='com.inductiveautomation.perspective/views' \
-  "$SOURCE_DIR/" "$DEPLOY_DIR/"
-
-# Views fresh copy
-if [ -d "$SOURCE_DIR/com.inductiveautomation.perspective/views" ]; then
-  rsync -a "$SOURCE_DIR/com.inductiveautomation.perspective/views/" "$VIEWS_DIR/"
-fi
-
 echo "  ✓ Project files updated (only changed files copied)"
 
 if [ "$IS_ZIP" = true ]; then rm -rf "$TEMP_DIR"; fi
