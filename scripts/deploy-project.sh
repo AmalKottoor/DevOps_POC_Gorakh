@@ -37,28 +37,22 @@ if [ ! -f "$CONFIG_FILE" ]; then
   exit 1
 fi
 
-# ─── Read config values ───────────────────────────────────────────────────────
 DEPLOY_ROOT=$(grep "^deploy_root:" "$CONFIG_FILE" | sed 's/^deploy_root:[[:space:]]*//' | tr -d '"')
 TAGS_ROOT=$(grep "^tags_root:"    "$CONFIG_FILE" | sed 's/^tags_root:[[:space:]]*//'    | tr -d '"')
 GATEWAY_URL_FROM_CONFIG=$(grep "url:" "$CONFIG_FILE" | head -1 | awk '{print $2}')
 API_KEY_FROM_CONFIG=$(grep "api_key:" "$CONFIG_FILE" | head -1 | awk '{print $2}')
 
-# ─── Convert Windows paths to Git Bash compatible paths ──────────────────────
-# Converts: C:/Program Files/... → /c/Program Files/...
 convert_path() {
   local p="$1"
-  # Handle C:/ or C:\ style
   echo "$p" | sed 's|^\([A-Za-z]\):[/\\]|/\L\1/|' | sed 's|\\|/|g'
 }
 
 DEPLOY_ROOT=$(convert_path "$DEPLOY_ROOT")
 TAGS_ROOT=$(convert_path "$TAGS_ROOT")
 
-# ─── DEBUG — print config values ─────────────────────────────────────────────
 echo "DEBUG deploy_root (converted): '$DEPLOY_ROOT'"
 echo "DEBUG tags_root   (converted): '$TAGS_ROOT'"
 
-# ─── Resolve credentials ──────────────────────────────────────────────────────
 GATEWAY_URL="$(eval echo \$${ENV_VAR_PREFIX}_GATEWAY_URL)"
 API_KEY="$(eval    echo \$${ENV_VAR_PREFIX}_GATEWAY_API_KEY)"
 GATEWAY_PASS="$(eval echo \$${ENV_VAR_PREFIX}_GATEWAY_PASS)"
@@ -70,14 +64,12 @@ if [ -z "$API_KEY" ] && [ -f "$PROJECT_ROOT/secrets/gateway_api_key" ]; then
   API_KEY=$(tr -d '\r\n' < "$PROJECT_ROOT/secrets/gateway_api_key")
 fi
 
-# ─── Deploy root ──────────────────────────────────────────────────────────────
 if [ -n "$DEPLOY_ROOT" ]; then
   DEPLOY_TARGET="$DEPLOY_ROOT"
 else
   DEPLOY_TARGET="$PROJECT_ROOT"
 fi
 
-# ─── Unzip if needed ──────────────────────────────────────────────────────────
 if [ "$IS_ZIP" = true ]; then
   TEMP_DIR=$(mktemp -d)
   unzip -q "$PROJECT_SOURCE" -d "$TEMP_DIR"
@@ -104,13 +96,20 @@ echo "Deploying to: $DEPLOY_DIR"
 
 mkdir -p "$DEPLOY_DIR"
 
+# ─── FIX: Purane views delete karo taaki removed views bhi haten ─────────────
 echo "Copying project files..."
+VIEWS_DIR="$DEPLOY_DIR/com.inductiveautomation.perspective/views"
+if [ -d "$VIEWS_DIR" ]; then
+  echo "  Cleaning old views folder..."
+  rm -rf "$VIEWS_DIR"
+  echo "  ✓ Old views removed"
+fi
+
 cp -rf "$SOURCE_DIR/." "$DEPLOY_DIR/"
 echo "  ✓ Project files updated"
 
 if [ "$IS_ZIP" = true ]; then rm -rf "$TEMP_DIR"; fi
 
-# ─── Tags deploy ──────────────────────────────────────────────────────────────
 TAGS_SOURCE="$DEPLOY_DIR/ignition/tags/tags.json"
 RESOURCE_SOURCE="$DEPLOY_DIR/ignition/tags/unary-resource.json"
 
@@ -118,7 +117,6 @@ echo ""
 echo "DEBUG tags_source: '$TAGS_SOURCE'"
 echo "DEBUG tags_source exists: $([ -f "$TAGS_SOURCE" ] && echo YES || echo NO)"
 
-# If tags_root empty — auto build from deploy_root + project_name
 if [ -z "$TAGS_ROOT" ]; then
   TAGS_ROOT="$DEPLOY_ROOT/$PROJECT_NAME/ignition/tags"
   echo "  ℹ tags_root was empty — auto-built: $TAGS_ROOT"
@@ -151,12 +149,10 @@ EOF
     echo "  ✓ unary-resource.json created (default)"
   fi
 
-  # ─── Tags reload: scan API first, then WebDev fallback ───────────────────
   echo ""
   echo "Reloading tags..."
   TAGS_RELOAD_SUCCESS=false
 
-  # Option 1: Scan API
   if [ -n "$API_KEY" ]; then
     echo "  - Trying scan API..."
     TAGS_SCAN_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
@@ -171,7 +167,6 @@ EOF
     fi
   fi
 
-  # Option 2: WebDev fallback
   if [ "$TAGS_RELOAD_SUCCESS" = false ]; then
     echo "  - Trying WebDev reload..."
     if [ -z "$GATEWAY_USER" ] || [ -z "$GATEWAY_PASS" ]; then
@@ -197,7 +192,6 @@ else
   echo "  ℹ No tags.json found at: $TAGS_SOURCE — skipping tags deploy"
 fi
 
-# ─── Gateway health check ─────────────────────────────────────────────────────
 echo ""
 echo "Verifying gateway health..."
 if ! curl -s -f "${GATEWAY_URL}/StatusPing" > /dev/null 2>&1; then
@@ -206,12 +200,10 @@ if ! curl -s -f "${GATEWAY_URL}/StatusPing" > /dev/null 2>&1; then
 fi
 echo "✓ Gateway is healthy"
 
-# ─── Ignition reload ──────────────────────────────────────────────────────────
 echo ""
 echo "Reloading Ignition resources..."
 SCAN_SUCCESS=false
 
-# Option 1: Scan API
 if [ -n "$API_KEY" ]; then
   echo "  - Trying scan API..."
 
@@ -233,7 +225,6 @@ if [ -n "$API_KEY" ]; then
   fi
 fi
 
-# Option 2: WebDev fallback
 if [ "$SCAN_SUCCESS" = false ]; then
   echo "  - Trying WebDev reload..."
   if [ -z "$GATEWAY_USER" ] || [ -z "$GATEWAY_PASS" ]; then
