@@ -5,13 +5,13 @@
     {
       "valueSource": "memory",
       "name": "hello world",
-      "defaultValue": 455.0,
+      "defaultValue": 600.0,
       "tagType": "AtomicTag",
       "dataType": "Float4"
     },
     {
       "valueSource": "memory",
-      "name": "Cognizant_test",
+      "name": "yesting",
       "defaultValue": 100.0,
       "tagType": "AtomicTag",
       "dataType": "Float4"
