@@ -108,9 +108,11 @@ DEST_WIN=$(cygpath -w "$DEPLOY_DIR")
 echo "  Source: $SOURCE_WIN"
 echo "  Dest:   $DEST_WIN"
 
-# Robocopy exit codes: 0-7 success, 8+ error
+set +e
 cmd //c robocopy "$SOURCE_WIN" "$DEST_WIN" //E //MIR //NFL //NDL //NJH //NJS
 ROBOCOPY_EXIT=$?
+set -e
+
 if [ $ROBOCOPY_EXIT -ge 8 ]; then
   echo "  ✗ Robocopy failed with exit code $ROBOCOPY_EXIT"
   exit 1
