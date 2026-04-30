@@ -4,7 +4,7 @@
   "tags": [
     {
       "valueSource": "memory",
-      "name": "hello world",
+      "name": "cognizant",
       "defaultValue": 600.0,
       "tagType": "AtomicTag",
       "dataType": "Float4"
