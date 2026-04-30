@@ -4,8 +4,8 @@
   "tags": [
     {
       "valueSource": "memory",
-      "name": "cognizant",
-      "defaultValue": 600.0,
+      "name": "Ronaldo",
+      "defaultValue": 007.0,
       "tagType": "AtomicTag",
       "dataType": "Float4"
     },
