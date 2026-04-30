@@ -4,22 +4,22 @@
   "tags": [
     {
       "valueSource": "memory",
-      "name": "Ronaldo",
+      "name": "cogiznat",
       "defaultValue": 450.0,
       "tagType": "AtomicTag",
       "dataType": "Float4"
     },
     {
       "valueSource": "memory",
-      "name": "heytgtf",
-      "defaultValue": 100.0,
+      "name": "POC",
+      "defaultValue": 1604.0,
       "tagType": "AtomicTag",
       "dataType": "Float4"
     },
     {
       "valueSource": "memory",
       "name": "Pressure",
-      "defaultValue": 100.0,
+      "defaultValue": 1756.0,
       "tagType": "AtomicTag",
       "dataType": "Float4"
     },
