@@ -44,17 +44,14 @@ GATEWAY_URL_FROM_CONFIG=$(grep "url:" "$CONFIG_FILE" | head -1 | awk '{print $2}
 API_KEY_FROM_CONFIG=$(grep "api_key:" "$CONFIG_FILE" | head -1 | awk '{print $2}')
 
 # ─── Convert Windows paths to Git Bash compatible paths ──────────────────────
-# Converts: C:/Program Files/... → /c/Program Files/...
 convert_path() {
   local p="$1"
-  # Handle C:/ or C:\ style
   echo "$p" | sed 's|^\([A-Za-z]\):[/\\]|/\L\1/|' | sed 's|\\|/|g'
 }
 
 DEPLOY_ROOT=$(convert_path "$DEPLOY_ROOT")
 TAGS_ROOT=$(convert_path "$TAGS_ROOT")
 
-# ─── DEBUG — print config values ─────────────────────────────────────────────
 echo "DEBUG deploy_root (converted): '$DEPLOY_ROOT'"
 echo "DEBUG tags_root   (converted): '$TAGS_ROOT'"
 
@@ -104,9 +101,28 @@ echo "Deploying to: $DEPLOY_DIR"
 
 mkdir -p "$DEPLOY_DIR"
 
+# ─── FIX: rsync se sirf changed files copy ho, aur views bhi clean rahe ──────
 echo "Copying project files..."
-cp -rf "$SOURCE_DIR/." "$DEPLOY_DIR/"
-echo "  ✓ Project files updated"
+
+# Pehle views folder clean karo (deleted views hatane ke liye)
+VIEWS_DIR="$DEPLOY_DIR/com.inductiveautomation.perspective/views"
+if [ -d "$VIEWS_DIR" ]; then
+  echo "  Cleaning old views folder..."
+  rm -rf "$VIEWS_DIR"
+  echo "  ✓ Old views removed"
+fi
+
+# rsync se sirf changed files copy hongi — pura project nahi
+rsync -a --delete \
+  --exclude='com.inductiveautomation.perspective/views' \
+  "$SOURCE_DIR/" "$DEPLOY_DIR/"
+
+# Views fresh copy
+if [ -d "$SOURCE_DIR/com.inductiveautomation.perspective/views" ]; then
+  rsync -a "$SOURCE_DIR/com.inductiveautomation.perspective/views/" "$VIEWS_DIR/"
+fi
+
+echo "  ✓ Project files updated (only changed files copied)"
 
 if [ "$IS_ZIP" = true ]; then rm -rf "$TEMP_DIR"; fi
 
@@ -118,7 +134,6 @@ echo ""
 echo "DEBUG tags_source: '$TAGS_SOURCE'"
 echo "DEBUG tags_source exists: $([ -f "$TAGS_SOURCE" ] && echo YES || echo NO)"
 
-# If tags_root empty — auto build from deploy_root + project_name
 if [ -z "$TAGS_ROOT" ]; then
   TAGS_ROOT="$DEPLOY_ROOT/$PROJECT_NAME/ignition/tags"
   echo "  ℹ tags_root was empty — auto-built: $TAGS_ROOT"
@@ -151,12 +166,10 @@ EOF
     echo "  ✓ unary-resource.json created (default)"
   fi
 
-  # ─── Tags reload: scan API first, then WebDev fallback ───────────────────
   echo ""
   echo "Reloading tags..."
   TAGS_RELOAD_SUCCESS=false
 
-  # Option 1: Scan API
   if [ -n "$API_KEY" ]; then
     echo "  - Trying scan API..."
     TAGS_SCAN_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
@@ -171,7 +184,6 @@ EOF
     fi
   fi
 
-  # Option 2: WebDev fallback
   if [ "$TAGS_RELOAD_SUCCESS" = false ]; then
     echo "  - Trying WebDev reload..."
     if [ -z "$GATEWAY_USER" ] || [ -z "$GATEWAY_PASS" ]; then
@@ -197,6 +209,12 @@ else
   echo "  ℹ No tags.json found at: $TAGS_SOURCE — skipping tags deploy"
 fi
 
+# ─── Wait for Ignition to process ────────────────────────────────────────────
+echo ""
+echo "Waiting 15 seconds for Ignition to process files..."
+sleep 15
+echo "  ✓ Done waiting"
+
 # ─── Gateway health check ─────────────────────────────────────────────────────
 echo ""
 echo "Verifying gateway health..."
@@ -211,7 +229,6 @@ echo ""
 echo "Reloading Ignition resources..."
 SCAN_SUCCESS=false
 
-# Option 1: Scan API
 if [ -n "$API_KEY" ]; then
   echo "  - Trying scan API..."
 
@@ -233,7 +250,6 @@ if [ -n "$API_KEY" ]; then
   fi
 fi
 
-# Option 2: WebDev fallback
 if [ "$SCAN_SUCCESS" = false ]; then
   echo "  - Trying WebDev reload..."
   if [ -z "$GATEWAY_USER" ] || [ -z "$GATEWAY_PASS" ]; then
