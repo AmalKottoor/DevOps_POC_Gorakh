@@ -4,14 +4,14 @@
   "tags": [
     {
       "valueSource": "memory",
-      "name": "Temperature",
-      "defaultValue": 101.0,
+      "name": "cognizant",
+      "defaultValue": 5000.0,
       "tagType": "AtomicTag",
       "dataType": "Float4"
     },
     {
       "valueSource": "memory",
-      "name": "Pressure",
+      "name": "helloking",
       "defaultValue": 100.0,
       "tagType": "AtomicTag",
       "dataType": "Float4"
