@@ -5,7 +5,7 @@
     {
       "valueSource": "memory",
       "name": "Ronaldo",
-      "defaultValue": 007.0,
+      "defaultValue": 450.0,
       "tagType": "AtomicTag",
       "dataType": "Float4"
     },
