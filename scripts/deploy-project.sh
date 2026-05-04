@@ -108,10 +108,32 @@ DEST_WIN=$(cygpath -w "$DEPLOY_DIR")
 echo "  Source: $SOURCE_WIN"
 echo "  Dest:   $DEST_WIN"
 
+# ─── DEBUG: Hash BEFORE robocopy ──────────────────────────────────────────────
+TAGS_SOURCE_TEMP="$DEPLOY_DIR/ignition/tags/tags.json"
+BEFORE_HASH=""
+if [ -f "$TAGS_SOURCE_TEMP" ]; then
+  BEFORE_HASH=$(sha256sum "$TAGS_SOURCE_TEMP" | awk '{print $1}')
+  echo "DEBUG: Tags hash BEFORE robocopy: $BEFORE_HASH"
+fi
+
 set +e
 cmd //c robocopy "$SOURCE_WIN" "$DEST_WIN" //E //MIR //NFL //NDL //NJH //NJS
 ROBOCOPY_EXIT=$?
 set -e
+
+# ─── DEBUG: Hash AFTER robocopy ───────────────────────────────────────────────
+AFTER_HASH=""
+if [ -f "$TAGS_SOURCE_TEMP" ]; then
+  AFTER_HASH=$(sha256sum "$TAGS_SOURCE_TEMP" | awk '{print $1}')
+  echo "DEBUG: Tags hash AFTER robocopy: $AFTER_HASH"
+  if [ -n "$BEFORE_HASH" ] && [ "$BEFORE_HASH" = "$AFTER_HASH" ]; then
+    echo "  ✓ Tags NOT changed by robocopy"
+  elif [ -n "$BEFORE_HASH" ]; then
+    echo "  ⚠ Tags CHANGED by robocopy! (hash mismatch)"
+  else
+    echo "  ℹ Tags is new (no previous hash)"
+  fi
+fi
 
 if [ $ROBOCOPY_EXIT -ge 8 ]; then
   echo "  ✗ Robocopy failed with exit code $ROBOCOPY_EXIT"
