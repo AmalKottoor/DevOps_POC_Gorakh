@@ -135,18 +135,22 @@ if [ -f "$TAGS_SOURCE_TEMP" ]; then
   fi
 fi
 
+# Check if robocopy succeeded
 if [ $ROBOCOPY_EXIT -ge 8 ]; then
   echo "  ✗ Robocopy failed with exit code $ROBOCOPY_EXIT"
   exit 1
 fi
 
-# Check if files actually changed
+# Check if files actually changed (robocopy exit codes: 0 = no change, 1-7 = changed/synced)
 if [ $ROBOCOPY_EXIT -eq 0 ]; then
   echo "  ℹ No project files changed"
   FILES_CHANGED=false
-else
-  echo "  ✓ Project files updated (only changed files copied)"
+elif [ $ROBOCOPY_EXIT -le 7 ]; then
+  echo "  ✓ Project files updated (files copied/synced)"
   FILES_CHANGED=true
+else
+  echo "  ✗ Robocopy failed with exit code $ROBOCOPY_EXIT"
+  exit 1
 fi
 
 if [ "$IS_ZIP" = true ]; then rm -rf "$TEMP_DIR"; fi
@@ -324,9 +328,9 @@ if [ -n "$API_KEY" ]; then
     echo "  - Tags unchanged, skipping config scan"
   fi
 
-  # Only reload projects if files changed AND tags didn't change
+  # Only reload projects if files changed AND tags didn't change (views only)
   if [ "$FILES_CHANGED" = true ] && [ "$TAGS_CHANGED" = false ]; then
-    echo "  - Views changed, scanning projects..."
+    echo "  - Views changed (tags unchanged), scanning projects..."
     PROJECTS_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
       -H "X-Ignition-API-Token: $API_KEY" \
       -X POST "${GATEWAY_URL}/data/api/v1/scan/projects")
@@ -352,7 +356,7 @@ if [ -n "$API_KEY" ]; then
       echo "    ⚠ Trying WebDev fallback..."
     fi
   else
-    echo "  - No changes detected, skipping scans"
+    echo "  - No view/tag changes detected, skipping scans"
   fi
 fi
 
