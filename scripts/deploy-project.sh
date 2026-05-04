@@ -164,17 +164,26 @@ TAGS_CHANGED=false
 if [ -f "$TAGS_SOURCE" ]; then
   CURRENT_HASH=$(sha256sum "$TAGS_SOURCE" | awk '{print $1}')
   
-  if [ -f "$TAGS_HASH_FILE" ]; then
-    PREVIOUS_HASH=$(cat "$TAGS_HASH_FILE")
-    if [ "$CURRENT_HASH" != "$PREVIOUS_HASH" ]; then
-      TAGS_CHANGED=true
-      echo "  ℹ tags.json has changed (hash mismatch)"
-    else
-      echo "  ℹ tags.json unchanged — skipping reload"
-    fi
+  # PRIMARY CHECK: Compare BEFORE and AFTER robocopy hashes
+  # If robocopy didn't change tags.json, then it's definitely unchanged
+  if [ -n "$BEFORE_HASH" ] && [ "$BEFORE_HASH" = "$AFTER_HASH" ]; then
+    echo "  ℹ tags.json unchanged — no change detected by robocopy"
+    TAGS_CHANGED=false
   else
-    TAGS_CHANGED=true
-    echo "  ℹ tags.json is new"
+    # Tags may have changed, check against saved hash file
+    if [ -f "$TAGS_HASH_FILE" ]; then
+      PREVIOUS_HASH=$(cat "$TAGS_HASH_FILE")
+      if [ "$CURRENT_HASH" != "$PREVIOUS_HASH" ]; then
+        TAGS_CHANGED=true
+        echo "  ℹ tags.json has changed (hash mismatch)"
+      else
+        echo "  ℹ tags.json unchanged — skipping reload"
+      fi
+    else
+      # No previous hash file, assume it's new
+      TAGS_CHANGED=true
+      echo "  ℹ tags.json is new"
+    fi
   fi
 fi
 
