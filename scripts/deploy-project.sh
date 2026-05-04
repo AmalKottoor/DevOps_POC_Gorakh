@@ -139,7 +139,15 @@ if [ $ROBOCOPY_EXIT -ge 8 ]; then
   echo "  ✗ Robocopy failed with exit code $ROBOCOPY_EXIT"
   exit 1
 fi
-echo "  ✓ Project files updated (only changed files copied)"
+
+# Check if files actually changed
+if [ $ROBOCOPY_EXIT -eq 0 ]; then
+  echo "  ℹ No project files changed"
+  FILES_CHANGED=false
+else
+  echo "  ✓ Project files updated (only changed files copied)"
+  FILES_CHANGED=true
+fi
 
 if [ "$IS_ZIP" = true ]; then rm -rf "$TEMP_DIR"; fi
 
@@ -163,7 +171,7 @@ echo "DEBUG tags_root final: '$TAGS_ROOT'"
 FIRST_DEPLOY=false
 if [ ! -f "$TAGS_HASH_FILE" ]; then
   FIRST_DEPLOY=true
-  echo "  ℹ First deployment detected - will initialize tags hash"
+  echo "  ℹ First deployment detected"
 fi
 
 # ─── Check if tags.json has actually changed ──────────────────────────────────
@@ -172,7 +180,6 @@ if [ -f "$TAGS_SOURCE" ]; then
   CURRENT_HASH=$(sha256sum "$TAGS_SOURCE" | awk '{print $1}')
   
   # PRIMARY CHECK: Compare BEFORE and AFTER robocopy hashes
-  # This is the SOURCE OF TRUTH - if robocopy didn't change it, skip everything
   if [ -n "$BEFORE_HASH" ] && [ "$BEFORE_HASH" = "$AFTER_HASH" ]; then
     echo "  ✓ Tags NOT changed by robocopy — skipping tags deploy entirely"
     TAGS_CHANGED=false
@@ -188,7 +195,7 @@ if [ -f "$TAGS_SOURCE" ]; then
         TAGS_CHANGED=false
       fi
     else
-      # First time deployment - don't reload, just save hash
+      # First time deployment
       TAGS_CHANGED=false
       echo "  ℹ tags.json is new — will save hash without reloading"
     fi
@@ -267,15 +274,16 @@ EOF
 else
   if [ -f "$TAGS_SOURCE" ]; then
     echo "  ℹ tags.json unchanged — skipping tags reload"
-    # Only save hash on first deployment
-    if [ "$FIRST_DEPLOY" = true ]; then
-      mkdir -p "$TAGS_ROOT"
-      echo "$CURRENT_HASH" > "$TAGS_HASH_FILE"
-      echo "  ✓ Hash file initialized for future deployments"
-    fi
   else
     echo "  ℹ No tags.json found at: $TAGS_SOURCE — skipping tags deploy"
   fi
+fi
+
+# ─── Determine what changed ───────────────────────────────────────────────────
+# Views changed = files changed BUT tags didn't change
+VIEWS_CHANGED=false
+if [ "$FILES_CHANGED" = true ] && [ "$TAGS_CHANGED" = false ]; then
+  VIEWS_CHANGED=true
 fi
 
 # ─── Wait for Ignition to process ────────────────────────────────────────────
@@ -317,21 +325,26 @@ if [ -n "$API_KEY" ]; then
     echo "  - Tags unchanged, skipping config scan"
   fi
 
-  # Always reload projects (for views)
-  PROJECTS_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
-    -H "X-Ignition-API-Token: $API_KEY" \
-    -X POST "${GATEWAY_URL}/data/api/v1/scan/projects")
+  # Only reload projects if views actually changed
+  if [ "$VIEWS_CHANGED" = true ]; then
+    echo "  - Views changed, scanning projects..."
+    PROJECTS_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
+      -H "X-Ignition-API-Token: $API_KEY" \
+      -X POST "${GATEWAY_URL}/data/api/v1/scan/projects")
 
-  if [ "$PROJECTS_CODE" = "200" ]; then
-    echo "    ✓ Projects scan triggered (HTTP 200)"
-    SCAN_SUCCESS=true
+    if [ "$PROJECTS_CODE" = "200" ]; then
+      echo "    ✓ Projects scan triggered (HTTP 200)"
+      SCAN_SUCCESS=true
+    else
+      echo "    ⚠ Projects scan API failed (HTTP $PROJECTS_CODE)"
+      echo "    ⚠ Trying WebDev fallback..."
+    fi
   else
-    echo "    ⚠ Projects scan API failed (HTTP $PROJECTS_CODE)"
-    echo "    ⚠ Trying WebDev fallback..."
+    echo "  - Views unchanged, skipping projects scan"
   fi
 fi
 
-if [ "$SCAN_SUCCESS" = false ]; then
+if [ "$SCAN_SUCCESS" = false ] && ([ "$TAGS_CHANGED" = true ] || [ "$VIEWS_CHANGED" = true ]); then
   echo "  - Trying WebDev reload..."
   if [ -z "$GATEWAY_USER" ] || [ -z "$GATEWAY_PASS" ]; then
     echo "    ⚠ GATEWAY_USER or GATEWAY_PASS not set — skipping WebDev reload"
