@@ -106,10 +106,17 @@ echo "  Source: $SOURCE_WIN"
 echo "  Dest:   $DEST_WIN"
 echo "  (excluding: ignition/tags/tags.json)"
 
+# ─── Create exclude file for robocopy ─────────────────────────────────────────
+EXCLUDE_FILE=$(mktemp)
+echo "ignition/tags/tags.json" > "$EXCLUDE_FILE"
+
 set +e
-cmd //c robocopy "$SOURCE_WIN" "$DEST_WIN" //E //MIR //NFL //NDL //NJH //NJS /XF tags.json
+cmd //c robocopy "$SOURCE_WIN" "$DEST_WIN" //E //MIR //NFL //NDL //NJH //NJS /XD "$EXCLUDE_FILE"
 ROBOCOPY_EXIT=$?
 set -e
+
+# Cleanup exclude file
+rm -f "$EXCLUDE_FILE"
 
 if [ $ROBOCOPY_EXIT -ge 8 ]; then
   echo "  ✗ Robocopy failed with exit code $ROBOCOPY_EXIT"
