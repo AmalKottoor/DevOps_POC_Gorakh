@@ -18,7 +18,7 @@
                   "name": "MachineStatusTitleLabel"
                 },
                 "position": {
-                  "basis": "32px"
+                  "basis": "33px"
                 },
                 "props": {
                   "style": {
