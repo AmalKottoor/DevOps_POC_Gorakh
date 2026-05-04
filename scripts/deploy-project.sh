@@ -124,6 +124,7 @@ if [ "$IS_ZIP" = true ]; then rm -rf "$TEMP_DIR"; fi
 # ─── Tags deploy ──────────────────────────────────────────────────────────────
 TAGS_SOURCE="$DEPLOY_DIR/ignition/tags/tags.json"
 RESOURCE_SOURCE="$DEPLOY_DIR/ignition/tags/unary-resource.json"
+TAGS_HASH_FILE="$TAGS_ROOT/.tags.sha256"
 
 echo ""
 echo "DEBUG tags_source: '$TAGS_SOURCE'"
@@ -136,7 +137,26 @@ fi
 
 echo "DEBUG tags_root final: '$TAGS_ROOT'"
 
+# ─── Check if tags.json has actually changed ──────────────────────────────────
+TAGS_CHANGED=false
 if [ -f "$TAGS_SOURCE" ]; then
+  CURRENT_HASH=$(sha256sum "$TAGS_SOURCE" | awk '{print $1}')
+  
+  if [ -f "$TAGS_HASH_FILE" ]; then
+    PREVIOUS_HASH=$(cat "$TAGS_HASH_FILE")
+    if [ "$CURRENT_HASH" != "$PREVIOUS_HASH" ]; then
+      TAGS_CHANGED=true
+      echo "  ℹ tags.json has changed (hash mismatch)"
+    else
+      echo "  ℹ tags.json unchanged — skipping reload"
+    fi
+  else
+    TAGS_CHANGED=true
+    echo "  ℹ tags.json is new"
+  fi
+fi
+
+if [ -f "$TAGS_SOURCE" ] && [ "$TAGS_CHANGED" = true ]; then
   echo ""
   echo "Deploying tags to: $TAGS_ROOT"
   mkdir -p "$TAGS_ROOT"
@@ -160,6 +180,10 @@ if [ -f "$TAGS_SOURCE" ]; then
 EOF
     echo "  ✓ unary-resource.json created (default)"
   fi
+
+  # ─── Save the hash for next deployment ─────────────────────────────────────
+  echo "$CURRENT_HASH" > "$TAGS_HASH_FILE"
+  echo "  ✓ Hash saved for future comparison"
 
   echo ""
   echo "Reloading tags..."
@@ -201,7 +225,11 @@ EOF
   fi
 
 else
-  echo "  ℹ No tags.json found at: $TAGS_SOURCE — skipping tags deploy"
+  if [ -f "$TAGS_SOURCE" ]; then
+    echo "  ℹ tags.json unchanged from previous deployment — skipping tags reload"
+  else
+    echo "  ℹ No tags.json found at: $TAGS_SOURCE — skipping tags deploy"
+  fi
 fi
 
 # ─── Wait for Ignition to process ────────────────────────────────────────────
