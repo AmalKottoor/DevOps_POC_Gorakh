@@ -108,16 +108,51 @@ DEST_WIN=$(cygpath -w "$DEPLOY_DIR")
 echo "  Source: $SOURCE_WIN"
 echo "  Dest:   $DEST_WIN"
 
+# ─── Hash BEFORE robocopy ────────────────────────────────────────────────────
+TAGS_SOURCE_TEMP="$DEPLOY_DIR/ignition/tags/tags.json"
+BEFORE_HASH=""
+if [ -f "$TAGS_SOURCE_TEMP" ]; then
+  BEFORE_HASH=$(sha256sum "$TAGS_SOURCE_TEMP" | awk '{print $1}')
+  echo "DEBUG: Tags hash BEFORE robocopy: $BEFORE_HASH"
+fi
+
 set +e
 cmd //c robocopy "$SOURCE_WIN" "$DEST_WIN" //E //MIR //NFL //NDL //NJH //NJS
 ROBOCOPY_EXIT=$?
 set -e
 
+# ─── Hash AFTER robocopy ─────────────────────────────────────────────────────
+AFTER_HASH=""
+if [ -f "$TAGS_SOURCE_TEMP" ]; then
+  AFTER_HASH=$(sha256sum "$TAGS_SOURCE_TEMP" | awk '{print $1}')
+  echo "DEBUG: Tags hash AFTER robocopy: $AFTER_HASH"
+fi
+
 if [ $ROBOCOPY_EXIT -ge 8 ]; then
   echo "  ✗ Robocopy failed with exit code $ROBOCOPY_EXIT"
   exit 1
 fi
-echo "  ✓ Project files updated (only changed files copied)"
+
+# ─── Determine what changed ──────────────────────────────────────────────────
+# FILES_CHANGED = robocopy copied files (exit 1-7)
+if [ $ROBOCOPY_EXIT -eq 0 ]; then
+  FILES_CHANGED=false
+  echo "  ℹ No project files changed"
+else
+  FILES_CHANGED=true
+  echo "  ✓ Project files updated (files copied)"
+fi
+
+# TAGS_CHANGED = tags.json hash different
+if [ -n "$BEFORE_HASH" ] && [ "$BEFORE_HASH" = "$AFTER_HASH" ]; then
+  TAGS_CHANGED=false
+  echo "  ✓ Tags NOT changed (hash same)"
+elif [ -n "$AFTER_HASH" ]; then
+  TAGS_CHANGED=true
+  echo "  ⚠ Tags CHANGED (hash different)"
+else
+  TAGS_CHANGED=false
+fi
 
 if [ "$IS_ZIP" = true ]; then rm -rf "$TEMP_DIR"; fi
 
@@ -136,7 +171,8 @@ fi
 
 echo "DEBUG tags_root final: '$TAGS_ROOT'"
 
-if [ -f "$TAGS_SOURCE" ]; then
+# Only deploy tags if they changed
+if [ -f "$TAGS_SOURCE" ] && [ "$TAGS_CHANGED" = true ]; then
   echo ""
   echo "Deploying tags to: $TAGS_ROOT"
   mkdir -p "$TAGS_ROOT"
@@ -172,36 +208,18 @@ EOF
       -X POST "${GATEWAY_URL}/data/api/v1/scan/config")
 
     if [ "$TAGS_SCAN_CODE" = "200" ]; then
-      echo "  ✓ Tags reloaded via scan API (HTTP 200)"
+      echo "  ✓ Tags scan/config triggered (HTTP 200)"
       TAGS_RELOAD_SUCCESS=true
     else
-      echo "  ⚠ Scan API failed (HTTP $TAGS_SCAN_CODE) — trying WebDev fallback..."
+      echo "  ⚠ Tags scan/config failed (HTTP $TAGS_SCAN_CODE)"
     fi
   fi
 
   if [ "$TAGS_RELOAD_SUCCESS" = false ]; then
-    echo "  - Trying WebDev reload..."
-    if [ -z "$GATEWAY_USER" ] || [ -z "$GATEWAY_PASS" ]; then
-      echo "  ⚠ GATEWAY_USER or GATEWAY_PASS not set — skipping WebDev reload"
-    else
-      TAGS_RELOAD_CODE=$(curl -s -o /tmp/tags_reload_response.txt -w "%{http_code}" \
-        -u "${GATEWAY_USER}:${GATEWAY_PASS}" \
-        -X GET \
-        "${GATEWAY_URL}/system/webdev/${PROJECT_NAME}/api/reloadTags")
-
-      if [ "$TAGS_RELOAD_CODE" = "200" ]; then
-        echo "  ✓ Tags reloaded via WebDev (HTTP 200)"
-        TAGS_RELOAD_SUCCESS=true
-      else
-        TAGS_RESPONSE_BODY=$(cat /tmp/tags_reload_response.txt 2>/dev/null || echo "no response")
-        echo "  ⚠ WebDev reload failed (HTTP $TAGS_RELOAD_CODE): $TAGS_RESPONSE_BODY"
-        echo "  ⚠ tags.json copied — Ignition will auto-detect changes shortly"
-      fi
-    fi
+    echo "  ⚠ Tags reload failed - Ignition will auto-detect shortly"
   fi
-
 else
-  echo "  ℹ No tags.json found at: $TAGS_SOURCE — skipping tags deploy"
+  echo "  ℹ Tags unchanged - skipping tags deploy"
 fi
 
 # ─── Wait for Ignition to process ────────────────────────────────────────────
@@ -222,47 +240,40 @@ echo "✓ Gateway is healthy"
 # ─── Ignition reload ──────────────────────────────────────────────────────────
 echo ""
 echo "Reloading Ignition resources..."
-SCAN_SUCCESS=false
 
 if [ -n "$API_KEY" ]; then
-  echo "  - Trying scan API..."
-
-  CONFIG_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
-    -H "X-Ignition-API-Token: $API_KEY" \
-    -X POST "${GATEWAY_URL}/data/api/v1/scan/config")
-
-  PROJECTS_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
-    -H "X-Ignition-API-Token: $API_KEY" \
-    -X POST "${GATEWAY_URL}/data/api/v1/scan/projects")
-
-  if [ "$CONFIG_CODE" = "200" ] && [ "$PROJECTS_CODE" = "200" ]; then
-    echo "    ✓ Config scan triggered (HTTP 200)"
-    echo "    ✓ Projects scan triggered (HTTP 200)"
-    SCAN_SUCCESS=true
-  else
-    echo "    ⚠ Scan API failed (config: HTTP $CONFIG_CODE, projects: HTTP $PROJECTS_CODE)"
-    echo "    ⚠ Trying WebDev fallback..."
-  fi
-fi
-
-if [ "$SCAN_SUCCESS" = false ]; then
-  echo "  - Trying WebDev reload..."
-  if [ -z "$GATEWAY_USER" ] || [ -z "$GATEWAY_PASS" ]; then
-    echo "    ⚠ GATEWAY_USER or GATEWAY_PASS not set — skipping WebDev reload"
-  else
-    RELOAD_CODE=$(curl -s -o /tmp/webdev_response.txt -w "%{http_code}" \
-      -u "${GATEWAY_USER}:${GATEWAY_PASS}" \
-      -X GET \
-      "${GATEWAY_URL}/system/webdev/${PROJECT_NAME}/api/reload")
-
-    if [ "$RELOAD_CODE" = "200" ]; then
-      echo "    ✓ WebDev reload successful (HTTP 200)"
-      SCAN_SUCCESS=true
+  # INDEPENDENT checks - dono alag alag!
+  
+  # Only scan/config if TAGS changed
+  if [ "$TAGS_CHANGED" = true ]; then
+    echo "  - Tags changed, calling scan/config..."
+    CONFIG_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
+      -H "X-Ignition-API-Token: $API_KEY" \
+      -X POST "${GATEWAY_URL}/data/api/v1/scan/config")
+    
+    if [ "$CONFIG_CODE" = "200" ]; then
+      echo "    ✓ scan/config SUCCESS (HTTP 200) - Tags will reload"
     else
-      RESPONSE_BODY=$(cat /tmp/webdev_response.txt 2>/dev/null || echo "no response")
-      echo "    ⚠ WebDev reload failed (HTTP $RELOAD_CODE): $RESPONSE_BODY"
-      echo "    ⚠ Files are copied — Ignition will auto-detect changes shortly"
+      echo "    ⚠ scan/config FAILED (HTTP $CONFIG_CODE)"
     fi
+  else
+    echo "  - Tags unchanged, skipping scan/config"
+  fi
+  
+  # Only scan/projects if FILES changed (views)
+  if [ "$FILES_CHANGED" = true ]; then
+    echo "  - Views changed, calling scan/projects..."
+    PROJECTS_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
+      -H "X-Ignition-API-Token: $API_KEY" \
+      -X POST "${GATEWAY_URL}/data/api/v1/scan/projects")
+    
+    if [ "$PROJECTS_CODE" = "200" ]; then
+      echo "    ✓ scan/projects SUCCESS (HTTP 200) - Designer will refresh"
+    else
+      echo "    ⚠ scan/projects FAILED (HTTP $PROJECTS_CODE)"
+    fi
+  else
+    echo "  - Views unchanged, skipping scan/projects"
   fi
 fi
 
