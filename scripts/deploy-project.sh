@@ -159,6 +159,13 @@ fi
 
 echo "DEBUG tags_root final: '$TAGS_ROOT'"
 
+# ─── Check if this is first deployment ────────────────────────────────────────
+FIRST_DEPLOY=false
+if [ ! -f "$TAGS_HASH_FILE" ]; then
+  FIRST_DEPLOY=true
+  echo "  ℹ First deployment detected - will initialize tags hash"
+fi
+
 # ─── Check if tags.json has actually changed ──────────────────────────────────
 TAGS_CHANGED=false
 if [ -f "$TAGS_SOURCE" ]; then
@@ -214,6 +221,7 @@ EOF
   fi
 
   # ─── Save the hash for next deployment ─────────────────────────────────────
+  mkdir -p "$TAGS_ROOT"
   echo "$CURRENT_HASH" > "$TAGS_HASH_FILE"
   echo "  ✓ Hash saved for future comparison"
 
@@ -259,12 +267,12 @@ EOF
 else
   if [ -f "$TAGS_SOURCE" ]; then
     echo "  ℹ tags.json unchanged — skipping tags reload"
-    # Save hash even if not reloading (for next deployment)
-    echo "  - Saving tags hash for next deployment..."
-    mkdir -p "$TAGS_ROOT"
-    CURRENT_HASH=$(sha256sum "$TAGS_SOURCE" | awk '{print $1}')
-    echo "$CURRENT_HASH" > "$TAGS_HASH_FILE"
-    echo "  ✓ Hash saved"
+    # Only save hash on first deployment
+    if [ "$FIRST_DEPLOY" = true ]; then
+      mkdir -p "$TAGS_ROOT"
+      echo "$CURRENT_HASH" > "$TAGS_HASH_FILE"
+      echo "  ✓ Hash file initialized for future deployments"
+    fi
   else
     echo "  ℹ No tags.json found at: $TAGS_SOURCE — skipping tags deploy"
   fi
@@ -293,20 +301,32 @@ SCAN_SUCCESS=false
 if [ -n "$API_KEY" ]; then
   echo "  - Trying scan API..."
 
-  CONFIG_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
-    -H "X-Ignition-API-Token: $API_KEY" \
-    -X POST "${GATEWAY_URL}/data/api/v1/scan/config")
+  # Only reload config/tags if tags actually changed
+  if [ "$TAGS_CHANGED" = true ]; then
+    echo "  - Tags changed, scanning config..."
+    CONFIG_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
+      -H "X-Ignition-API-Token: $API_KEY" \
+      -X POST "${GATEWAY_URL}/data/api/v1/scan/config")
 
+    if [ "$CONFIG_CODE" = "200" ]; then
+      echo "    ✓ Config scan triggered (HTTP 200)"
+    else
+      echo "    ⚠ Scan API failed (config: HTTP $CONFIG_CODE)"
+    fi
+  else
+    echo "  - Tags unchanged, skipping config scan"
+  fi
+
+  # Always reload projects (for views)
   PROJECTS_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
     -H "X-Ignition-API-Token: $API_KEY" \
     -X POST "${GATEWAY_URL}/data/api/v1/scan/projects")
 
-  if [ "$CONFIG_CODE" = "200" ] && [ "$PROJECTS_CODE" = "200" ]; then
-    echo "    ✓ Config scan triggered (HTTP 200)"
+  if [ "$PROJECTS_CODE" = "200" ]; then
     echo "    ✓ Projects scan triggered (HTTP 200)"
     SCAN_SUCCESS=true
   else
-    echo "    ⚠ Scan API failed (config: HTTP $CONFIG_CODE, projects: HTTP $PROJECTS_CODE)"
+    echo "    ⚠ Projects scan API failed (HTTP $PROJECTS_CODE)"
     echo "    ⚠ Trying WebDev fallback..."
   fi
 fi
