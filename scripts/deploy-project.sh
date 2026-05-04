@@ -104,12 +104,10 @@ SOURCE_WIN=$(cygpath -w "$SOURCE_DIR")
 DEST_WIN=$(cygpath -w "$DEPLOY_DIR")
 echo "  Source: $SOURCE_WIN"
 echo "  Dest:   $DEST_WIN"
-
-# ─── Exclude tags.json from robocopy ──────────────────────────────────────────
 echo "  (excluding: ignition/tags/tags.json)"
 
 set +e
-cmd //c robocopy "$SOURCE_WIN" "$DEST_WIN" //E //MIR //NFL //NDL //NJH //NJS /XF "tags.json"
+cmd //c robocopy "$SOURCE_WIN" "$DEST_WIN" //E //MIR //NFL //NDL //NJH //NJS /XF tags.json
 ROBOCOPY_EXIT=$?
 set -e
 
@@ -117,7 +115,7 @@ if [ $ROBOCOPY_EXIT -ge 8 ]; then
   echo "  ✗ Robocopy failed with exit code $ROBOCOPY_EXIT"
   exit 1
 fi
-echo "  ✓ Project files updated (only changed files copied, tags.json excluded)"
+echo "  ✓ Project files updated (tags.json excluded)"
 
 if [ "$IS_ZIP" = true ]; then rm -rf "$TEMP_DIR"; fi
 
