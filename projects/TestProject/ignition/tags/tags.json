@@ -4,14 +4,14 @@
   "tags": [
     {
       "valueSource": "memory",
-      "name": "yestinghellofile",
-      "defaultValue": 79769.0,
+      "name": "hellowevyone",
+      "defaultValue": 67987.0,
       "tagType": "AtomicTag",
       "dataType": "Float4"
     },
     {
       "valueSource": "memory",
-      "name": "Cognizant_test",
+      "name": "Cognizant",
       "defaultValue": 100.0,
       "tagType": "AtomicTag",
       "dataType": "Float4"
