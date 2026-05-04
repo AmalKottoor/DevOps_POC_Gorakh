@@ -165,12 +165,12 @@ if [ -f "$TAGS_SOURCE" ]; then
   CURRENT_HASH=$(sha256sum "$TAGS_SOURCE" | awk '{print $1}')
   
   # PRIMARY CHECK: Compare BEFORE and AFTER robocopy hashes
-  # If robocopy didn't change tags.json, then it's definitely unchanged
+  # This is the SOURCE OF TRUTH - if robocopy didn't change it, skip everything
   if [ -n "$BEFORE_HASH" ] && [ "$BEFORE_HASH" = "$AFTER_HASH" ]; then
-    echo "  ℹ tags.json unchanged — no change detected by robocopy"
+    echo "  ✓ Tags NOT changed by robocopy — skipping tags deploy entirely"
     TAGS_CHANGED=false
   else
-    # Tags may have changed, check against saved hash file
+    # Tags changed by robocopy, check hash file for confirmation
     if [ -f "$TAGS_HASH_FILE" ]; then
       PREVIOUS_HASH=$(cat "$TAGS_HASH_FILE")
       if [ "$CURRENT_HASH" != "$PREVIOUS_HASH" ]; then
@@ -178,11 +178,12 @@ if [ -f "$TAGS_SOURCE" ]; then
         echo "  ℹ tags.json has changed (hash mismatch)"
       else
         echo "  ℹ tags.json unchanged — skipping reload"
+        TAGS_CHANGED=false
       fi
     else
-      # No previous hash file, assume it's new
-      TAGS_CHANGED=true
-      echo "  ℹ tags.json is new"
+      # First time deployment - don't reload, just save hash
+      TAGS_CHANGED=false
+      echo "  ℹ tags.json is new — will save hash without reloading"
     fi
   fi
 fi
@@ -257,7 +258,13 @@ EOF
 
 else
   if [ -f "$TAGS_SOURCE" ]; then
-    echo "  ℹ tags.json unchanged from previous deployment — skipping tags reload"
+    echo "  ℹ tags.json unchanged — skipping tags reload"
+    # Save hash even if not reloading (for next deployment)
+    echo "  - Saving tags hash for next deployment..."
+    mkdir -p "$TAGS_ROOT"
+    CURRENT_HASH=$(sha256sum "$TAGS_SOURCE" | awk '{print $1}')
+    echo "$CURRENT_HASH" > "$TAGS_HASH_FILE"
+    echo "  ✓ Hash saved"
   else
     echo "  ℹ No tags.json found at: $TAGS_SOURCE — skipping tags deploy"
   fi
