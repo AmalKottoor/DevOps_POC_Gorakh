@@ -279,13 +279,6 @@ else
   fi
 fi
 
-# ─── Determine what changed ───────────────────────────────────────────────────
-# Views changed = files changed BUT tags didn't change
-VIEWS_CHANGED=false
-if [ "$FILES_CHANGED" = true ] && [ "$TAGS_CHANGED" = false ]; then
-  VIEWS_CHANGED=true
-fi
-
 # ─── Wait for Ignition to process ────────────────────────────────────────────
 echo ""
 echo "Waiting 15 seconds for Ignition to process files..."
@@ -300,70 +293,6 @@ if ! curl -s -f "${GATEWAY_URL}/StatusPing" > /dev/null 2>&1; then
   exit 1
 fi
 echo "✓ Gateway is healthy"
-
-# ─── Ignition reload ──────────────────────────────────────────────────────────
-echo ""
-echo "Reloading Ignition resources..."
-SCAN_SUCCESS=false
-
-if [ -n "$API_KEY" ]; then
-  echo "  - Trying scan API..."
-
-  # Only reload config/tags if tags actually changed
-  if [ "$TAGS_CHANGED" = true ]; then
-    echo "  - Tags changed, scanning config..."
-    CONFIG_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
-      -H "X-Ignition-API-Token: $API_KEY" \
-      -X POST "${GATEWAY_URL}/data/api/v1/scan/config")
-
-    if [ "$CONFIG_CODE" = "200" ]; then
-      echo "    ✓ Config scan triggered (HTTP 200)"
-    else
-      echo "    ⚠ Scan API failed (config: HTTP $CONFIG_CODE)"
-    fi
-  else
-    echo "  - Tags unchanged, skipping config scan"
-  fi
-
-  # Only reload projects if views actually changed
-  if [ "$VIEWS_CHANGED" = true ]; then
-    echo "  - Views changed, scanning projects..."
-    PROJECTS_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
-      -H "X-Ignition-API-Token: $API_KEY" \
-      -X POST "${GATEWAY_URL}/data/api/v1/scan/projects")
-
-    if [ "$PROJECTS_CODE" = "200" ]; then
-      echo "    ✓ Projects scan triggered (HTTP 200)"
-      SCAN_SUCCESS=true
-    else
-      echo "    ⚠ Projects scan API failed (HTTP $PROJECTS_CODE)"
-      echo "    ⚠ Trying WebDev fallback..."
-    fi
-  else
-    echo "  - Views unchanged, skipping projects scan"
-  fi
-fi
-
-if [ "$SCAN_SUCCESS" = false ] && ([ "$TAGS_CHANGED" = true ] || [ "$VIEWS_CHANGED" = true ]); then
-  echo "  - Trying WebDev reload..."
-  if [ -z "$GATEWAY_USER" ] || [ -z "$GATEWAY_PASS" ]; then
-    echo "    ⚠ GATEWAY_USER or GATEWAY_PASS not set — skipping WebDev reload"
-  else
-    RELOAD_CODE=$(curl -s -o /tmp/webdev_response.txt -w "%{http_code}" \
-      -u "${GATEWAY_USER}:${GATEWAY_PASS}" \
-      -X GET \
-      "${GATEWAY_URL}/system/webdev/${PROJECT_NAME}/api/reload")
-
-    if [ "$RELOAD_CODE" = "200" ]; then
-      echo "    ✓ WebDev reload successful (HTTP 200)"
-      SCAN_SUCCESS=true
-    else
-      RESPONSE_BODY=$(cat /tmp/webdev_response.txt 2>/dev/null || echo "no response")
-      echo "    ⚠ WebDev reload failed (HTTP $RELOAD_CODE): $RESPONSE_BODY"
-      echo "    ⚠ Files are copied — Ignition will auto-detect changes shortly"
-    fi
-  fi
-fi
 
 echo ""
 echo "=========================================="
