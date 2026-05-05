@@ -5,14 +5,14 @@
     {
       "valueSource": "memory",
       "name": "hellowevyone",
-      "defaultValue": 4909.0,
+      "defaultValue": 6767.0,
       "tagType": "AtomicTag",
       "dataType": "Float4"
     },
     {
       "valueSource": "memory",
-      "name": "Cognizant",
-      "defaultValue": 100.0,
+      "name": "Cognizant_yoyo",
+      "defaultValue": 5404.0,
       "tagType": "AtomicTag",
       "dataType": "Float4"
     },
