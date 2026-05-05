@@ -101,7 +101,7 @@ echo "Deploying to: $DEPLOY_DIR"
 
 mkdir -p "$DEPLOY_DIR"
 
-# ─── FIX: Purane views delete karo taaki removed views bhi haten ─────────────
+# ─── Purane views delete karo taaki removed views bhi haten ──────────────────
 echo "Copying project files..."
 VIEWS_DIR="$DEPLOY_DIR/com.inductiveautomation.perspective/views"
 if [ -d "$VIEWS_DIR" ]; then
@@ -115,7 +115,7 @@ echo "  ✓ Project files updated"
 
 if [ "$IS_ZIP" = true ]; then rm -rf "$TEMP_DIR"; fi
 
-# ─── Tags deploy ──────────────────────────────────────────────────────────────
+# ─── Tags deploy (gated on actual content change) ────────────────────────────
 TAGS_SOURCE="$DEPLOY_DIR/ignition/tags/tags.json"
 RESOURCE_SOURCE="$DEPLOY_DIR/ignition/tags/unary-resource.json"
 
@@ -130,10 +130,31 @@ fi
 
 echo "DEBUG tags_root final: '$TAGS_ROOT'"
 
+TAGS_CHANGED=false
+
 if [ -f "$TAGS_SOURCE" ]; then
+  mkdir -p "$TAGS_ROOT"
+
+  if [ ! -f "$TAGS_ROOT/tags.json" ]; then
+    echo "  ℹ No existing tags.json on gateway — first-time tag deploy"
+    TAGS_CHANGED=true
+  else
+    NEW_TAGS_HASH=$(sha256sum "$TAGS_SOURCE"        | awk '{print $1}')
+    OLD_TAGS_HASH=$(sha256sum "$TAGS_ROOT/tags.json" | awk '{print $1}')
+    if [ "$NEW_TAGS_HASH" != "$OLD_TAGS_HASH" ]; then
+      echo "  ℹ tags.json content changed (hash differs) — will deploy and reload"
+      TAGS_CHANGED=true
+    else
+      echo "  ✓ tags.json unchanged — skipping tag copy and tag reload"
+    fi
+  fi
+else
+  echo "  ℹ No tags.json found at: $TAGS_SOURCE — skipping tags deploy"
+fi
+
+if [ "$TAGS_CHANGED" = true ]; then
   echo ""
   echo "Deploying tags to: $TAGS_ROOT"
-  mkdir -p "$TAGS_ROOT"
 
   cp "$TAGS_SOURCE" "$TAGS_ROOT/tags.json"
   echo "  ✓ tags.json copied to: $TAGS_ROOT"
@@ -141,7 +162,7 @@ if [ -f "$TAGS_SOURCE" ]; then
   if [ -f "$RESOURCE_SOURCE" ]; then
     cp "$RESOURCE_SOURCE" "$TAGS_ROOT/unary-resource.json"
     echo "  ✓ unary-resource.json copied"
-  else
+  elif [ ! -f "$TAGS_ROOT/unary-resource.json" ]; then
     cat > "$TAGS_ROOT/unary-resource.json" << 'EOF'
 {
   "scope": "G",
@@ -193,12 +214,9 @@ EOF
       fi
     fi
   fi
-
-else
-  echo "  ℹ No tags.json found at: $TAGS_SOURCE — skipping tags deploy"
 fi
 
-# ─── FIX: Ignition ko process karne ka time do ───────────────────────────────
+# ─── Ignition ko process karne ka time do ────────────────────────────────────
 echo ""
 echo "Waiting 15 seconds for Ignition to process files..."
 sleep 15
@@ -213,7 +231,7 @@ if ! curl -s -f "${GATEWAY_URL}/StatusPing" > /dev/null 2>&1; then
 fi
 echo "✓ Gateway is healthy"
 
-# ─── Ignition reload ──────────────────────────────────────────────────────────
+# ─── Ignition reload (project resources — independent of tags) ───────────────
 echo ""
 echo "Reloading Ignition resources..."
 SCAN_SUCCESS=false
@@ -265,5 +283,6 @@ echo "=========================================="
 echo "✓ Project deployed successfully!"
 echo "  Project:  $PROJECT_NAME"
 echo "  Location: $DEPLOY_DIR"
+echo "  Tags:     $([ "$TAGS_CHANGED" = true ] && echo "reloaded" || echo "unchanged (skipped)")"
 echo "  Gateway:  ${GATEWAY_URL}/web/home"
 echo "=========================================="
