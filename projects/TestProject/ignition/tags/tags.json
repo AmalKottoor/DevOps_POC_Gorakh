@@ -1,11 +1,11 @@
 {
-  "name": "Testproject tags",
+  "name": "",
   "tagType": "Provider",
   "tags": [
     {
       "valueSource": "memory",
       "name": "hellowevyone",
-      "defaultValue": 67987.0,
+      "defaultValue": 57575.0,
       "tagType": "AtomicTag",
       "dataType": "Float4"
     },
