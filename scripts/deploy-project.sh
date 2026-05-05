@@ -44,14 +44,17 @@ GATEWAY_URL_FROM_CONFIG=$(grep "url:" "$CONFIG_FILE" | head -1 | awk '{print $2}
 API_KEY_FROM_CONFIG=$(grep "api_key:" "$CONFIG_FILE" | head -1 | awk '{print $2}')
 
 # ─── Convert Windows paths to Git Bash compatible paths ──────────────────────
+# Converts: C:/Program Files/... → /c/Program Files/...
 convert_path() {
   local p="$1"
+  # Handle C:/ or C:\ style
   echo "$p" | sed 's|^\([A-Za-z]\):[/\\]|/\L\1/|' | sed 's|\\|/|g'
 }
 
 DEPLOY_ROOT=$(convert_path "$DEPLOY_ROOT")
 TAGS_ROOT=$(convert_path "$TAGS_ROOT")
 
+# ─── DEBUG — print config values ─────────────────────────────────────────────
 echo "DEBUG deploy_root (converted): '$DEPLOY_ROOT'"
 echo "DEBUG tags_root   (converted): '$TAGS_ROOT'"
 
@@ -101,23 +104,9 @@ echo "Deploying to: $DEPLOY_DIR"
 
 mkdir -p "$DEPLOY_DIR"
 
-# ─── Robocopy — sirf changed files copy hongi, deleted bhi hategi ────────────
 echo "Copying project files..."
-SOURCE_WIN=$(cygpath -w "$SOURCE_DIR")
-DEST_WIN=$(cygpath -w "$DEPLOY_DIR")
-echo "  Source: $SOURCE_WIN"
-echo "  Dest:   $DEST_WIN"
-
-set +e
-cmd //c robocopy "$SOURCE_WIN" "$DEST_WIN" //E //MIR //NFL //NDL //NJH //NJS
-ROBOCOPY_EXIT=$?
-set -e
-
-if [ $ROBOCOPY_EXIT -ge 8 ]; then
-  echo "  ✗ Robocopy failed with exit code $ROBOCOPY_EXIT"
-  exit 1
-fi
-echo "  ✓ Project files updated (only changed files copied)"
+cp -rf "$SOURCE_DIR/." "$DEPLOY_DIR/"
+echo "  ✓ Project files updated"
 
 if [ "$IS_ZIP" = true ]; then rm -rf "$TEMP_DIR"; fi
 
@@ -129,6 +118,7 @@ echo ""
 echo "DEBUG tags_source: '$TAGS_SOURCE'"
 echo "DEBUG tags_source exists: $([ -f "$TAGS_SOURCE" ] && echo YES || echo NO)"
 
+# If tags_root empty — auto build from deploy_root + project_name
 if [ -z "$TAGS_ROOT" ]; then
   TAGS_ROOT="$DEPLOY_ROOT/$PROJECT_NAME/ignition/tags"
   echo "  ℹ tags_root was empty — auto-built: $TAGS_ROOT"
@@ -161,10 +151,12 @@ EOF
     echo "  ✓ unary-resource.json created (default)"
   fi
 
+  # ─── Tags reload: scan API first, then WebDev fallback ───────────────────
   echo ""
   echo "Reloading tags..."
   TAGS_RELOAD_SUCCESS=false
 
+  # Option 1: Scan API
   if [ -n "$API_KEY" ]; then
     echo "  - Trying scan API..."
     TAGS_SCAN_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
@@ -179,6 +171,7 @@ EOF
     fi
   fi
 
+  # Option 2: WebDev fallback
   if [ "$TAGS_RELOAD_SUCCESS" = false ]; then
     echo "  - Trying WebDev reload..."
     if [ -z "$GATEWAY_USER" ] || [ -z "$GATEWAY_PASS" ]; then
@@ -204,12 +197,6 @@ else
   echo "  ℹ No tags.json found at: $TAGS_SOURCE — skipping tags deploy"
 fi
 
-# ─── Wait for Ignition to process ────────────────────────────────────────────
-echo ""
-echo "Waiting 15 seconds for Ignition to process files..."
-sleep 15
-echo "  ✓ Done waiting"
-
 # ─── Gateway health check ─────────────────────────────────────────────────────
 echo ""
 echo "Verifying gateway health..."
@@ -224,6 +211,7 @@ echo ""
 echo "Reloading Ignition resources..."
 SCAN_SUCCESS=false
 
+# Option 1: Scan API
 if [ -n "$API_KEY" ]; then
   echo "  - Trying scan API..."
 
@@ -245,6 +233,7 @@ if [ -n "$API_KEY" ]; then
   fi
 fi
 
+# Option 2: WebDev fallback
 if [ "$SCAN_SUCCESS" = false ]; then
   echo "  - Trying WebDev reload..."
   if [ -z "$GATEWAY_USER" ] || [ -z "$GATEWAY_PASS" ]; then
