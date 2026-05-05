@@ -12,7 +12,7 @@
     {
       "valueSource": "memory",
       "name": "Cognizant_test",
-      "defaultValue": 5404.0,
+      "defaultValue": 4567.0,
       "tagType": "AtomicTag",
       "dataType": "Float4"
     },
