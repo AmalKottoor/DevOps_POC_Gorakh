@@ -115,6 +115,14 @@ fi
 
 mkdir -p "$DEPLOY_DIR"
 
+# ─── Preserve existing tags.json (mtime + content) before bulk copy ─────────
+EXISTING_TAGS="$DEPLOY_DIR/ignition/tags/tags.json"
+EXISTING_TAGS_BACKUP=""
+if [ -f "$EXISTING_TAGS" ]; then
+  EXISTING_TAGS_BACKUP="$(mktemp)"
+  cp -p "$EXISTING_TAGS" "$EXISTING_TAGS_BACKUP"
+fi
+
 # ─── Purane views delete karo taaki removed views bhi haten ──────────────────
 echo "Copying project files..."
 VIEWS_DIR="$DEPLOY_DIR/com.inductiveautomation.perspective/views"
@@ -153,6 +161,13 @@ elif [ "$NEW_TAGS_HASH" != "$OLD_TAGS_HASH" ]; then
 else
   echo "  ✓ tags.json unchanged for $PROJECT_NAME — skipping tag copy and tag reload"
 fi
+
+# ─── Restore original tags.json mtime if no content change ───────────────────
+if [ "$TAGS_CHANGED" = false ] && [ -n "$EXISTING_TAGS_BACKUP" ] && [ -f "$EXISTING_TAGS_BACKUP" ]; then
+  cp -p "$EXISTING_TAGS_BACKUP" "$EXISTING_TAGS"
+  echo "  ✓ Restored original tags.json mtime (no content change)"
+fi
+[ -n "$EXISTING_TAGS_BACKUP" ] && [ -f "$EXISTING_TAGS_BACKUP" ] && rm -f "$EXISTING_TAGS_BACKUP"
 
 # ─── Deploy tags + reload (only when changed) ────────────────────────────────
 if [ "$TAGS_CHANGED" = true ]; then
