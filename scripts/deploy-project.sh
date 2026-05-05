@@ -99,6 +99,20 @@ echo "=========================================="
 DEPLOY_DIR="$DEPLOY_TARGET/$PROJECT_NAME"
 echo "Deploying to: $DEPLOY_DIR"
 
+# ─── Compute NEW tags hash from SOURCE (before any copying) ──────────────────
+SOURCE_TAGS="$SOURCE_DIR/ignition/tags/tags.json"
+NEW_TAGS_HASH=""
+if [ -f "$SOURCE_TAGS" ]; then
+  NEW_TAGS_HASH=$(sha256sum "$SOURCE_TAGS" | awk '{print $1}')
+fi
+
+# ─── Read OLD tags hash from previous deploy of THIS project ─────────────────
+HASH_FILE="$DEPLOY_DIR/.last-tags-hash"
+OLD_TAGS_HASH=""
+if [ -f "$HASH_FILE" ]; then
+  OLD_TAGS_HASH=$(tr -d '\r\n[:space:]' < "$HASH_FILE")
+fi
+
 mkdir -p "$DEPLOY_DIR"
 
 # ─── Purane views delete karo taaki removed views bhi haten ──────────────────
@@ -115,52 +129,45 @@ echo "  ✓ Project files updated"
 
 if [ "$IS_ZIP" = true ]; then rm -rf "$TEMP_DIR"; fi
 
-# ─── Tags deploy (gated on actual content change) ────────────────────────────
-TAGS_SOURCE="$DEPLOY_DIR/ignition/tags/tags.json"
-RESOURCE_SOURCE="$DEPLOY_DIR/ignition/tags/unary-resource.json"
-
+# ─── Decide if tags actually changed for THIS project ────────────────────────
 echo ""
-echo "DEBUG tags_source: '$TAGS_SOURCE'"
-echo "DEBUG tags_source exists: $([ -f "$TAGS_SOURCE" ] && echo YES || echo NO)"
+echo "DEBUG source tags:    '$SOURCE_TAGS'"
+echo "DEBUG new tags hash:  '${NEW_TAGS_HASH:0:16}...'"
+echo "DEBUG old tags hash:  '${OLD_TAGS_HASH:0:16}${OLD_TAGS_HASH:+...}'"
 
 if [ -z "$TAGS_ROOT" ]; then
   TAGS_ROOT="$DEPLOY_ROOT/$PROJECT_NAME/ignition/tags"
   echo "  ℹ tags_root was empty — auto-built: $TAGS_ROOT"
 fi
 
-echo "DEBUG tags_root final: '$TAGS_ROOT'"
-
 TAGS_CHANGED=false
 
-if [ -f "$TAGS_SOURCE" ]; then
-  mkdir -p "$TAGS_ROOT"
-
-  if [ ! -f "$TAGS_ROOT/tags.json" ]; then
-    echo "  ℹ No existing tags.json on gateway — first-time tag deploy"
-    TAGS_CHANGED=true
-  else
-    NEW_TAGS_HASH=$(sha256sum "$TAGS_SOURCE"        | awk '{print $1}')
-    OLD_TAGS_HASH=$(sha256sum "$TAGS_ROOT/tags.json" | awk '{print $1}')
-    if [ "$NEW_TAGS_HASH" != "$OLD_TAGS_HASH" ]; then
-      echo "  ℹ tags.json content changed (hash differs) — will deploy and reload"
-      TAGS_CHANGED=true
-    else
-      echo "  ✓ tags.json unchanged — skipping tag copy and tag reload"
-    fi
-  fi
+if [ -z "$NEW_TAGS_HASH" ]; then
+  echo "  ℹ No tags.json in project source — skipping tags deploy"
+elif [ -z "$OLD_TAGS_HASH" ]; then
+  echo "  ℹ No previous hash recorded for $PROJECT_NAME — first-time tag deploy"
+  TAGS_CHANGED=true
+elif [ "$NEW_TAGS_HASH" != "$OLD_TAGS_HASH" ]; then
+  echo "  ℹ tags.json hash changed for $PROJECT_NAME — will deploy and reload"
+  TAGS_CHANGED=true
 else
-  echo "  ℹ No tags.json found at: $TAGS_SOURCE — skipping tags deploy"
+  echo "  ✓ tags.json unchanged for $PROJECT_NAME — skipping tag copy and tag reload"
 fi
 
+# ─── Deploy tags + reload (only when changed) ────────────────────────────────
 if [ "$TAGS_CHANGED" = true ]; then
   echo ""
   echo "Deploying tags to: $TAGS_ROOT"
+  mkdir -p "$TAGS_ROOT"
 
-  cp "$TAGS_SOURCE" "$TAGS_ROOT/tags.json"
+  DEPLOYED_TAGS="$DEPLOY_DIR/ignition/tags/tags.json"
+  DEPLOYED_RESOURCE="$DEPLOY_DIR/ignition/tags/unary-resource.json"
+
+  cp "$DEPLOYED_TAGS" "$TAGS_ROOT/tags.json"
   echo "  ✓ tags.json copied to: $TAGS_ROOT"
 
-  if [ -f "$RESOURCE_SOURCE" ]; then
-    cp "$RESOURCE_SOURCE" "$TAGS_ROOT/unary-resource.json"
+  if [ -f "$DEPLOYED_RESOURCE" ]; then
+    cp "$DEPLOYED_RESOURCE" "$TAGS_ROOT/unary-resource.json"
     echo "  ✓ unary-resource.json copied"
   elif [ ! -f "$TAGS_ROOT/unary-resource.json" ]; then
     cat > "$TAGS_ROOT/unary-resource.json" << 'EOF'
@@ -214,9 +221,12 @@ EOF
       fi
     fi
   fi
+
+  echo "$NEW_TAGS_HASH" > "$HASH_FILE"
+  echo "  ✓ Recorded new tags hash for $PROJECT_NAME"
 fi
 
-# ─── Ignition ko process karne ka time do ────────────────────────────────────
+# ─── Wait for Ignition to process ────────────────────────────────────────────
 echo ""
 echo "Waiting 15 seconds for Ignition to process files..."
 sleep 15
