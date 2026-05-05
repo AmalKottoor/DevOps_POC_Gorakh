@@ -5,7 +5,7 @@
     {
       "valueSource": "memory",
       "name": "hellowevyone",
-      "defaultValue": 57575.0,
+      "defaultValue": 4909.0,
       "tagType": "AtomicTag",
       "dataType": "Float4"
     },
