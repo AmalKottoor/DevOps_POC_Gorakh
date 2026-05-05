@@ -11,7 +11,7 @@
     },
     {
       "valueSource": "memory",
-      "name": "Cognizant_yoyo",
+      "name": "Cognizant_test",
       "defaultValue": 5404.0,
       "tagType": "AtomicTag",
       "dataType": "Float4"
