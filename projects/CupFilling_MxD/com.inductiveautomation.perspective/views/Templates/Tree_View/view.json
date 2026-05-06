@@ -1,0 +1,146 @@
+{
+  "custom": {},
+  "params": {},
+  "props": {
+    "defaultSize": {
+      "width": 257
+    }
+  },
+  "root": {
+    "children": [
+      {
+        "meta": {
+          "name": "Tree"
+        },
+        "position": {
+          "basis": "271px"
+        },
+        "propConfig": {
+          "custom.key": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "tagPath": "[default]ds_structure"
+              },
+              "type": "tag"
+            }
+          },
+          "props.items": {
+            "binding": {
+              "config": {
+                "path": "this.custom.key"
+              },
+              "enabled": false,
+              "transforms": [
+                {
+                  "code": "\t\t\n\t\n\tdef find_paths(obj, target, path\u003dNone):\n\t    if path is None:\n\t        path \u003d []\n\t    matches \u003d []\n\t    if isinstance(obj, dict):\n\t        for k, v in obj.items():\n\t            matches +\u003d find_paths(v, target, path + [k])\n\t    elif isinstance(obj, list):\n\t        for i, v in enumerate(obj):\n\t            matches +\u003d find_paths(v, target, path + [i])\n\t    else:\n\t        if target in str(obj):\n\t            matches.append(path)\n\t    return matches\n\t\n\tdef append_child_to_node(obj, node_path, child):\n\t    cur \u003d obj\n\t    for p in node_path[:-2]:\n\t        cur \u003d cur[p]\n\t    if not isinstance(cur, dict):\n\t        raise TypeError(\"Node path does not end at a dict (tree node).\")\n\t\n\t    if \"items\" not in cur or not isinstance(cur[\"items\"], list):\n\t        cur[\"items\"] \u003d []\n\t    cur[\"items\"].append(child)\n\t\n\t\n\t\n\tlable \u003d \"\"\n\tlevel_data \u003d {\n\t      \"key\": lable,\n\t      \"path\":\"Hir_Path/Hirarchy_Path\"\n\t    }\n\ticon_level \u003d [\"material/arrow_forward_ios\",\"material/arrow_forward_ios\",\"material/arrow_forward_ios\",\"material/arrow_forward_ios\",\"material/arrow_forward_ios\",\"material/arrow_forward_ios\",\"material/arrow_forward_ios\"]\n\thir_icon \u003d {\n\t\t      \"path\": icon_level[0],\n\t\t      \"color\": \"#2B2B2B\",\n\t\t      \"style\": {}\n\t    \t}\n\t    \n\t\n\t\n\t\n\ttagPath \u003d \"[default]UNS_Hirarchy\"\n\t#\tdataset \u003d system.tag.readBlocking([tagPath])[0].value\n\tdataset \u003d value\n\trowCount \u003d dataset.rowCount\n\t\n\thir_obj \u003d []\n\thirarchy_path \u003d \"\"\n\t\n\tfor i in range(rowCount):\n\t\thirString \u003d dataset[i][\u0027Final_Hirarchy\u0027].split(\"/\")\n\t\tprint len(hirString) , hirString\n\t\tif i \u003d\u003d 0 :\n\t\t\tchild \u003d None\n\t\t\tfor j in range(len(hirString)-1,-1,-1):\n\t\t\t\thirarchy_path \u003d \"Hir_Path/\"+\"/\".join(hirString[0:j+1])\n\t\t\t\tprint \"j\u003d\",j,\" hirarchy_path\",hirarchy_path\n\t\t\t\tlable \u003d dataset[i][j]\n\t\t\t\tlevel_data \u003d {\n\t\t\t\t\t\t      \"key\": lable,\n\t\t\t\t\t\t      \"path\":hirarchy_path\n\t\t\t\t\t\t    }\n\t\t\t\tlable \u003d hirString[j]\n\t\t\t\tnode \u003d {\"label\": lable,\n\t\t\t\t\t    \"expanded\": True,\n\t\t\t\t\t    \"data\": level_data,\n\t\t\t    \t\t}\n\t\t\t\tif child is not None:\n\t\t\t\t\tnode[\"items\"] \u003d [child]\n\t\t\t\tchild \u003d node\n\t\t\t    \n\t\t\thir_obj.append(child)\n\t\n\t\tif i \u003e\u003d 1 :\n\t\t\tadd_child \u003d -1\n\t\t\tfor j in range(0,len(hirString),1):\n\t\t\t\tif dataset[i-1][j] \u003d\u003d dataset[i][j]:\n\t\t\t\t\tprint \u0027dataset[i][j]\u0027,dataset[i][j]\n\t\t\t\t\tpass\n\t\t\t\telse:\n\t\t\t\t\tadd_child \u003d j\n\t\t\t\t\tchild \u003d None\n\t\t\t\t\tif add_child \u003e\u003d 0:\n\t\t\t\t\t\tfor j in range(len(hirString)-1,add_child-1,-1):\n\t\t\t\t\t\t\thirarchy_path_search \u003d \"Hir_Path/\"+\"/\".join(hirString[0:j])\n\t\t\t\t\t\t\tprint \u0027hirarchy_path_search\u0027,hirarchy_path_search\n\t\t\t\t\t\t\thirarchy_path \u003d \"Hir_Path/\"+\"/\".join(hirString[0:j+1])\n\t\t\t\t\t\t\tprint \u0027hirarchy_path\u0027,hirarchy_path\n\t\t\t\t\t\t\tlable \u003d dataset[i][j]\n\t\t\t\t\t\t\tlevel_data \u003d {\n\t\t\t\t\t\t\t      \"key\": lable,\n\t\t\t\t\t\t\t      \"path\": hirarchy_path\n\t\t\t\t\t\t\t    }\n\t\t\n\t\t\t\t\t\t\tlable \u003d hirString[j]\n\t\t\t\t\t\t\tnode \u003d {\"label\": lable,\n\t\t\t\t\t\t\t\t    \t    \"expanded\": True,\n\t\t\t\t\t\t\t\t    \t    \"data\": level_data,\n\t\t\t\t\t\t\t\t\t\t   }\n\t\t\t\t\t\t\tif child is not None:\n\t\t\t\t\t\t\t\tnode[\"items\"] \u003d [child]\n\t\t\t\t\t\t\t\tprint \u0027[child]\u0027,[child]\n\t\t\t\t\t\t\tchild \u003d node\n\t\t\t\t\t\t\t\n\t\t\t\t\tpaths \u003d find_paths(hir_obj, hirarchy_path_search)\n\t\t\t\t\tprint \u0027paths\u0027,paths\n\t\t\t\t\tappend_child_to_node(hir_obj, paths[0], child)\n\t\t\t\t\tprint \u0027append_child_to_node\u0027,append_child_to_node\n\t\t\t\t\tbreak\n\t\n\treturn hir_obj\n#\tprint hir_obj\n\t\n\t\t",
+                  "type": "script"
+                }
+              ],
+              "type": "property"
+            }
+          }
+        },
+        "props": {
+          "appearance": {
+            "defaultNodeIcons": {
+              "collapsed": {
+                "path": "material/folder"
+              },
+              "empty": {
+                "path": "material/stop"
+              },
+              "expanded": {
+                "path": "material/folder_open"
+              }
+            },
+            "expandIcons": {
+              "collapsed": {
+                "path": "material/arrow_right"
+              },
+              "expanded": {
+                "path": "material/arrow_drop_down"
+              }
+            }
+          },
+          "items": [
+            {
+              "data": "I am string data for Item 1",
+              "expanded": true,
+              "items": [
+                {
+                  "data": {
+                    "someKey": "Information here."
+                  },
+                  "expanded": false,
+                  "items": [
+                    {
+                      "data": {
+                        "things": [
+                          "one potato",
+                          "two potato",
+                          "three potato",
+                          "four",
+                          "boilem, mash em, put em in a stew"
+                        ]
+                      },
+                      "expanded": false,
+                      "icon": {
+                        "color": "#869DB1",
+                        "path": "material/arrow_right",
+                        "style": {}
+                      },
+                      "items": [],
+                      "label": "Grandchild 1"
+                    },
+                    {
+                      "data": 3.14159265359,
+                      "expanded": false,
+                      "items": [],
+                      "label": "Grandchild 2"
+                    }
+                  ],
+                  "label": "Child 1"
+                }
+              ],
+              "label": "Item 1"
+            },
+            {
+              "data": [
+                1,
+                2,
+                77,
+                89,
+                123
+              ],
+              "expanded": false,
+              "items": [
+                {
+                  "expanded": false,
+                  "items": [
+                    {
+                      "expanded": false,
+                      "items": [],
+                      "label": "Different Grandchild 1"
+                    }
+                  ],
+                  "label": "Child of Item 2"
+                }
+              ],
+              "label": "Item 2"
+            }
+          ]
+        },
+        "type": "ia.display.tree"
+      }
+    ],
+    "meta": {
+      "name": "root"
+    },
+    "props": {
+      "direction": "column"
+    },
+    "type": "ia.container.flex"
+  }
+}

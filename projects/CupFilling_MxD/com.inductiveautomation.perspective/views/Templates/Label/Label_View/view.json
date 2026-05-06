@@ -1,0 +1,104 @@
+{
+  "custom": {},
+  "params": {
+    "Label_Color": "value",
+    "Label_Value": "value",
+    "Label_Visible": true,
+    "Label_text": "value"
+  },
+  "propConfig": {
+    "params.Label_Color": {
+      "paramDirection": "input",
+      "persistent": true
+    },
+    "params.Label_Value": {
+      "paramDirection": "input",
+      "persistent": true
+    },
+    "params.Label_Visible": {
+      "paramDirection": "input",
+      "persistent": true
+    },
+    "params.Label_text": {
+      "paramDirection": "input",
+      "persistent": true
+    }
+  },
+  "props": {
+    "defaultSize": {
+      "height": 32,
+      "width": 300
+    }
+  },
+  "root": {
+    "children": [
+      {
+        "meta": {
+          "name": "Label_0"
+        },
+        "position": {
+          "basis": "32px"
+        },
+        "propConfig": {
+          "custom.tag_value": {
+            "binding": {
+              "config": {
+                "path": "view.params.Label_Value"
+              },
+              "type": "property"
+            }
+          },
+          "meta.visible": {
+            "binding": {
+              "config": {
+                "path": "view.params.Label_Visible"
+              },
+              "type": "property"
+            }
+          },
+          "position.display": {
+            "binding": {
+              "config": {
+                "path": "view.params.Label_Visible"
+              },
+              "type": "property"
+            }
+          },
+          "props.style.backgroundColor": {
+            "binding": {
+              "config": {
+                "path": "view.params.Label_Color"
+              },
+              "type": "property"
+            }
+          },
+          "props.text": {
+            "binding": {
+              "config": {
+                "path": "view.params.Label_text"
+              },
+              "type": "property"
+            }
+          }
+        },
+        "props": {
+          "style": {
+            "borderStyle": "groove",
+            "borderWidth": "1%",
+            "fontSize": "1.0vw",
+            "fontWeight": "bolder",
+            "textAlign": "center"
+          }
+        },
+        "type": "ia.display.label"
+      }
+    ],
+    "meta": {
+      "name": "root"
+    },
+    "props": {
+      "direction": "column"
+    },
+    "type": "ia.container.flex"
+  }
+}
