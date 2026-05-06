@@ -1,1 +1,0 @@
-SELECT * FROM work_order_history where "Status" = 'Complete'
