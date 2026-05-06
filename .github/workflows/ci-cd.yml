@@ -1,11 +1,6 @@
 # GitHub Actions CI/CD Pipeline for Ignition 8.3
-<<<<<<< HEAD
 # Staging Pipeline — triggers on Stagging branch
 name: Staging Pipeline
-=======
-# Local Pipeline — triggers on local branch
-name: Local Pipeline
->>>>>>> local
 
 permissions:
   contents: read
