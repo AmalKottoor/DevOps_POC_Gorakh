@@ -157,7 +157,6 @@ def simulationLogic(parm_id,path): # def simulationLogic(parm_id,path,reset_bit)
 			    # Trigger randomized downtime if halfway and at least 15
 			    reset_bit =system.tag.readBlocking(["[MxD_Cupfiller]VirtualMachine/LogicalTags/Sequence_Reset"])[0].value
 			    print (" Inside  While Target_work_order_Qty:",Target_work_order_Qty , "TotalQty:",TotalQty , "produced:",produced)
-			    system.perspective.print(" Inside  While Target_work_order_Qty:" + str(Target_work_order_Qty) +  "TotalQty:"+ str(TotalQty) + "produced:" +str(produced))
 #				logger = system.util.getLogger("While Loop ")
 #				logger.infof(" Inside  While Target_work_order_Qty:" + Target_work_order_Qty +  "TotalQty:"+ TotalQty + "produced:" +produced)
 			 #   system.print( " Inside  While Target_work_order_Qty:",Target_work_order_Qty , "TotalQty:",TotalQty , "produced:",produced)
