@@ -1,0 +1,24 @@
+{
+  "scope": "G",
+  "version": 1,
+  "restricted": false,
+  "overridable": true,
+  "files": [
+    "config.json",
+    "doPut.py",
+    "doTrace.py",
+    "doHead.py",
+    "doPatch.py",
+    "doPost.py",
+    "doOptions.py",
+    "doGet.py",
+    "doDelete.py"
+  ],
+  "attributes": {
+    "lastModificationSignature": "1c188e5bbd903c81736f01ab50964911f3d5cd0157538f39be9cff0528d2f48e",
+    "lastModification": {
+      "actor": "Arun",
+      "timestamp": "2026-04-20T09:57:32Z"
+    }
+  }
+}

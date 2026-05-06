@@ -1,0 +1,18 @@
+{
+  "scope": "A",
+  "description": "",
+  "version": 1,
+  "restricted": false,
+  "overridable": true,
+  "files": [
+    "config.json",
+    "backupConfig.json"
+  ],
+  "attributes": {
+    "lastModification": {
+      "actor": "admin",
+      "timestamp": "2026-02-12T09:29:20Z"
+    },
+    "lastModificationSignature": "6bf8c0922f3be16c565fbca719b26b41b32cf23f9699e7e169cac1d93bacfc75"
+  }
+}

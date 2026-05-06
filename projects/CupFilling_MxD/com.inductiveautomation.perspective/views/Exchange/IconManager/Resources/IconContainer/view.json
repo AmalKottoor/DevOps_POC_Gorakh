@@ -1,0 +1,153 @@
+{
+  "custom": {
+    "selected": false
+  },
+  "params": {
+    "path": "material/pause",
+    "selected": false
+  },
+  "propConfig": {
+    "custom.selected": {
+      "persistent": true
+    },
+    "params.path": {
+      "paramDirection": "input",
+      "persistent": true
+    },
+    "params.selected": {
+      "binding": {
+        "config": {
+          "path": "view.custom.selected"
+        },
+        "type": "property"
+      },
+      "paramDirection": "output",
+      "persistent": true
+    }
+  },
+  "props": {},
+  "root": {
+    "children": [
+      {
+        "meta": {
+          "name": "Icon"
+        },
+        "position": {
+          "basis": "32px",
+          "grow": 1
+        },
+        "propConfig": {
+          "props.path": {
+            "binding": {
+              "config": {
+                "path": "view.params.path"
+              },
+              "type": "property"
+            }
+          },
+          "props.style.classes": {
+            "binding": {
+              "config": {
+                "path": "view.custom.selected"
+              },
+              "transforms": [
+                {
+                  "fallback": "Exchange/IconManager/icon",
+                  "inputType": "scalar",
+                  "mappings": [
+                    {
+                      "input": true,
+                      "output": "Exchange/IconManager/icon Exchange/IconManager/icon-selected"
+                    }
+                  ],
+                  "outputType": "style-list",
+                  "type": "map"
+                }
+              ],
+              "type": "property"
+            }
+          }
+        },
+        "type": "ia.display.icon"
+      }
+    ],
+    "events": {
+      "dom": {
+        "onClick": {
+          "config": {
+            "script": "\tself.view.custom.selected \u003d not self.view.custom.selected"
+          },
+          "scope": "G",
+          "type": "script"
+        }
+      }
+    },
+    "meta": {
+      "contextMenu": {
+        "items": [
+          {
+            "children": [],
+            "icon": {
+              "color": "",
+              "path": "",
+              "style": {}
+            },
+            "link": {
+              "target": "self",
+              "url": ""
+            },
+            "message": {
+              "payload": {},
+              "scope": "page",
+              "type": ""
+            },
+            "method": {
+              "name": "",
+              "params": {}
+            },
+            "style": {
+              "classes": ""
+            },
+            "text": "menu-item",
+            "type": "method"
+          }
+        ]
+      },
+      "name": "root",
+      "tooltip": {
+        "delay": 100,
+        "enabled": true,
+        "style": {
+          "classes": "Exchange/IconManager/icon-tooltip"
+        }
+      }
+    },
+    "propConfig": {
+      "meta.tooltip.text": {
+        "binding": {
+          "config": {
+            "path": "view.params.path"
+          },
+          "type": "property"
+        }
+      }
+    },
+    "props": {
+      "direction": "column"
+    },
+    "scripts": {
+      "customMethods": [],
+      "extensionFunctions": null,
+      "messageHandlers": [
+        {
+          "messageType": "iconManager_libraryModified",
+          "pageScope": false,
+          "script": "\tself.view.custom.selected \u003d False",
+          "sessionScope": true,
+          "viewScope": false
+        }
+      ]
+    },
+    "type": "ia.container.flex"
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "scope": "G",
+  "version": 1,
+  "restricted": false,
+  "overridable": true,
+  "files": [
+    "config.json",
+    "doPut.py",
+    "doTrace.py",
+    "doHead.py",
+    "doPatch.py",
+    "doPost.py",
+    "doOptions.py",
+    "doGet.py",
+    "doDelete.py"
+  ],
+  "attributes": {
+    "lastModificationSignature": "d8b0cc162e038482d532796c08b96da63128e25355e55f9dfda2281670b7a634",
+    "lastModification": {
+      "actor": "Purushoth",
+      "timestamp": "2025-06-16T10:29:57Z"
+    }
+  }
+}

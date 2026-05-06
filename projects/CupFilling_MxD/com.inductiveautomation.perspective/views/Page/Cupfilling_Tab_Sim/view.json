@@ -1,0 +1,99 @@
+{
+  "custom": {},
+  "params": {},
+  "props": {
+    "defaultSize": {
+      "width": 1037
+    }
+  },
+  "root": {
+    "children": [
+      {
+        "meta": {
+          "name": "CupFilling"
+        },
+        "props": {
+          "path": "Page/CupFilling_Status_Simulation"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "custom": {
+          "key": "Page/CupFilling_KPIs_Simulation"
+        },
+        "meta": {
+          "name": "CupFilling_KPIs_Realtime_WO_Data"
+        },
+        "position": {
+          "tabIndex": 1
+        },
+        "props": {
+          "path": "Page/CupFilling_KPIs_Simulation_Realtime_WO_Data"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "custom": {
+          "key": ""
+        },
+        "meta": {
+          "name": "CupFilling_KPIs"
+        },
+        "position": {
+          "tabIndex": 2
+        },
+        "props": {
+          "path": "Page/CupFilling_KPIs_Simulation"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "custom": {
+          "key": "Page/TulipiFrameTest"
+        },
+        "meta": {
+          "name": "CupFilling_KPIRecords"
+        },
+        "position": {
+          "tabIndex": 3
+        },
+        "props": {
+          "path": "Page/CupFilling_KPIRecords_History_Sim"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "TulipiFrameTest"
+        },
+        "position": {
+          "tabIndex": 4
+        },
+        "props": {
+          "path": "Page/TulipiFrameTest"
+        },
+        "type": "ia.display.view"
+      }
+    ],
+    "meta": {
+      "name": "root"
+    },
+    "props": {
+      "menuType": "modern",
+      "style": {
+        "classes": "Title/Text"
+      },
+      "tabSize": {
+        "width": 270
+      },
+      "tabs": [
+        "Operations",
+        "Realtime WO Data",
+        "KPIs By Current WO ",
+        "KPIs by Production Run",
+        "Workorder Management-Tulip"
+      ]
+    },
+    "type": "ia.container.tab"
+  }
+}

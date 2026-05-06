@@ -1,0 +1,1127 @@
+{
+  "custom": {},
+  "params": {},
+  "props": {
+    "defaultSize": {
+      "width": 1037
+    }
+  },
+  "root": {
+    "children": [
+      {
+        "meta": {
+          "name": "Image_0"
+        },
+        "position": {
+          "height": 0.9949,
+          "width": 0.9952,
+          "x": 0.0048,
+          "y": 0.0035
+        },
+        "props": {
+          "fit": {
+            "height": 800,
+            "mode": "contain",
+            "width": 1037
+          },
+          "source": "/system/images/CTSH.png",
+          "style": {
+            "opacity": 0.1
+          }
+        },
+        "type": "ia.display.image"
+      },
+      {
+        "meta": {
+          "name": "SectionCard"
+        },
+        "position": {
+          "height": 0.455,
+          "width": 0.677,
+          "x": 0.0097,
+          "y": 0.0503
+        },
+        "props": {
+          "params": {
+            "Title": "Duration \u0026 Counts"
+          },
+          "path": "Templates/Cupfilling/SectionCard"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "Card_setup"
+        },
+        "position": {
+          "height": 0.1242,
+          "width": 0.163,
+          "x": 0.016,
+          "y": 0.1268
+        },
+        "propConfig": {
+          "props.params.Value": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "tagPath": "[MxD_Cupfiller]VirtualMachine/Cupfiller_1/kpi/setupduration"
+              },
+              "type": "tag"
+            }
+          }
+        },
+        "props": {
+          "params": {
+            "Title": "Setup"
+          },
+          "path": "Templates/Cupfilling/DurationCard"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "Card_wo"
+        },
+        "position": {
+          "height": 0.1238,
+          "width": 0.163,
+          "x": 0.1838,
+          "y": 0.1268
+        },
+        "propConfig": {
+          "props.params.Value": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "tagPath": "[MxD_Cupfiller]VirtualMachine/Cupfiller_1/kpi/runtime"
+              },
+              "transforms": [
+                {
+                  "expression": "round({value}/60,2)",
+                  "type": "expression"
+                }
+              ],
+              "type": "tag"
+            }
+          }
+        },
+        "props": {
+          "params": {
+            "Title": "Workorder Minutes"
+          },
+          "path": "Templates/Cupfilling/DurationCard"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "Card_planned"
+        },
+        "position": {
+          "height": 0.1242,
+          "width": 0.163,
+          "x": 0.5194,
+          "y": 0.1268
+        },
+        "propConfig": {
+          "props.params.Value": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "tagPath": "[MxD_Cupfiller]VirtualMachine/Cupfiller_1/Operation/planned_qty"
+              },
+              "type": "tag"
+            }
+          }
+        },
+        "props": {
+          "params": {
+            "Title": "Planned Count"
+          },
+          "path": "Templates/Cupfilling/DurationCard"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "Card_actual"
+        },
+        "position": {
+          "height": 0.1242,
+          "width": 0.163,
+          "x": 0.0151,
+          "y": 0.2518
+        },
+        "propConfig": {
+          "props.params.Value": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "tagPath": "[MxD_Cupfiller]VirtualMachine/Cupfiller_1/Operation/filled_count"
+              },
+              "type": "tag"
+            }
+          }
+        },
+        "props": {
+          "params": {
+            "Title": "Actual Count"
+          },
+          "path": "Templates/Cupfilling/DurationCard"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "SectionCard_0"
+        },
+        "position": {
+          "height": 0.315,
+          "width": 0.2218,
+          "x": 0.739,
+          "y": 0.0503
+        },
+        "props": {
+          "params": {
+            "Title": "Downtime Details"
+          },
+          "path": "Templates/Cupfilling/SectionCard"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "Card_reason"
+        },
+        "position": {
+          "height": 0.1237,
+          "width": 0.2093,
+          "x": 0.7461,
+          "y": 0.1081
+        },
+        "propConfig": {
+          "props.params.Value": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "tagPath": "[MxD_Cupfiller]VirtualMachine/Cupfiller_1/Operation/Label"
+              },
+              "transforms": [
+                {
+                  "code": "\trunning \u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/Cupfiller_1/MachineState/running\"])[0].value\n\tif running:\n\t\treturn value",
+                  "type": "script"
+                }
+              ],
+              "type": "tag"
+            }
+          }
+        },
+        "props": {
+          "params": {
+            "Title": "Reason Code"
+          },
+          "path": "Templates/Cupfilling/DurationCard"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "Card_reasoncode"
+        },
+        "position": {
+          "height": 0.1237,
+          "width": 0.2093,
+          "x": 0.7461,
+          "y": 0.2369
+        },
+        "propConfig": {
+          "props.params.Value": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "tagPath": "[MxD_Cupfiller]VirtualMachine/Cupfiller_1/MachineState/masterFaultCode"
+              },
+              "type": "tag"
+            }
+          }
+        },
+        "props": {
+          "params": {
+            "Title": "Machine Fault"
+          },
+          "path": "Templates/Cupfilling/DurationCard"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "SectionCard_2"
+        },
+        "position": {
+          "height": 0.2525,
+          "width": 0.3414,
+          "x": 0.3293,
+          "y": 0.699
+        },
+        "props": {
+          "params": {
+            "Title": "Overall Production Progess"
+          },
+          "path": "Templates/Cupfilling/SectionCard"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "Progress"
+        },
+        "position": {
+          "height": 0.044,
+          "width": 0.3356,
+          "x": 0.3311,
+          "y": 0.8107
+        },
+        "propConfig": {
+          "props.max": {
+            "binding": {
+              "config": {
+                "expression": "//{[MQTT Engine]ABC_Corporation/Chicago_MxD/Cup_Filling/Cup_Filling_Machine/Tulip_Data/Total Prod Order}\r\n//{[MQTT Engine]Edge Nodes/ABC_Corporation/Chicago_MxD/Area_CupFilling/Machine1/Operation/PlannedQuantity}\r\n{[MxD_Cupfiller]VirtualMachine/Cupfiller_1/Operation/planned_qty}"
+              },
+              "type": "expr"
+            }
+          },
+          "props.value": {
+            "binding": {
+              "config": {
+                "expression": "//{[MQTT Engine]ABC_Corporation/Chicago_MxD/Cup_Filling/Cup_Filling_Machine/Tulip_Data/Quantity}\r\n//abs({[MQTT Engine]Edge Nodes/ABC_Corporation/Chicago_MxD/Area_CupFilling/Machine1/Operation/GoodQuantity} + {[MQTT Engine]Edge Nodes/ABC_Corporation/Chicago_MxD/Area_CupFilling/Machine1/Operation/DefectQuantity} )\r\n{[MxD_Cupfiller]VirtualMachine/Cupfiller_1/Operation/filled_count}"
+              },
+              "type": "expr"
+            }
+          }
+        },
+        "props": {
+          "bar": {
+            "color": "#00D900",
+            "style": {
+              "color": "#FFFFFF",
+              "fontSize": "1.0vw",
+              "fontWeight": "bold"
+            }
+          },
+          "track": {
+            "color": "#808080"
+          },
+          "valueDisplay": {
+            "enabled": true,
+            "format": "0.##%",
+            "style": {
+              "color": "#FFFFFF"
+            }
+          }
+        },
+        "type": "ia.display.progress"
+      },
+      {
+        "meta": {
+          "name": "Card_downtime_0"
+        },
+        "position": {
+          "height": 0.1237,
+          "width": 0.163,
+          "x": 0.3516,
+          "y": 0.1268
+        },
+        "propConfig": {
+          "props.params.Value": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "tagPath": "[MxD_Cupfiller]VirtualMachine/Cupfiller_1/kpi/downtime"
+              },
+              "type": "tag"
+            }
+          }
+        },
+        "props": {
+          "params": {
+            "Title": "Downtime Seconds",
+            "key": "value"
+          },
+          "path": "Templates/Cupfilling/DurationCard"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "Card_scrap_0"
+        },
+        "position": {
+          "height": 0.1237,
+          "width": 0.163,
+          "x": 0.1829,
+          "y": 0.2518
+        },
+        "propConfig": {
+          "props.params.Value": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "tagPath": "[MxD_Cupfiller]VirtualMachine/Cupfiller_1/Operation/reject_count"
+              },
+              "type": "tag"
+            }
+          }
+        },
+        "props": {
+          "params": {
+            "Title": "Total Defect"
+          },
+          "path": "Templates/Cupfilling/DurationCard"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "Overfilled"
+        },
+        "position": {
+          "height": 0.1237,
+          "width": 0.163,
+          "x": 0.3507,
+          "y": 0.2518
+        },
+        "propConfig": {
+          "props.params.Value": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "tagPath": "[MxD_Cupfiller]VirtualMachine/Cupfiller_1/Operation/overfilled_count"
+              },
+              "type": "tag"
+            }
+          }
+        },
+        "props": {
+          "params": {
+            "Title": "Overfilled"
+          },
+          "path": "Templates/Cupfilling/DurationCard"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "Underfilled"
+        },
+        "position": {
+          "height": 0.1237,
+          "width": 0.163,
+          "x": 0.5185,
+          "y": 0.2518
+        },
+        "propConfig": {
+          "props.params.Value": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "tagPath": "[MxD_Cupfiller]VirtualMachine/Cupfiller_1/Operation/underfilled_count"
+              },
+              "type": "tag"
+            }
+          }
+        },
+        "props": {
+          "params": {
+            "Title": "Underfilled"
+          },
+          "path": "Templates/Cupfilling/DurationCard"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "No_Cups"
+        },
+        "position": {
+          "height": 0.1237,
+          "width": 0.163,
+          "x": 0.1842,
+          "y": 0.3793
+        },
+        "propConfig": {
+          "props.params.Value": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "tagPath": "[MxD_Cupfiller]VirtualMachine/Cupfiller_1/Operation/nocup_count"
+              },
+              "type": "tag"
+            }
+          }
+        },
+        "props": {
+          "params": {
+            "Title": "No Cups"
+          },
+          "path": "Templates/Cupfilling/DurationCard"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "Empty_Cups"
+        },
+        "position": {
+          "height": 0.1237,
+          "width": 0.163,
+          "x": 0.0164,
+          "y": 0.3793
+        },
+        "propConfig": {
+          "props.params.Value": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "tagPath": "[MxD_Cupfiller]VirtualMachine/Cupfiller_1/Operation/emptycup_count"
+              },
+              "type": "tag"
+            }
+          }
+        },
+        "props": {
+          "params": {
+            "Title": "Empty Cups"
+          },
+          "path": "Templates/Cupfilling/DurationCard"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "Card_WOID"
+        },
+        "position": {
+          "height": 0.045,
+          "width": 0.14,
+          "x": 0.0005,
+          "y": 0.0021
+        },
+        "propConfig": {
+          "custom.Workorder_Table": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "tagPath": "[Tulip_Test]TableData_M1"
+              },
+              "type": "tag"
+            },
+            "onChange": {
+              "enabled": false,
+              "script": "\tparm_Filter_column \u003d [\"Workorder ID\"] #\n\tStatus_Str \u003d \"Work In Progress\" #\n\tself.props.params.Value \u003d SimulationLogic.dset(currentValue.value, parm_Filter_column, Status_Str)\n\n\t\n\t\n"
+            }
+          },
+          "custom.workorderId": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "tagPath": "[Tulip_Test]TableData_M1"
+              },
+              "transforms": [
+                {
+                  "code": "\tds \u003d system.dataset.toPyDataSet(value)\n\tworkorderId \u003d ds[0][0]\n\treturn workorderId",
+                  "type": "script"
+                }
+              ],
+              "type": "tag"
+            }
+          },
+          "props.params.Value": {
+            "binding": {
+              "config": {
+                "path": "this.custom.workorderId"
+              },
+              "type": "property"
+            }
+          }
+        },
+        "props": {
+          "params": {
+            "Label": "Workorder ID :"
+          },
+          "path": "Templates/Cupfilling/Status"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "Card_WOduedt"
+        },
+        "position": {
+          "height": 0.045,
+          "width": 0.14,
+          "x": 0.1422,
+          "y": 0.0021
+        },
+        "propConfig": {
+          "props.params.Value": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "tagPath": "[MQTT Engine]Edge Nodes/ABC_Corporation/Chicago_MxD/Area_CupFilling/Machine1/Operation/DueDate"
+              },
+              "transforms": [
+                {
+                  "code": "\treturn system.date.format(value,\u0027MMM dd yy\u0027)",
+                  "type": "script"
+                }
+              ],
+              "type": "tag"
+            }
+          }
+        },
+        "props": {
+          "params": {
+            "Label": "WO Due Date :"
+          },
+          "path": "Templates/Cupfilling/Status"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "Card_OrderType"
+        },
+        "position": {
+          "height": 0.045,
+          "width": 0.14,
+          "x": 0.284,
+          "y": 0.0021
+        },
+        "propConfig": {
+          "custom.OrderType": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "tagPath": "[Tulip_Test]TableData_M1"
+              },
+              "transforms": [
+                {
+                  "code": "\tds \u003d system.dataset.toPyDataSet(value)\n\tworkorderId \u003d ds[0][3]\n\treturn workorderId",
+                  "type": "script"
+                }
+              ],
+              "type": "tag"
+            }
+          },
+          "props.params.Value": {
+            "binding": {
+              "config": {
+                "path": "this.custom.OrderType"
+              },
+              "type": "property"
+            }
+          }
+        },
+        "props": {
+          "params": {
+            "Label": "Order Type :"
+          },
+          "path": "Templates/Cupfilling/Status"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "Card_MachineID"
+        },
+        "position": {
+          "height": 0.045,
+          "width": 0.14,
+          "x": 0.4257,
+          "y": 0.0021
+        },
+        "propConfig": {
+          "props.params.Value": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "tagPath": "[MQTT Engine]Edge Nodes/ABC_Corporation/Chicago_MxD/Area_CupFilling/Machine1/Machine Specs/AssetID"
+              },
+              "enabled": false,
+              "type": "tag"
+            }
+          }
+        },
+        "props": {
+          "params": {
+            "Label": "Machine ID :",
+            "Value": 1
+          },
+          "path": "Templates/Cupfilling/Status"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "custom": {
+          "partNumber": 6900086841,
+          "part_Number": {
+            "$": [
+              "ds",
+              192,
+              1776871868563
+            ],
+            "$columns": [
+              {
+                "data": [
+                  "WO - 152"
+                ],
+                "name": "Workorder ID",
+                "type": "String"
+              },
+              {
+                "data": [
+                  "Done"
+                ],
+                "name": "Status",
+                "type": "String"
+              },
+              {
+                "data": [
+                  "Cupfiller1"
+                ],
+                "name": "Machine Name",
+                "type": "String"
+              },
+              {
+                "data": [
+                  "Production"
+                ],
+                "name": "Order Type",
+                "type": "String"
+              },
+              {
+                "data": [
+                  "M\u0026Ms"
+                ],
+                "name": "Product Name",
+                "type": "String"
+              },
+              {
+                "data": [
+                  "2026-04-22T20:55:17+05:30"
+                ],
+                "name": "Start Date",
+                "type": "String"
+              },
+              {
+                "data": [
+                  null
+                ],
+                "name": "End Date",
+                "type": "String"
+              },
+              {
+                "data": [
+                  3600
+                ],
+                "name": "Workorder Duration",
+                "type": "Integer"
+              },
+              {
+                "data": [
+                  null
+                ],
+                "name": "shift",
+                "type": "String"
+              },
+              {
+                "data": [
+                  null
+                ],
+                "name": "Setup Duration",
+                "type": "String"
+              },
+              {
+                "data": [
+                  null
+                ],
+                "name": "LineClearance Duration",
+                "type": "String"
+              },
+              {
+                "data": [
+                  null
+                ],
+                "name": "Workorder Duration",
+                "type": "String"
+              },
+              {
+                "data": [
+                  null
+                ],
+                "name": "Downtime(Sec.)",
+                "type": "String"
+              },
+              {
+                "data": [
+                  10125
+                ],
+                "name": "Operator ID",
+                "type": "Integer"
+              },
+              {
+                "data": [
+                  "7"
+                ],
+                "name": "Defect Qty",
+                "type": "String"
+              },
+              {
+                "data": [
+                  5
+                ],
+                "name": "Good Qty",
+                "type": "Integer"
+              },
+              {
+                "data": [
+                  "12"
+                ],
+                "name": "Total Qty",
+                "type": "String"
+              },
+              {
+                "data": [
+                  5
+                ],
+                "name": "Target Qty",
+                "type": "Integer"
+              },
+              {
+                "data": [
+                  0
+                ],
+                "name": "OEE(%)",
+                "type": "Integer"
+              },
+              {
+                "data": [
+                  "0.0"
+                ],
+                "name": "Availability(%)",
+                "type": "String"
+              },
+              {
+                "data": [
+                  "100"
+                ],
+                "name": "Performance(%)",
+                "type": "String"
+              },
+              {
+                "data": [
+                  "42.0"
+                ],
+                "name": "Quality(%)",
+                "type": "String"
+              }
+            ]
+          }
+        },
+        "meta": {
+          "name": "Card_PN_0"
+        },
+        "position": {
+          "height": 0.045,
+          "width": 0.14,
+          "x": 0.5675,
+          "y": 0.0021
+        },
+        "propConfig": {
+          "custom.part_Number": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "tagPath": "[Tulip_Test]TableData_M1"
+              },
+              "enabled": false,
+              "type": "tag"
+            },
+            "onChange": {
+              "enabled": false,
+              "script": "\tparm_Filter_column \u003d [\"Product Name\"]\n\tStatus_Str \u003d \"Inprocess\"\n\tself.props.params.Value \u003d SimulationLogic.dset(currentValue.value, parm_Filter_column, Status_Str)\n\t\n\t\n\t"
+            }
+          },
+          "props.params.Value": {
+            "binding": {
+              "config": {
+                "path": "this.custom.partNumber"
+              },
+              "type": "property"
+            }
+          }
+        },
+        "props": {
+          "params": {
+            "Label": "Part Number :"
+          },
+          "path": "Templates/Cupfilling/Status"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "custom": {
+          "part_Number": {
+            "$": [
+              "ds",
+              192,
+              1776871868563
+            ],
+            "$columns": [
+              {
+                "data": [
+                  "WO - 152"
+                ],
+                "name": "Workorder ID",
+                "type": "String"
+              },
+              {
+                "data": [
+                  "Done"
+                ],
+                "name": "Status",
+                "type": "String"
+              },
+              {
+                "data": [
+                  "Cupfiller1"
+                ],
+                "name": "Machine Name",
+                "type": "String"
+              },
+              {
+                "data": [
+                  "Production"
+                ],
+                "name": "Order Type",
+                "type": "String"
+              },
+              {
+                "data": [
+                  "M\u0026Ms"
+                ],
+                "name": "Product Name",
+                "type": "String"
+              },
+              {
+                "data": [
+                  "2026-04-22T20:55:17+05:30"
+                ],
+                "name": "Start Date",
+                "type": "String"
+              },
+              {
+                "data": [
+                  null
+                ],
+                "name": "End Date",
+                "type": "String"
+              },
+              {
+                "data": [
+                  3600
+                ],
+                "name": "Workorder Duration",
+                "type": "Integer"
+              },
+              {
+                "data": [
+                  null
+                ],
+                "name": "shift",
+                "type": "String"
+              },
+              {
+                "data": [
+                  null
+                ],
+                "name": "Setup Duration",
+                "type": "String"
+              },
+              {
+                "data": [
+                  null
+                ],
+                "name": "LineClearance Duration",
+                "type": "String"
+              },
+              {
+                "data": [
+                  null
+                ],
+                "name": "Workorder Duration",
+                "type": "String"
+              },
+              {
+                "data": [
+                  null
+                ],
+                "name": "Downtime(Sec.)",
+                "type": "String"
+              },
+              {
+                "data": [
+                  10125
+                ],
+                "name": "Operator ID",
+                "type": "Integer"
+              },
+              {
+                "data": [
+                  "7"
+                ],
+                "name": "Defect Qty",
+                "type": "String"
+              },
+              {
+                "data": [
+                  5
+                ],
+                "name": "Good Qty",
+                "type": "Integer"
+              },
+              {
+                "data": [
+                  "12"
+                ],
+                "name": "Total Qty",
+                "type": "String"
+              },
+              {
+                "data": [
+                  5
+                ],
+                "name": "Target Qty",
+                "type": "Integer"
+              },
+              {
+                "data": [
+                  0
+                ],
+                "name": "OEE(%)",
+                "type": "Integer"
+              },
+              {
+                "data": [
+                  "0.0"
+                ],
+                "name": "Availability(%)",
+                "type": "String"
+              },
+              {
+                "data": [
+                  "100"
+                ],
+                "name": "Performance(%)",
+                "type": "String"
+              },
+              {
+                "data": [
+                  "42.0"
+                ],
+                "name": "Quality(%)",
+                "type": "String"
+              }
+            ]
+          }
+        },
+        "meta": {
+          "name": "Card_PN"
+        },
+        "position": {
+          "height": 0.045,
+          "width": 0.14,
+          "x": 0.7093,
+          "y": 0.0021
+        },
+        "propConfig": {
+          "custom.operatorID": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "tagPath": "[Tulip_Test]TableData_M1"
+              },
+              "transforms": [
+                {
+                  "code": "\tds \u003d system.dataset.toPyDataSet(value)\n\toperatorID \u003d ds[0][13]\n\treturn operatorID",
+                  "type": "script"
+                }
+              ],
+              "type": "tag"
+            }
+          },
+          "custom.part_Number": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "tagPath": "[Tulip_Test]TableData_M1"
+              },
+              "enabled": false,
+              "type": "tag"
+            },
+            "onChange": {
+              "enabled": false,
+              "script": "\tparm_Filter_column \u003d [\"Product Name\"]\n\tStatus_Str \u003d \"Inprocess\"\n\tself.props.params.Value \u003d SimulationLogic.dset(currentValue.value, parm_Filter_column, Status_Str)\n\t\n\t\n\t"
+            }
+          },
+          "props.params.Value": {
+            "binding": {
+              "config": {
+                "path": "this.custom.operatorID"
+              },
+              "type": "property"
+            }
+          }
+        },
+        "props": {
+          "params": {
+            "Label": "Operator ID :"
+          },
+          "path": "Templates/Cupfilling/Status"
+        },
+        "type": "ia.display.view"
+      }
+    ],
+    "meta": {
+      "name": "root"
+    },
+    "position": {
+      "x": -0.296,
+      "y": -0.27
+    },
+    "props": {
+      "mode": "percent"
+    },
+    "type": "ia.container.coord"
+  }
+}

@@ -1,0 +1,461 @@
+{
+  "custom": {
+    "ds": {
+      "$": [
+        "ds",
+        192,
+        1776866773290
+      ],
+      "$columns": [
+        {
+          "data": [
+            "WO - 148"
+          ],
+          "name": "Workorder ID",
+          "type": "String"
+        },
+        {
+          "data": [
+            "Done"
+          ],
+          "name": "Status",
+          "type": "String"
+        },
+        {
+          "data": [
+            "Cupfiller2"
+          ],
+          "name": "Machine Name",
+          "type": "String"
+        },
+        {
+          "data": [
+            "Production"
+          ],
+          "name": "Order Type",
+          "type": "String"
+        },
+        {
+          "data": [
+            "M\u0026Ms"
+          ],
+          "name": "Product Name",
+          "type": "String"
+        },
+        {
+          "data": [
+            "2026-04-22T18:34:00+05:30"
+          ],
+          "name": "Start Date",
+          "type": "String"
+        },
+        {
+          "data": [
+            null
+          ],
+          "name": "End Date",
+          "type": "String"
+        },
+        {
+          "data": [
+            117
+          ],
+          "name": "Workorder Duration",
+          "type": "Integer"
+        },
+        {
+          "data": [
+            null
+          ],
+          "name": "shift",
+          "type": "String"
+        },
+        {
+          "data": [
+            "5"
+          ],
+          "name": "Setup Duration",
+          "type": "String"
+        },
+        {
+          "data": [
+            "5"
+          ],
+          "name": "LineClearance Duration",
+          "type": "String"
+        },
+        {
+          "data": [
+            "117"
+          ],
+          "name": "Workorder Duration",
+          "type": "String"
+        },
+        {
+          "data": [
+            "15"
+          ],
+          "name": "Downtime(Sec.)",
+          "type": "String"
+        },
+        {
+          "data": [
+            10123
+          ],
+          "name": "Operator ID",
+          "type": "Integer"
+        },
+        {
+          "data": [
+            "12"
+          ],
+          "name": "Defect Qty",
+          "type": "String"
+        },
+        {
+          "data": [
+            28
+          ],
+          "name": "Good Qty",
+          "type": "Integer"
+        },
+        {
+          "data": [
+            "51"
+          ],
+          "name": "Total Qty",
+          "type": "String"
+        },
+        {
+          "data": [
+            28
+          ],
+          "name": "Target Qty",
+          "type": "Integer"
+        },
+        {
+          "data": [
+            48
+          ],
+          "name": "OEE(%)",
+          "type": "Integer"
+        },
+        {
+          "data": [
+            "0.8717948794364929"
+          ],
+          "name": "Availability(%)",
+          "type": "String"
+        },
+        {
+          "data": [
+            "1.0"
+          ],
+          "name": "Performance(%)",
+          "type": "String"
+        },
+        {
+          "data": [
+            "0.5490196347236633"
+          ],
+          "name": "Quality(%)",
+          "type": "String"
+        }
+      ]
+    }
+  },
+  "params": {},
+  "propConfig": {
+    "custom.ds": {
+      "binding": {
+        "config": {
+          "fallbackDelay": 2.5,
+          "mode": "direct",
+          "tagPath": "[Tulip_Test]TableData"
+        },
+        "type": "tag"
+      },
+      "onChange": {
+        "enabled": false,
+        "script": "\tds \u003d currentValue.value\n\tcolName \u003d \"Workorder ID\"\n\tcolName_0 \u003d \"Status\"\n\ttarget \u003d \"Work In Progress\"\n\ttarget_1 \u003d \"Inprocess\"\n\t\n\tcolIdx_0 \u003d ds.getColumnIndex(colName_0)  # safer than hardcoding 0/1\n\tcolIdx \u003d ds.getColumnIndex(colName)  # safer than hardcoding 0/1\n\t\n\n#\tfound \u003d False\n\tfor r in range(ds.getRowCount()):\n\t\tval \u003d ds.getValueAt(r, colIdx_0)\n\t\tif val \u003d\u003d target and val !\u003d target_1:\n#\t\t\tself.getChild(\"root\").getChild(\"OneShotButton\").props.value \u003d 1 \n\t\t\tmessageType \u003d \u0027Sim_Program\u0027\n\t\t\tsystem.perspective.sendMessage(messageType)\n\t\t\t"
+      },
+      "persistent": true
+    }
+  },
+  "props": {
+    "defaultSize": {
+      "height": 1024,
+      "width": 1024
+    }
+  },
+  "root": {
+    "children": [
+      {
+        "meta": {
+          "name": "Title"
+        },
+        "position": {
+          "height": 0.0495,
+          "shrink": 0,
+          "width": 0.998
+        },
+        "props": {
+          "params": {
+            "icon": "home_work",
+            "text": "Cupfilling Machine 2"
+          },
+          "path": "Page/Embedded/Title"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "Cupfilling_Tab"
+        },
+        "position": {
+          "height": 0.9463,
+          "width": 0.998,
+          "y": 0.0512
+        },
+        "props": {
+          "path": "Page/Cupfilling_Tab_Sim"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "Label",
+          "visible": false
+        },
+        "position": {
+          "height": 0.0313,
+          "width": 0.4668,
+          "x": 0.5165,
+          "y": 0.0098
+        },
+        "propConfig": {
+          "props.text": {
+            "binding": {
+              "config": {
+                "expression": "{[MxD_Cupfiller]VirtualMachine/KPIs/WorkOrder} + \" work order is in the execution phase.\""
+              },
+              "type": "expr"
+            }
+          }
+        },
+        "props": {
+          "style": {
+            "classes": "Title/Text"
+          },
+          "textStyle": {
+            "classes": "Header/TextBlink"
+          }
+        },
+        "type": "ia.display.label"
+      },
+      {
+        "events": {
+          "component": {
+            "onActionPerformed": [
+              {
+                "config": {
+                  "draggable": true,
+                  "id": "0KInqTKY",
+                  "modal": false,
+                  "overlayDismiss": false,
+                  "resizable": true,
+                  "showCloseIcon": true,
+                  "title": "Machine Setup Screen",
+                  "type": "open",
+                  "viewPath": "Popups/Setup_Screen",
+                  "viewportBound": false
+                },
+                "scope": "C",
+                "type": "popup"
+              },
+              {
+                "config": {
+                  "script": "\timport time\n\timport random\n\t\n\tWOData \u003d system.tag.readBlocking([\"[Tulip_Test]TableData\"])[0].value\n\tWOCount \u003d WOData.getRowCount()\n\t#print WOCount\n\tWOID \u003d WOData.getValueAt(0,0)\n\t#print WOID\n\tsystem.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/TotalWO\"], [WOCount])\n\tsystem.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/Operation/Idle\"], [False]) \n\t\n\t# Read total work orders\n\ttotalWO \u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/TotalWO\"])[0].value\n\t#Done , WorkinProgress,Planned, OnHold (Resume State)\n\t#\t\n\tfor wo in range(0, totalWO):\n\t\tPresent_Status \u003d str(WOData.getValueAt(wo,\"Status\"))\n\t\tif (Present_Status) !\u003d \"Done\" :\n\t\t\tcurrent_work_order \u003d WOData.getValueAt(wo,\"Workorder ID\")\n\t\t\tprint wo\n\t\t\tprint totalWO\n\t\t\tif (totalWO - wo) !\u003d 1:\n\t\t\t\tnext_work_order \u003d WOData.getValueAt(wo+1,\"Workorder ID\")\n\t\t#\t\tprint next_work_order\n\t\t\t\tsystem.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/WorkOrderNext\"], [next_work_order])\n\t\t#\telse:\n\t\t#\t\tsystem.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/WorkOrderNext\"], [\"\"])\n\t\t\tsystem.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/WorkOrder\"], [current_work_order])\n\t\t\tTarget_work_order_Qty \u003d WOData.getValueAt(wo,\"Target Qty\")\n\t\t\tsystem.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/TargetQty\"], [Target_work_order_Qty])\n\t\t#\tprint Target_work_order_Qty\n\t\t\t#system.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/TotalQty\"], [Target_work_order_Qty])\n\t\t\toperator_id \u003d WOData.getValueAt(wo,\"Operator ID\")\n\t\t#\tprint operator_id\n\t\t\tsystem.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/operatorid\"], [operator_id])\n\t\t\tshift \u003d WOData.getValueAt(wo,\"Shift\")\n\t\t#\tprint shift\n\t\t\tsystem.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/Shift\"], [shift])\n\t\t\tWOData \u003d system.tag.readBlocking([\"[Tulip_Test]TableData\"])[0].value\n\t\t\tnewData \u003d system.dataset.updateRow(WOData, wo, {\"Status\": \"Inprocess\"})\n\t\t\tsystem.tag.writeBlocking([\"[Tulip_Test]TableData\"], [newData])\n\t\t\t# print \"🔄 Starting Work Order:\", work_order\n\t\t\t\n\t\t\t# Reset KPI counters\n\t\t\tsystem.tag.writeBlocking([\n\t\t\t    \"[MxD_Cupfiller]VirtualMachine/KPIs/GoodQty\",\n\t\t\t    \"[MxD_Cupfiller]VirtualMachine/KPIs/DefectQty\",\n\t\t\t    \"[MxD_Cupfiller]VirtualMachine/KPIs/Downtime\",\n\t\t\t    \"[MxD_Cupfiller]VirtualMachine/KPIs/Runtime\",\n\t\t\t    \"[MxD_Cupfiller]VirtualMachine/KPIs/TotalQty\"\n\t\t\t], [0, 0, 0, 0 ,0])\n\t\t\t\t\n\t\t\t\t# Setup duration logic\n\t\t\tif wo \u003d\u003d 0:\n\t\t\t    system.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/LogicalTags/SetupDuration\"], [5])\n\t\t\telse:\n\t\t\t    setup \u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/LogicalTags/SetupDuration\"])[0].value\n\t\t\t    system.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/LogicalTags/SetupDuration\"], [max(setup - 1, 0)])\n\t\t\tif (totalWO - wo) \u003d\u003d 1:\n\t\t\t\tsystem.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/WorkOrderNext\"], [\"\"])\n\t\t\t# Read TotalQty and StandardRate\n\t\t\tTotalQty \u003d Target_work_order_Qty\n\t\t\t#system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/TotalQty\"])[0].value\n\t\t\tStandardRate \u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/StandardRate\"])[0].value\n\t\t\t\n\t\t\t# Generate defect positions\n\t\t\tdefect_count \u003d int(round(0.1 * TotalQty))\n\t\t\tdefect_indices \u003d random.sample(range(TotalQty), defect_count)\n\t\t\t\n\t\t\thalfway_point \u003d TotalQty // 2\n\t\t\tdowntime_triggered \u003d False\n\t\t\t\n\t\t\ttime.sleep(StandardRate)\n\t\t\tstart \u003d system.date.now()\n\t\t\tsystem.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/StartDate\"], [start])\n\t\t\t\n\t\t\tproduced \u003d 0\n\t\t\tdowntime_total \u003d 0\n\t\t\tRuntimeCalc \u003d 0\n\t\t\tsystem.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/Runtime\"], [0])\n\t\t\twhile produced \u003c TotalQty:\n\t\t\t    # Trigger randomized downtime if halfway and at least 15\n\t\t\t    if not downtime_triggered and produced \u003d\u003d halfway_point and halfway_point \u003e\u003d 15:\n\t\t\t        random_downtime \u003d random.randint(15, 30)  # secs\n\t\t\t        print \"⏸️ Triggering downtime:\", random_downtime, \"seconds\"\n\t\t\t        down_start \u003d system.date.now()\n\t\t\t        system.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/Operation/Down\"], [True])\n\t\t\t        system.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/Downtime\"], [random_downtime])\n\t\t\t        time.sleep(random_downtime)\n\t\t\t        system.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/Operation/Down\"], [False])\n\t\t\t        down_end \u003d system.date.now()\n\t\t\t        downtime \u003d system.date.secondsBetween(down_start, down_end)\n\t\t\t        downtime_total +\u003d downtime\n\t\t\t        #system.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/Downtime\"], [downtime])\n\t\t\t        # print \"✔️ Downtime complete:\", downtime, \"seconds\"\n\t\t\t        downtime_triggered \u003d True\n\t\t\t\n\t\t\t    time.sleep(StandardRate)\n\t\t\t\n\t\t\t    if produced in defect_indices:\n\t\t\t\t\tdq \u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/DefectQty\"])[0].value\n\t\t\t\t\tsystem.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/DefectQty\"], [dq + 1])\n\t\t\t\t\tprint \"update defect pcs \"\n\t\t\t\t\td1 \u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/DefectQty\"])[0].value\n\t\t\t\t\tg1 \u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/GoodQty\"])[0].value\n\t\t\t\t\ttt \u003d g1 +d1  \n\t\t\t\t\tprint \"update Total pcs \"\n\t\t\t\t\tsystem.tag.writeBlocking(\"[MxD_Cupfiller]VirtualMachine/KPIs/TotalQty\",[tt])\n\t\t\t    else:\n\t\t\t\t\tgq \u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/GoodQty\"])[0].value\n\t\t\t\t\tsystem.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/GoodQty\"], [gq + 1])\n\t\t\t\t\tprint \"update Good pcs \"\n\t\t\t\t\td1 \u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/DefectQty\"])[0].value\n\t\t\t\t\tg1 \u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/GoodQty\"])[0].value\n\t\t\t\t\ttt \u003d g1 +d1  \n\t\t\t\t\tprint \"update Total pcs \"\n\t\t\t\t\tsystem.tag.writeBlocking(\"[MxD_Cupfiller]VirtualMachine/KPIs/TotalQty\",[tt])\n\t\t\t\t\t\n\t\t\t    RuntimeCalc \u003d RuntimeCalc + StandardRate\n\t\t\t    system.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/Runtime\"], [RuntimeCalc])\n\t\t\t    produced +\u003d 1\n\t\t\tend \u003d system.date.now()\n\t\t\truntime \u003d system.date.secondsBetween(start, end)\n\t\t\tsystem.tag.writeBlocking([\n\t\t\t    \"[MxD_Cupfiller]VirtualMachine/KPIs/EndDate\",\n\t\t\t    \"[MxD_Cupfiller]VirtualMachine/KPIs/Runtime\" \t\t    \n\t\t\t], [end, runtime])\n\t\t\t\n\t\t\t# Write defect reason only if DefectQty \u003e 0\n\t\t\tdefect_qty \u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/DefectQty\"])[0].value\n\t\t\tif defect_qty \u003e 0:\n\t\t\t    reason \u003d \"Underfilled\" if wo % 2 \u003d\u003d 1 else \"Overfilled\"\n\t\t\t    system.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/DefectReason\"], [reason])\n\t\t\t\n\t\t\tif wo \u003d\u003d totalWO:\n\t\t\t    system.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/LogicalTags/LineClearanceDuration\"], [5])\n\t\t\t    system.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/WorkOrderNext\"], [\"\"])\n\t\t\tWOData \t\t\t\u003d system.tag.readBlocking([\"[Tulip_Test]TableData\"])[0].value\n\t\t\tqty_scrap \t\t\u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/DefectQty\"])[0].value\n\t\t\tgood_quantity \t\u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/GoodQty\"])[0].value\n\t\t\tqty_complete \t\u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/TotalQty\"])[0].value\n\t\t\t#good_quantity + qty_scrap\n\t\t\tsetup_duration \u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/LogicalTags/SetupDuration\"])[0].value\n\t\t\tline_clearanceduration \t\u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/LogicalTags/LineClearanceDuration\"])[0].value\n\t\t\tactual_work_orderduration \t\u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/Runtime\"])[0].value\n\t\t\tdowntimeduration \t\t\t\u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/Downtime\"])[0].value\n\t\t\toee \t\t\t\u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/OEE\"])[0].value\n\t\t\t\n\t\t\tavailability \t\u003d (system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/Availability\"])[0].value)\n\t\t\tperformance \t\u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/Performance\"])[0].value\n\t\t\tquality \t\t\u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/Quality\"])[0].value\n\t\t\t#system.tag.writeBlocking(\"[MxD_Cupfiller]VirtualMachine/KPIs/TotalQty\",[tt]) # new added \n\t\t#\tprint quality\n#\t\t\tprint \"Waiting Period\"\n#\t\t\tprint \"oee value :\" , oee , \"oee Type  :\" , type(oee)\n#\t\t\tprint \"availability value: \" , availability , \"availability Type  :\" , type(availability)\n#\t\t\tprint \"performance value :\" , performance , \"performance Type  :\" , type(performance)\n#\t\t\tprint \"quality value: \" , quality , \"quality Type  :\" , type(quality)\n#\t\t\ttime.sleep(5)\n\t\t\tnewData \t\t\u003d system.dataset.updateRow(WOData, wo, {\"Status\": \"Done\",\"Defect Qty\": qty_scrap,\"Good Qty\":good_quantity,\"Total Qty\":qty_complete,\"Setup Duration\":setup_duration,\"LineClearance Duration\":line_clearanceduration,\"Workorder Duration\":actual_work_orderduration,\"Downtime(Sec.)\":downtimeduration,\"OEE(%)\":oee,\"Availability(%)\":availability,\"Performance(%)\":performance,\"Quality(%)\":quality})\n\t\t#\tprint newData\n\t\t\tsystem.tag.writeBlocking([\"[Tulip_Test]TableData\"], [newData])\n#\t\t\ttime.sleep(2)\n\t\t\tprint \"Completed Period\"\n\t\t\t# Adjust WO count\n\t\t\tsystem.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/TotalWO\"], [totalWO - wo])\n\t\t\tRuntimeCalc \u003d 0\n\t\t\t\n\t\telif (Present_Status) \u003d\u003d \"Done\" :\n\t\t\tcontinue;\n\t\telse:\n\t\t\tbreak;"
+                },
+                "enabled": false,
+                "scope": "G",
+                "type": "script"
+              },
+              {
+                "config": {
+                  "script": "# Old Script to be delete \n#\timport time\n#\timport random\n#\t\n#\tWOData \u003d system.tag.readBlocking([\"[Tulip_Test]TableData\"])[0].value\n#\tWOCount \u003d WOData.getRowCount()\n#\t#print WOCount\n#\tWOID \u003d WOData.getValueAt(0,0)\n#\t#print WOID\n#\tsystem.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/TotalWO\"], [WOCount])\n#\tsystem.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/Operation/Idle\"], [False]) \n#\t# Read total work orders\n#\ttotalWO \u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/TotalWO\"])[0].value\n#\t#Done , WorkinProgress,Planned, OnHold (Resume State)\n#\t#\t\n#\tfor wo in range(0, totalWO):\n#\t\tPresent_Status \u003d str(WOData.getValueAt(wo,\"Status\"))\n#\t\tif (Present_Status) !\u003d \"Done\" :\n#\t\t\tcurrent_work_order \u003d WOData.getValueAt(wo,\"Workorder ID\")\n#\t\t\tprint wo\n#\t\t\tprint totalWO\n#\t\t\tif (totalWO - wo) !\u003d 1:\n#\t\t\t\tnext_work_order \u003d WOData.getValueAt(wo+1,\"Workorder ID\")\n#\t\t#\t\tprint next_work_order\n#\t\t\t\tsystem.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/WorkOrderNext\"], [next_work_order])\n#\t\t#\telse:\n#\t\t#\t\tsystem.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/WorkOrderNext\"], [\"\"])\n#\t\t\tsystem.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/WorkOrder\"], [current_work_order])\n#\t\t\tTarget_work_order_Qty \u003d WOData.getValueAt(wo,\"Target Qty\")\n#\t\t#\tprint Target_work_order_Qty\n#\t\t\tsystem.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/TotalQty\"], [Target_work_order_Qty])\n#\t\t\toperator_id \u003d WOData.getValueAt(wo,\"Operator ID\")\n#\t\t#\tprint operator_id\n#\t\t\tsystem.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/operatorid\"], [operator_id])\n#\t\t\tshift \u003d WOData.getValueAt(wo,\"Shift\")\n#\t\t#\tprint shift\n#\t\t\tsystem.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/Shift\"], [shift])\n#\t\t\tWOData \u003d system.tag.readBlocking([\"[Tulip_Test]TableData\"])[0].value\n#\t\t\tnewData \u003d system.dataset.updateRow(WOData, wo, {\"Status\": \"Inprocess\"})\n#\t\t\tsystem.tag.writeBlocking([\"[Tulip_Test]TableData\"], [newData])\n#\t\t\t# print \"🔄 Starting Work Order:\", work_order\n#\t\t\t\n#\t\t\t# Reset KPI counters\n#\t\t\tsystem.tag.writeBlocking([\n#\t\t\t    \"[MxD_Cupfiller]VirtualMachine/KPIs/GoodQty\",\n#\t\t\t    \"[MxD_Cupfiller]VirtualMachine/KPIs/DefectQty\",\n#\t\t\t    \"[MxD_Cupfiller]VirtualMachine/KPIs/Downtime\",\n#\t\t\t    \"[MxD_Cupfiller]VirtualMachine/KPIs/Runtime\"\n#\t\t\t], [0, 0, 0, 0])\n#\t\t\t\t\n#\t\t\t\t# Setup duration logic\n#\t\t\tif wo \u003d\u003d 0:\n#\t\t\t    system.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/LogicalTags/SetupDuration\"], [5])\n#\t\t\telse:\n#\t\t\t    setup \u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/LogicalTags/SetupDuration\"])[0].value\n#\t\t\t    system.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/LogicalTags/SetupDuration\"], [max(setup - 1, 0)])\n#\t\t\tif (totalWO - wo) \u003d\u003d 1:\n#\t\t\t\tsystem.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/WorkOrderNext\"], [\"\"])\n#\t\t\t# Read TotalQty and StandardRate\n#\t\t\tTotalQty \u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/TotalQty\"])[0].value\n#\t\t\tStandardRate \u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/StandardRate\"])[0].value\n#\t\t\t\n#\t\t\t# Generate defect positions\n#\t\t\tdefect_count \u003d int(round(0.1 * TotalQty))\n#\t\t\tdefect_indices \u003d random.sample(range(TotalQty), defect_count)\n#\t\t\t\n#\t\t\thalfway_point \u003d TotalQty // 2\n#\t\t\tdowntime_triggered \u003d False\n#\t\t\t\n#\t\t\ttime.sleep(StandardRate)\n#\t\t\tstart \u003d system.date.now()\n#\t\t\tsystem.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/StartDate\"], [start])\n#\t\t\t\n#\t\t\tproduced \u003d 0\n#\t\t\tdowntime_total \u003d 0\n#\t\t\tRuntimeCalc \u003d 0\n#\t\t\tsystem.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/Runtime\"], [0])\n#\t\t\twhile produced \u003c TotalQty:\n#\t\t\t    # Trigger randomized downtime if halfway and at least 15\n#\t\t\t    if not downtime_triggered and produced \u003d\u003d halfway_point and halfway_point \u003e\u003d 15:\n#\t\t\t        random_downtime \u003d random.randint(15, 30)  # secs\n#\t\t\t        # print \"⏸️ Triggering downtime:\", random_downtime, \"seconds\"\n#\t\t\t        down_start \u003d system.date.now()\n#\t\t\t        system.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/Operation/Down\"], [True])\n#\t\t\t        system.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/Downtime\"], [random_downtime])\n#\t\t\t        time.sleep(random_downtime)\n#\t\t\t        system.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/Operation/Down\"], [False])\n#\t\t\t        down_end \u003d system.date.now()\n#\t\t\t        downtime \u003d system.date.secondsBetween(down_start, down_end)\n#\t\t\t        downtime_total +\u003d downtime\n#\t\t\t        #system.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/Downtime\"], [downtime])\n#\t\t\t        # print \"✔️ Downtime complete:\", downtime, \"seconds\"\n#\t\t\t        downtime_triggered \u003d True\n#\t\t\t\n#\t\t\t    time.sleep(StandardRate)\n#\t\t\t\n#\t\t\t    if produced in defect_indices:\n#\t\t\t        dq \u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/DefectQty\"])[0].value\n#\t\t\t        system.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/DefectQty\"], [dq + 1])\n#\t\t\t    else:\n#\t\t\t        gq \u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/GoodQty\"])[0].value\n#\t\t\t        system.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/GoodQty\"], [gq + 1])\n#\t\t\t\t\n#\t\t\t    RuntimeCalc \u003d RuntimeCalc + StandardRate\n#\t\t\t    system.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/Runtime\"], [RuntimeCalc])\n#\t\t\t    produced +\u003d 1\n#\t\t\t\n#\t\t\tend \u003d system.date.now()\n#\t\t\truntime \u003d system.date.secondsBetween(start, end)\n#\t\t\tsystem.tag.writeBlocking([\n#\t\t\t    \"[MxD_Cupfiller]VirtualMachine/KPIs/EndDate\",\n#\t\t\t    \"[MxD_Cupfiller]VirtualMachine/KPIs/Runtime\"\n#\t\t\t], [end, runtime])\n#\t\t\t\n#\t\t\t# Write defect reason only if DefectQty \u003e 0\n#\t\t\tdefect_qty \u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/DefectQty\"])[0].value\n#\t\t\tif defect_qty \u003e 0:\n#\t\t\t    reason \u003d \"Underfilled\" if wo % 2 \u003d\u003d 1 else \"Overfilled\"\n#\t\t\t    system.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/DefectReason\"], [reason])\n#\t\t\t\n#\t\t\tif wo \u003d\u003d totalWO:\n#\t\t\t    system.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/LogicalTags/LineClearanceDuration\"], [5])\n#\t\t\t    system.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/WorkOrderNext\"], [\"\"])\n#\t\t\tWOData \t\t\t\u003d system.tag.readBlocking([\"[Tulip_Test]TableData\"])[0].value\n#\t\t\tqty_scrap \t\t\u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/DefectQty\"])[0].value\n#\t\t\tgood_quantity \t\u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/GoodQty\"])[0].value\n#\t\t\tqty_complete \t\u003d good_quantity + qty_scrap\n#\t\t\tsetup_duration \u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/LogicalTags/SetupDuration\"])[0].value\n#\t\t\tline_clearanceduration \t\u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/LogicalTags/LineClearanceDuration\"])[0].value\n#\t\t\tactual_work_orderduration \t\u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/Runtime\"])[0].value\n#\t\t\tdowntimeduration \t\t\t\u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/Downtime\"])[0].value\n#\t\t\toee \t\t\t\u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/OEE\"])[0].value\n#\t\t\tavailability \t\u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/Availability\"])[0].value\n#\t\t\tperformance \t\u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/Performance\"])[0].value\n#\t\t\tquality \t\t\u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/Quality\"])[0].value\n#\t\t#\tprint quality\n#\t\t\tnewData \t\t\u003d system.dataset.updateRow(WOData, wo, {\"Status\": \"Done\",\"Defect Qty\": qty_scrap,\"Good Qty\":good_quantity,\"Total Qty\":qty_complete,\"Setup Duration\":setup_duration,\"LineClearance Duration\":line_clearanceduration,\"Workorder Duration\":actual_work_orderduration,\"Downtime(Sec.)\":downtimeduration,\"OEE(%)\":oee*100,\"Availability(%)\":availability*100,\"Performance(%)\":performance*100,\"Quality(%)\":quality*100})\n#\t\t#\tprint newData\n#\t\t\tsystem.tag.writeBlocking([\"[Tulip_Test]TableData\"], [newData])\n#\t\t\t# Adjust WO count\n#\t\t\tsystem.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/TotalWO\"], [totalWO - wo])\n#\t\t\tRuntimeCalc \u003d 0\n#\t\telif (Present_Status) \u003d\u003d \"Done\" :\n#\t\t\tcontinue;\n#\t\telse:\n#\t\t\tbreak;\n#\t\t\n#\n"
+                },
+                "enabled": false,
+                "scope": "G",
+                "type": "script"
+              },
+              {
+                "config": {
+                  "script": "#Took backup from above script \n#\timport time\n#\timport random\n#\t\n#\tWOData \u003d system.tag.readBlocking([\"[Tulip_Test]TableData\"])[0].value\n#\tWOCount \u003d WOData.getRowCount()\n#\t#print WOCount\n#\tWOID \u003d WOData.getValueAt(0,0)\n#\t#print WOID\n#\tsystem.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/TotalWO\"], [WOCount])\n#\tsystem.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/Operation/Idle\"], [False]) \n#\t# Read total work orders\n#\ttotalWO \u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/TotalWO\"])[0].value\n#\t#\t\n#\tfor wo in range(0, totalWO):\n#\t\t\n#\t\tcurrent_work_order \u003d WOData.getValueAt(wo,0)\n#\t\tprint wo\n#\t\tprint totalWO\n#\t\tif totalWO - wo !\u003d 1:\n#\t\t\tnext_work_order \u003d WOData.getValueAt(wo+1,0)\n#\t#\t\tprint next_work_order\n#\t\t\tsystem.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/WorkOrderNext\"], [next_work_order])\n#\t#\telse:\n#\t#\t\tsystem.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/WorkOrderNext\"], [\"\"])\n#\t\tsystem.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/WorkOrder\"], [current_work_order])\n#\t\tTarget_work_order_Qty \u003d WOData.getValueAt(wo,17)\n#\t#\tprint Target_work_order_Qty\n#\t\tsystem.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/TotalQty\"], [Target_work_order_Qty])\n#\t\toperator_id \u003d WOData.getValueAt(wo,13)\n#\t#\tprint operator_id\n#\t\tsystem.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/operatorid\"], [operator_id])\n#\t\tshift \u003d WOData.getValueAt(wo,8)\n#\t#\tprint shift\n#\t\tsystem.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/Shift\"], [shift])\n#\t\tWOData \u003d system.tag.readBlocking([\"[Tulip_Test]TableData\"])[0].value\n#\t\tnewData \u003d system.dataset.updateRow(WOData, wo, {\"Status\": \"Inprocess\"})\n#\t\tsystem.tag.writeBlocking([\"[Tulip_Test]TableData\"], [newData])\n#\t\t# print \"🔄 Starting Work Order:\", work_order\n#\t\t\n#\t\t# Reset KPI counters\n#\t\tsystem.tag.writeBlocking([\n#\t\t    \"[MxD_Cupfiller]VirtualMachine/KPIs/GoodQty\",\n#\t\t    \"[MxD_Cupfiller]VirtualMachine/KPIs/DefectQty\",\n#\t\t    \"[MxD_Cupfiller]VirtualMachine/KPIs/Downtime\",\n#\t\t    \"[MxD_Cupfiller]VirtualMachine/KPIs/Runtime\"\n#\t\t], [0, 0, 0, 0])\n#\t\t\t\n#\t\t\t# Setup duration logic\n#\t\tif wo \u003d\u003d 0:\n#\t\t    system.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/LogicalTags/SetupDuration\"], [5])\n#\t\telse:\n#\t\t    setup \u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/LogicalTags/SetupDuration\"])[0].value\n#\t\t    system.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/LogicalTags/SetupDuration\"], [max(setup - 1, 0)])\n#\t\tif totalWO - wo \u003d\u003d 1:\n#\t\t\tsystem.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/WorkOrderNext\"], [\"\"])\n#\t\t# Read TotalQty and StandardRate\n#\t\tTotalQty \u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/TotalQty\"])[0].value\n#\t\tStandardRate \u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/StandardRate\"])[0].value\n#\t\t\n#\t\t# Generate defect positions\n#\t\tdefect_count \u003d int(round(0.1 * TotalQty))\n#\t\tdefect_indices \u003d random.sample(range(TotalQty), defect_count)\n#\t\t\n#\t\thalfway_point \u003d TotalQty // 2\n#\t\tdowntime_triggered \u003d False\n#\t\t\n#\t\ttime.sleep(StandardRate)\n#\t\tstart \u003d system.date.now()\n#\t\tsystem.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/StartDate\"], [start])\n#\t\t\n#\t\tproduced \u003d 0\n#\t\tdowntime_total \u003d 0\n#\t\tRuntimeCalc \u003d 0\n#\t\tsystem.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/Runtime\"], [0])\n#\t\twhile produced \u003c TotalQty:\n#\t\t    # Trigger randomized downtime if halfway and at least 15\n#\t\t    if not downtime_triggered and produced \u003d\u003d halfway_point and halfway_point \u003e\u003d 15:\n#\t\t        random_downtime \u003d random.randint(15, 30)  # secs\n#\t\t        # print \"⏸️ Triggering downtime:\", random_downtime, \"seconds\"\n#\t\t        down_start \u003d system.date.now()\n#\t\t        system.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/Operation/Down\"], [True])\n#\t\t        system.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/Downtime\"], [random_downtime])\n#\t\t        time.sleep(random_downtime)\n#\t\t        system.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/Operation/Down\"], [False])\n#\t\t        down_end \u003d system.date.now()\n#\t\t        downtime \u003d system.date.secondsBetween(down_start, down_end)\n#\t\t        downtime_total +\u003d downtime\n#\t\t        #system.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/Downtime\"], [downtime])\n#\t\t        # print \"✔️ Downtime complete:\", downtime, \"seconds\"\n#\t\t        downtime_triggered \u003d True\n#\t\t\n#\t\t    time.sleep(StandardRate)\n#\t\t\n#\t\t    if produced in defect_indices:\n#\t\t        dq \u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/DefectQty\"])[0].value\n#\t\t        system.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/DefectQty\"], [dq + 1])\n#\t\t    else:\n#\t\t        gq \u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/GoodQty\"])[0].value\n#\t\t        system.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/GoodQty\"], [gq + 1])\n#\t\t\t\n#\t\t    RuntimeCalc \u003d RuntimeCalc + StandardRate\n#\t\t    system.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/Runtime\"], [RuntimeCalc])\n#\t\t    produced +\u003d 1\n#\t\t\n#\t\tend \u003d system.date.now()\n#\t\truntime \u003d system.date.secondsBetween(start, end)\n#\t\tsystem.tag.writeBlocking([\n#\t\t    \"[MxD_Cupfiller]VirtualMachine/KPIs/EndDate\",\n#\t\t    \"[MxD_Cupfiller]VirtualMachine/KPIs/Runtime\"\n#\t\t], [end, runtime])\n#\t\t\n#\t\t# Write defect reason only if DefectQty \u003e 0\n#\t\tdefect_qty \u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/DefectQty\"])[0].value\n#\t\tif defect_qty \u003e 0:\n#\t\t    reason \u003d \"Underfilled\" if wo % 2 \u003d\u003d 1 else \"Overfilled\"\n#\t\t    system.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/DefectReason\"], [reason])\n#\t\t\n#\t\tif wo \u003d\u003d totalWO:\n#\t\t    system.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/LogicalTags/LineClearanceDuration\"], [5])\n#\t\t    system.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/WorkOrderNext\"], [\"\"])\n#\t\tWOData \u003d system.tag.readBlocking([\"[Tulip_Test]TableData\"])[0].value\n#\t\tqty_scrap \u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/DefectQty\"])[0].value\n#\t\tgood_quantity \u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/GoodQty\"])[0].value\n#\t\tqty_complete \u003d good_quantity + qty_scrap\n#\t\tsetup_duration \u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/LogicalTags/SetupDuration\"])[0].value\n#\t\tline_clearanceduration \u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/LogicalTags/LineClearanceDuration\"])[0].value\n#\t\tactual_work_orderduration \u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/Runtime\"])[0].value\n#\t\tdowntimeduration \u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/Downtime\"])[0].value\n#\t\toee \u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/OEE\"])[0].value\n#\t\tavailability \u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/Availability\"])[0].value\n#\t\tperformance \u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/Performance\"])[0].value\n#\t\tquality \u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/Quality\"])[0].value\n#\t#\tprint quality\n#\t\tnewData \u003d system.dataset.updateRow(WOData, wo, {\"Status\": \"Complete\",\"Defect Qty\": qty_scrap,\"Good Qty\":good_quantity,\"Total Qty\":qty_complete,\"Setup Duration\":setup_duration,\"LineClearance Duration\":line_clearanceduration,\"Workorder Duration\":actual_work_orderduration,\"Downtime(Sec.)\":downtimeduration,\"OEE(%)\":oee*100,\"Availability(%)\":availability*100,\"Performance(%)\":performance*100,\"Quality(%)\":quality*100})\n#\t#\tprint newData\n#\t\tsystem.tag.writeBlocking([\"[Tulip_Test]TableData\"], [newData])\n#\t\t# Adjust WO count\n#\t\tsystem.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/TotalWO\"], [totalWO - wo])\n#\t\tRuntimeCalc \u003d 0"
+                },
+                "enabled": false,
+                "scope": "G",
+                "type": "script"
+              }
+            ]
+          }
+        },
+        "meta": {
+          "name": "Button_0",
+          "tooltip": {
+            "enabled": true,
+            "text": "Click to Start Simulation"
+          },
+          "visible": false
+        },
+        "position": {
+          "height": 0.041,
+          "rotate": {
+            "anchor": "207% 90%"
+          },
+          "width": 0.0752,
+          "x": 0.869,
+          "y": -0.0001
+        },
+        "propConfig": {
+          "custom.ds": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "tagPath": "[Tulip_Test]TableData"
+              },
+              "type": "tag"
+            },
+            "onChange": {
+              "enabled": false,
+              "script": "\t#system.tag.readBlocking(\u0027[Tulip_Test]TableData\u0027)[0].value\n\tds \u003d currentValue.value\n\tcolName \u003d \"Workorder ID\"\n\tcolName_0 \u003d \"Status\"\n\ttarget \u003d \"Work In Progress\"\n\ttarget_1 \u003d \"Inprocess\"\n\t\n\tcolIdx_0 \u003d ds.getColumnIndex(colName_0)  # safer than hardcoding 0/1\n\tcolIdx \u003d ds.getColumnIndex(colName)  # safer than hardcoding 0/1\n\t\n\n#\tfound \u003d False\n\tfor r in range(ds.getRowCount()):\n\t\tval \u003d ds.getValueAt(r, colIdx_0)\n\t\tif val \u003d\u003d target and val !\u003d target_1:\n\t\t\tsystem.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/LogicalTags/Sequence_Reset\"], [0])\n\t\t\tSimulationLogic.simulationLogic(\u0027isCdBFnM\u0027, \u0027Popups/LineClearance_Screen\u0027)\n\t\telif val \u003d\u003d target and val \u003d\u003d target_1:\n\t\t\tSimulationLogic.simulationLogic(\u0027isCdBFnM\u0027, \u0027Popups/LineClearance_Screen\u0027)\n\t\t\t\n#\t        print \"row_index_num\",r #finding row number ,based on status value which is Inprogress\n#\t        messageType\u003d\u0027incrementer\u0027\n#\t        payload \u003d {\u0027inc\u0027:r}\n#\t        \n#\t        system.perspective.sendMessage(messageType, payload)\n#\t        found \u003d True\n#\t        break\n#\t\n#\tif not found:\n#\t\tprint \"not found\""
+            }
+          }
+        },
+        "props": {
+          "image": {
+            "icon": {
+              "path": "material/play_arrow"
+            }
+          },
+          "text": "Start"
+        },
+        "type": "ia.input.button"
+      },
+      {
+        "custom": {
+          "inc": 0
+        },
+        "events": {
+          "component": {
+            "onActionPerformed": {
+              "config": {
+                "script": "\tself.custom.inc \u003d 1\n\t"
+              },
+              "enabled": false,
+              "scope": "G",
+              "type": "script"
+            }
+          }
+        },
+        "meta": {
+          "name": "Button_1",
+          "tooltip": {
+            "enabled": true,
+            "text": "Click to Start Simulation"
+          },
+          "visible": false
+        },
+        "position": {
+          "height": 0.041,
+          "rotate": {
+            "anchor": "25% 50%"
+          },
+          "width": 0.0752,
+          "x": 0.658,
+          "y": 0.0047
+        },
+        "props": {
+          "image": {
+            "icon": {
+              "path": "material/play_arrow"
+            }
+          },
+          "text": "Debug"
+        },
+        "scripts": {
+          "customMethods": [],
+          "extensionFunctions": null,
+          "messageHandlers": [
+            {
+              "messageType": "incrementer",
+              "pageScope": true,
+              "script": "\tself.custom.inc \u003d payload[\u0027inc\u0027]\n\t",
+              "sessionScope": false,
+              "viewScope": true
+            }
+          ]
+        },
+        "type": "ia.input.button"
+      },
+      {
+        "events": {
+          "dom": {
+            "onClick": {
+              "config": {
+                "script": "\tfrom java.net import URLEncoder\n\timport ast\n\timport json\n\t#\tsequenceNumber \u003d \"\" \n\t# Create HTTP client with authentication\n\tclient \u003d system.net.httpClient(username\u003d\"apikey.2_j2MbqkyrhbksTvmiK\", password\u003d\"0sPmg-DACft-hWS8Qy78h775r1wC18oBkTiAU0kRT9y\")\n\t \n\t# JSON filter string\n\tfilter_json \u003d \u0027[{\"field\":\"zcdyp_machine_name\",\"functionType\":\"equal\",\"arg\":\"Cupfiller2\"},{\"field\":\"levog_status\",\"functionType\":\"equal\",\"arg\":\"Work In Progress\"}]\u0027 #,\"field\":\"levog_status\",\"functionType\":\"equal\",\"arg\":\"Planned\"\n\t \n\t# URL-encode the filter string using Java\u0027s URLEncoder\n\tencoded_filter \u003d URLEncoder.encode(filter_json, \"UTF-8\")\n\t \n\t# Construct the full URL\n\tbase_url \u003d \"https://partner-cognizant.tulip.co/api/v3/tables/t8C8LAwqHQdsqvnWz/records\"\n\turl \u003d base_url + \"?filters\u003d\" + encoded_filter + \u0027\u0026limit\u003d100\u0027\n\t \n\t# Make the GET request\n\tresponse \u003d client.get(url)\n\t#\tself.getSibling(\"Label\").props.text \u003d response.text\n\tdata \u003d json.loads(response.text)\n\tsequenceNumber \u003d 0\n\t#print response.text\n\theaders \u003d [\"Workorder ID\",\"Status\",\"Machine Name\",\"Order Type\",\"Product Name\",\"Start Date\",\"End Date\",\"Workorder Duration\",\"shift\",\"Setup Duration\",\"LineClearance Duration\",\"Workorder Duration\",\"Downtime(Sec.)\",\"Operator ID\",\"Defect Qty\",\"Good Qty\",\"Total Qty\",\"Target Qty\",\"OEE(%)\",\"Availability(%)\",\"Performance(%)\",\"Quality(%)\"]\n\t\t\n\t \n\t# Then create an empty list, this will house our data.\n\tdata1 \u003d []\n\tdata_list \u003d data\n\t#print data_list\n\t##print data\n\t#sequenceNumber \u003d \"\"\n\tfor item in data_list:\n\t#\tprint item.items\n\t    for key, value in item.items():\n\t        if key \u003d\u003d \u0027_createdAt\u0027:\n\t        \tcreatedAt \u003d value\n\t#        \tprint createdAt       \t\n\t        if key \u003d\u003d \u0027_sequenceNumber\u0027:\n\t        \tsequenceNumber \u003d value\n\t#        \tprint sequenceNumber\n\t        if key \u003d\u003d \u0027_updatedAt\u0027:\n\t        \tupdatedAt \u003d value\n\t#        \tprint updatedAt\n\t        if key \u003d\u003d \u0027acywj_timeworkorderresumed\u0027:\n\t        \ttimeworkorderresumed \u003d value\n\t        if key \u003d\u003d \u0027bjfrz_performance\u0027:\n\t        \tperformance \u003d value\n\t        if key \u003d\u003d \u0027dgvox_order_type\u0027:\n\t        \torder_type \u003d value\n\t        if key \u003d\u003d \u0027djijq_operator_id\u0027:\n\t        \toperator_id \u003d value\n\t        if key \u003d\u003d \u0027esgsg_line_clearanceduration\u0027:\n\t        \tline_clearanceduration \u003d value\n\t        if key \u003d\u003d \u0027evsfu_downtime_end\u0027:\n\t        \tdowntime_end \u003d value\n\t        if key \u003d\u003d \u0027ewxux_downtime_start\u0027:\n\t        \tdowntime_start \u003d value\n\t        if key \u003d\u003d \u0027eyvaa_shift\u0027:\n\t        \tshift \u003d value\n\t#        \tprint createdAt       \t\n\t        if key \u003d\u003d \u0027eyvhj_actual_work_orderduration\u0027:\n\t        \tactual_work_orderduration \u003d value\n\t        if key \u003d\u003d \u0027fcqwr_qty_scrap\u0027:\n\t        \tqty_scrap \u003d value\n\t        if key \u003d\u003d \u0027flbae_product_name\u0027:\n\t        \tproduct_name \u003d value\n\t        if key \u003d\u003d \u0027ftnlk_qty_complete\u0027:\n\t        \tqty_complete \u003d value\n\t        if key \u003d\u003d \u0027gffzd_manufacture_date\u0027:\n\t        \tmanufacture_date \u003d value\n\t        if key \u003d\u003d \u0027id\u0027:\n\t        \tID \u003d value\n\t        if key \u003d\u003d \u0027jmwzf_program_number\u0027:\n\t        \tprogram_number \u003d value\n\t        if key \u003d\u003d \u0027ldmuw_availability\u0027:\n\t        \tavailability \u003d value\n\t        if key \u003d\u003d \u0027levog_status\u0027:\n\t        \tstatus \u003d value\n\t        if key \u003d\u003d \u0027lzwyu_order_id\u0027:\n\t        \torder_id \u003d value\n\t        if key \u003d\u003d \u0027mhwba_setup_duration\u0027:\n\t        \tsetup_duration \u003d value\n\t        if key \u003d\u003d \u0027muwkf_customer_id\u0027:\n\t        \tcustomer_id \u003d value\n\t        if key \u003d\u003d \u0027nmqnv_complete_date\u0027:\n\t        \tcomplete_date \u003d value\n\t        if key \u003d\u003d \u0027odalh_notes\u0027:\n\t        \tnotes \u003d value\n\t#        \tprint createdAt       \t\n\t        if key \u003d\u003d \u0027ortdm_good_quantity\u0027:\n\t        \tgood_quantity \u003d value\n\t        if key \u003d\u003d \u0027osxgx_uptime_end\u0027:\n\t        \tuptime_end \u003d value\n\t        if key \u003d\u003d \u0027ovxwy_setup_clock_end\u0027:\n\t        \tsetup_clock_end \u003d value\n\t        if key \u003d\u003d \u0027owkvl_work_order_duration\u0027:\n\t        \twork_order_duration \u003d value\n\t        if key \u003d\u003d \u0027pomnb_qty_scrap\u0027:\n\t        \tqty_scrap \u003d value\n\t        if key \u003d\u003d \u0027qdbue_downtimeduration\u0027:\n\t        \tdowntimeduration \u003d value\n\t        if key \u003d\u003d \u0027qnnbg_target_cycle_time\u0027:\n\t        \ttarget_cycle_time \u003d value\n\t        if key \u003d\u003d \u0027rcjpp_qty_complete\u0027:\n\t        \tqty_complete \u003d value\n\t        if key \u003d\u003d \u0027reavb_qty_required\u0027:\n\t        \tqty_required \u003d value\n\t        if key \u003d\u003d \u0027rmzpp_uptime_start\u0027:\n\t        \tuptime_start \u003d value\n\t        if key \u003d\u003d \u0027scegz_work_order_start\u0027:\n\t        \twork_order_start \u003d value\n\t        if key \u003d\u003d \u0027scnql_setup_clock_start\u0027:\n\t        \tsetup_clock_start \u003d value\n\t        if key \u003d\u003d \u0027ssiio_location\u0027:\n\t        \tlocation \u003d value\n\t        if key \u003d\u003d \u0027lnadh_oee\u0027:\n\t        \tif value !\u003d None:\n\t        \t\toee \u003d int(value)\n\t        \telse:\n\t        \t\toee \u003d 0\n\t#        \tprint createdAt       \t\n\t        if key \u003d\u003d \u0027wbttt_operator\u0027:\n\t        \toperator \u003d value\n\t        if key \u003d\u003d \u0027xftmo_quality\u0027:\n\t        \tquality \u003d value\n\t        if key \u003d\u003d \u0027xjcvp_setupconfirmationimage\u0027:\n\t        \tsetupconfirmationimage \u003d value\n\t        if key \u003d\u003d \u0027yhyzQ5ENH3ygcpXzf_link_right_column\u0027:\n\t        \tlink_right_column \u003d value\n\t        if key \u003d\u003d \u0027zcdyp_machine_name\u0027:\n\t        \tmachine_name \u003d value\n\t        if key \u003d\u003d \u0027zziwa_startdate\u0027:\n\t        \tstartdate \u003d value \n\t#\t    data1.append([ID,machine_name,product_name,work_order_start,order_type,status,complete_date,createdAt,sequenceNumber,updatedAt,operator_id,qty_scrap,good_quantity,qty_complete,work_order_duration,shift,setup_duration,line_clearanceduration,actual_work_orderduration,target_cycle_time,downtimeduration,oee,float(availability),float(performance),float(quality)])    \t\n\t    data1.append([ID,status,machine_name,order_type,product_name,work_order_start,complete_date,actual_work_orderduration,shift,setup_duration,line_clearanceduration,work_order_duration,downtimeduration,operator_id,qty_scrap,good_quantity,qty_complete,qty_required,float(oee),float(availability),float(performance),float(quality)])\n\tTulipTable \u003d system.dataset.toDataSet(headers, data1)\n\t#print TulipTable\n\tsystem.tag.writeBlocking([\"[Tulip_Test]TableData\"], [TulipTable])\t\n\t\n\t# reset running sequence \n\t\t\n\tsystem.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/LogicalTags/Sequence_Reset\"], [1])"
+              },
+              "enabled": false,
+              "scope": "G",
+              "type": "script"
+            }
+          }
+        },
+        "meta": {
+          "name": "Icon_0",
+          "tooltip": {
+            "enabled": true,
+            "text": "Click to Import Data from Tulip"
+          }
+        },
+        "position": {
+          "height": 0.0293,
+          "rotate": {
+            "anchor": "-1014% 118%"
+          },
+          "width": 0.0293,
+          "x": 0.7909,
+          "y": 0.0127
+        },
+        "props": {
+          "path": "material/refresh",
+          "style": {
+            "cursor": "pointer"
+          }
+        },
+        "type": "ia.display.icon"
+      }
+    ],
+    "meta": {
+      "name": "root"
+    },
+    "props": {
+      "mode": "percent"
+    },
+    "scripts": {
+      "customMethods": [],
+      "extensionFunctions": null,
+      "messageHandlers": [
+        {
+          "messageType": "Button Disbale",
+          "pageScope": true,
+          "script": "\t# implement your handler here\n\t\n\tself.getChild(\"Button_0\").props.enabled \u003d payload[\u0027Enable\u0027]",
+          "sessionScope": false,
+          "viewScope": false
+        }
+      ]
+    },
+    "type": "ia.container.coord"
+  }
+}
