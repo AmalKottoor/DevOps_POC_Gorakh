@@ -1,0 +1,490 @@
+{
+  "custom": {
+    "filesToImport": [],
+    "settings": {}
+  },
+  "params": {
+    "libraryName": ""
+  },
+  "propConfig": {
+    "custom.filesToImport": {
+      "binding": {
+        "config": {
+          "expression": "{view.params.libraryName}"
+        },
+        "transforms": [
+          {
+            "code": "\tif value not in [None, \u0027\u0027]:\n\t\treturn exchange.svg.Library(value).getTempFiles()\n\treturn []",
+            "type": "script"
+          }
+        ],
+        "type": "expr"
+      },
+      "persistent": true
+    },
+    "custom.settings": {
+      "persistent": true
+    },
+    "custom.settings.overrideOnCollision": {
+      "binding": {
+        "config": {
+          "bidirectional": true,
+          "path": "/root/Settings/OverrideOnCollision.props.selected"
+        },
+        "type": "property"
+      }
+    },
+    "params.libraryName": {
+      "paramDirection": "input",
+      "persistent": true
+    }
+  },
+  "props": {},
+  "root": {
+    "children": [
+      {
+        "children": [
+          {
+            "meta": {
+              "name": "Label"
+            },
+            "position": {
+              "shrink": 0
+            },
+            "props": {
+              "style": {
+                "classes": "Exchange/IconManager/typography-header"
+              },
+              "text": "File Upload"
+            },
+            "type": "ia.display.label"
+          },
+          {
+            "children": [
+              {
+                "events": {
+                  "component": {
+                    "onFileReceived": {
+                      "config": {
+                        "script": "\texchange.svg.Library(self.view.params.libraryName).createTempFile(event)\n\tself.view.params.filesUploaded \u003d True"
+                      },
+                      "scope": "G",
+                      "type": "script"
+                    },
+                    "onUploadsCleared": {
+                      "config": {
+                        "script": "\texchange.svg.Library(self.view.params.libraryName).deleteTempFiles()\n\tself.view.params.filesUploaded \u003d False"
+                      },
+                      "scope": "G",
+                      "type": "script"
+                    }
+                  }
+                },
+                "meta": {
+                  "name": "FileUpload"
+                },
+                "position": {
+                  "grow": 1
+                },
+                "props": {
+                  "maxUploads": 5000,
+                  "supportedFileTypes": [
+                    "zip",
+                    "svg"
+                  ]
+                },
+                "type": "ia.input.fileupload"
+              }
+            ],
+            "meta": {
+              "name": "FileUpload"
+            },
+            "position": {
+              "basis": "200px",
+              "grow": 1
+            },
+            "propConfig": {
+              "position.display": {
+                "binding": {
+                  "config": {
+                    "path": "view.params.libraryName"
+                  },
+                  "transforms": [
+                    {
+                      "code": "\treturn value not in exchange.svg.protectedLibraries",
+                      "type": "script"
+                    }
+                  ],
+                  "type": "property"
+                }
+              }
+            },
+            "props": {
+              "direction": "column"
+            },
+            "type": "ia.container.flex"
+          },
+          {
+            "meta": {
+              "name": "SystemErrorMessage"
+            },
+            "position": {
+              "basis": "32px"
+            },
+            "propConfig": {
+              "position.display": {
+                "binding": {
+                  "config": {
+                    "path": "view.params.libraryName"
+                  },
+                  "transforms": [
+                    {
+                      "code": "\treturn value in exchange.svg.protectedLibraries",
+                      "type": "script"
+                    }
+                  ],
+                  "type": "property"
+                }
+              }
+            },
+            "props": {
+              "text": "Cannot upload to system library."
+            },
+            "type": "ia.display.label"
+          }
+        ],
+        "meta": {
+          "name": "Upload"
+        },
+        "position": {
+          "shrink": 0
+        },
+        "propConfig": {
+          "position.display": {
+            "binding": {
+              "config": {
+                "expression": "{view.params.libraryName} !\u003d \u0027\u0027"
+              },
+              "type": "expr"
+            }
+          }
+        },
+        "props": {
+          "direction": "column"
+        },
+        "type": "ia.container.flex"
+      },
+      {
+        "children": [
+          {
+            "meta": {
+              "name": "Label"
+            },
+            "position": {
+              "grow": 1
+            },
+            "props": {
+              "style": {
+                "classes": "Exchange/IconManager/typography-header"
+              },
+              "text": "Settings"
+            },
+            "type": "ia.display.label"
+          },
+          {
+            "meta": {
+              "name": "OverrideOnCollision"
+            },
+            "position": {
+              "shrink": 0
+            },
+            "props": {
+              "color": {
+                "selected": "#6A9CD8"
+              },
+              "label": {
+                "text": "Override on Collision"
+              },
+              "selected": true
+            },
+            "type": "ia.input.toggle-switch"
+          }
+        ],
+        "meta": {
+          "name": "Settings"
+        },
+        "props": {
+          "direction": "column"
+        },
+        "type": "ia.container.flex"
+      },
+      {
+        "children": [
+          {
+            "meta": {
+              "name": "Label"
+            },
+            "position": {
+              "shrink": 0
+            },
+            "props": {
+              "style": {
+                "classes": "Exchange/IconManager/typography-header"
+              },
+              "text": "Files"
+            },
+            "type": "ia.display.label"
+          },
+          {
+            "meta": {
+              "name": "Tree"
+            },
+            "position": {
+              "basis": "100px",
+              "grow": 1,
+              "shrink": 0
+            },
+            "propConfig": {
+              "props.items": {
+                "binding": {
+                  "config": {
+                    "path": "view.custom.filesToImport"
+                  },
+                  "type": "property"
+                }
+              }
+            },
+            "props": {
+              "appearance": {
+                "defaultNodeIcons": {
+                  "collapsed": {
+                    "path": "material/folder"
+                  },
+                  "empty": {
+                    "path": "material/stop"
+                  },
+                  "expanded": {
+                    "path": "material/folder_open"
+                  }
+                },
+                "expandIcons": {
+                  "collapsed": {
+                    "path": "material/arrow_right"
+                  },
+                  "expanded": {
+                    "path": "material/arrow_drop_down"
+                  }
+                }
+              },
+              "selection": [
+                "0/0/0"
+              ],
+              "selectionData": [
+                {
+                  "itemPath": "0/0/0",
+                  "value": {
+                    "things": [
+                      "one potato",
+                      "two potato",
+                      "three potato",
+                      "four",
+                      "boilem, mash em, put em in a stew"
+                    ]
+                  }
+                }
+              ],
+              "style": {
+                "overflowY": "auto"
+              }
+            },
+            "type": "ia.display.tree"
+          }
+        ],
+        "meta": {
+          "name": "Files"
+        },
+        "position": {
+          "grow": 1
+        },
+        "props": {
+          "direction": "column"
+        },
+        "type": "ia.container.flex"
+      },
+      {
+        "children": [
+          {
+            "events": {
+              "component": {
+                "onActionPerformed": {
+                  "config": {
+                    "script": "\t\n\tlibrary \u003d exchange.svg.Library(self.view.params.libraryName)\n\tname \u003d library.getName()\n\t\n\tif name in exchange.svg.protectedLibraries:\n\t\traise Exception(\"Cannot modify library: %s\" %name)\n\t\t\n\tlibrary.importFiles(overwrite\u003dself.view.custom.settings.overrideOnCollision)\n\tself.parent.parent.getChild(\"Upload\").getChild(\"FileUpload\").getChild(\"FileUpload\").clearUploads()\n\tsystem.perspective.sendMessage(\u0027iconManager_libraryUpdated\u0027, {\u0027library\u0027: self.view.params.libraryName})\n\tsystem.project.requestScan()"
+                  },
+                  "scope": "G",
+                  "type": "script"
+                }
+              }
+            },
+            "meta": {
+              "name": "Import"
+            },
+            "position": {
+              "grow": 1
+            },
+            "propConfig": {
+              "props.enabled": {
+                "binding": {
+                  "config": {
+                    "struct": {
+                      "items": "{view.custom.filesToImport}",
+                      "selectedLibrary": "{view.params.libraryName}"
+                    },
+                    "waitOnAll": true
+                  },
+                  "transforms": [
+                    {
+                      "code": "\tif value[\u0027selectedLibrary\u0027] in exchange.svg.protectedLibraries:\n\t\treturn False\n\t\n\tif value[\u0027selectedLibrary\u0027] in [None, \u0027\u0027]:\n\t\treturn False\n\t\n\treturn len(value[\u0027items\u0027]) \u003e 0",
+                      "type": "script"
+                    }
+                  ],
+                  "type": "expr-struct"
+                }
+              }
+            },
+            "props": {
+              "image": {
+                "icon": {
+                  "path": "material/cloud_download"
+                }
+              },
+              "style": {
+                "padding": "0.25rem"
+              },
+              "text": "Start Import"
+            },
+            "type": "ia.input.button"
+          },
+          {
+            "events": {
+              "component": {
+                "onActionPerformed": {
+                  "config": {
+                    "script": "\t\n\texchange.svg.Library(self.view.params.libraryName).deleteTempFiles()"
+                  },
+                  "scope": "G",
+                  "type": "script"
+                }
+              }
+            },
+            "meta": {
+              "name": "Clear"
+            },
+            "position": {
+              "shrink": 0
+            },
+            "propConfig": {
+              "props.enabled": {
+                "binding": {
+                  "config": {
+                    "struct": {
+                      "items": "{view.custom.filesToImport}",
+                      "selectedLibrary": "{view.params.libraryName}"
+                    },
+                    "waitOnAll": true
+                  },
+                  "transforms": [
+                    {
+                      "code": "\tif value[\u0027selectedLibrary\u0027] in exchange.svg.protectedLibraries:\n\t\treturn False\n\t\n\tif value[\u0027selectedLibrary\u0027] in [None, \u0027\u0027]:\n\t\treturn False\n\t\n\treturn len(value[\u0027items\u0027]) \u003e 0",
+                      "type": "script"
+                    }
+                  ],
+                  "type": "expr-struct"
+                }
+              }
+            },
+            "props": {
+              "image": {
+                "icon": {
+                  "path": "material/delete_forever"
+                }
+              },
+              "style": {
+                "padding": "0.25rem"
+              },
+              "text": "Clear Files"
+            },
+            "type": "ia.input.button"
+          },
+          {
+            "events": {
+              "component": {
+                "onActionPerformed": {
+                  "config": {
+                    "script": "\tsystem.project.requestScan()\n\tsystem.perspective.refresh()"
+                  },
+                  "scope": "G",
+                  "type": "script"
+                }
+              }
+            },
+            "meta": {
+              "name": "Refresh"
+            },
+            "position": {
+              "shrink": 0
+            },
+            "props": {
+              "image": {
+                "icon": {
+                  "path": "material/refresh"
+                }
+              },
+              "style": {
+                "padding": "0.25rem"
+              },
+              "text": "Refresh Project Resources"
+            },
+            "type": "ia.input.button"
+          }
+        ],
+        "meta": {
+          "name": "Buttons"
+        },
+        "position": {
+          "shrink": 0
+        },
+        "props": {
+          "direction": "column",
+          "style": {
+            "gap": "0.5rem",
+            "marginTop": "auto"
+          }
+        },
+        "type": "ia.container.flex"
+      }
+    ],
+    "meta": {
+      "name": "root"
+    },
+    "props": {
+      "direction": "column",
+      "style": {
+        "gap": "1rem"
+      }
+    },
+    "scripts": {
+      "customMethods": [],
+      "extensionFunctions": null,
+      "messageHandlers": [
+        {
+          "messageType": "iconManager_refreshTempTree",
+          "pageScope": false,
+          "script": "\tself.view.refreshBinding(\u0027custom.filesToImport\u0027)",
+          "sessionScope": true,
+          "viewScope": false
+        }
+      ]
+    },
+    "type": "ia.container.flex"
+  }
+}

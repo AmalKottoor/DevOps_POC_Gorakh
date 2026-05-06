@@ -1,0 +1,83 @@
+{
+  "pages": {
+    "/FactoryWhisperer": {
+      "title": "Chatbot",
+      "viewPath": "Chatbot/Chatbot App"
+    },
+    "/alarms": {
+      "title": "",
+      "viewPath": "Alarms/alarms"
+    },
+    "/kpi-simulation": {
+      "title": "",
+      "viewPath": "Page/CupFilling_KPIs_Simulation"
+    },
+    "/status": {
+      "title": "",
+      "viewPath": "Page/Cupfilling"
+    },
+    "/status-simulation": {
+      "title": "",
+      "viewPath": "Page/Cupfilling_Sim"
+    },
+    "/tulipiFrame": {
+      "docks": {
+        "top": [
+          {
+            "anchor": "fixed",
+            "autoBreakpoint": 480,
+            "content": "push",
+            "handle": "hide",
+            "iconUrl": "",
+            "id": "top",
+            "modal": false,
+            "resizable": false,
+            "show": "visible",
+            "size": 50,
+            "viewParams": {},
+            "viewPath": "Exchange/Responsive Nav/Top Bar"
+          }
+        ]
+      },
+      "title": "",
+      "viewPath": "Page/TulipiFrameTest"
+    }
+  },
+  "sharedDocks": {
+    "cornerPriority": "top-bottom",
+    "left": [
+      {
+        "anchor": "fixed",
+        "autoBreakpoint": 480,
+        "content": "push",
+        "handle": "hide",
+        "iconUrl": "",
+        "id": "nav",
+        "modal": false,
+        "resizable": false,
+        "show": "visible",
+        "size": 100,
+        "viewParams": {
+          "openByDefault": true
+        },
+        "viewPath": "Exchange/Responsive Nav/Nav_UNS"
+      }
+    ],
+    "top": [
+      {
+        "anchor": "fixed",
+        "autoBreakpoint": 480,
+        "content": "push",
+        "handle": "hide",
+        "iconUrl": "",
+        "id": "top",
+        "modal": false,
+        "resizable": false,
+        "show": "visible",
+        "size": 50,
+        "viewParams": {},
+        "viewPath": "Exchange/Responsive Nav/Top Bar"
+      }
+    ]
+  }
+}

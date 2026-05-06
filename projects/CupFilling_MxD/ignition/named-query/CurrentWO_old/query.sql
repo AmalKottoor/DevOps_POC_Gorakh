@@ -1,0 +1,1 @@
+SELECT "Work Order ID" FROM work_order_history where "Status" = 'Planned' order by "Creation Date" Asc limit 1
