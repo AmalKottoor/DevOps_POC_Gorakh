@@ -118,8 +118,6 @@ def simulationLogic(parm_id,path): # def simulationLogic(parm_id,path,reset_bit)
 			    # Trigger randomized downtime if halfway and at least 15
 			    reset_bit =system.tag.readBlocking(["[MxD_Cupfiller]VirtualMachine/LogicalTags/Sequence_Reset"])[0].value
 			    print (" Inside  While Target_work_order_Qty:",Target_work_order_Qty , "TotalQty:",TotalQty , "produced:",produced)
-#			    system.perspective.print(" Inside  While Target_work_order_Qty:" + str(Target_work_order_Qty) +  "TotalQty:"+ str(TotalQty) + "produced:" +str(produced))
-#			    system.perspective.print(" Inside  While Defect Count:" + str(defect_count) +  "defect_indices:"+ str(defect_indices) )
 
 			    if reset_bit == True : 
 			    	break;
@@ -133,7 +131,6 @@ def simulationLogic(parm_id,path): # def simulationLogic(parm_id,path,reset_bit)
 				        print "Machine Fault :",fault_reason
 				        
 				        print "⏸️ Triggering downtime:", random_downtime, "seconds"
-				        system.perspective.print("random_downtime:"+str(random_downtime))
 				        down_start = system.date.now()
 				        system.tag.writeBlocking(["[MxD_Cupfiller]VirtualMachine/Operation/Down"], [True])
 #				        system.tag.writeBlocking(["[MxD_Cupfiller]VirtualMachine/KPIs/Downtime"], [random_downtime])
@@ -157,7 +154,6 @@ def simulationLogic(parm_id,path): # def simulationLogic(parm_id,path,reset_bit)
 #						d1 = system.tag.readBlocking(["[MxD_Cupfiller]VirtualMachine/KPIs/DefectQty"])[0].value
 #						g1 = system.tag.readBlocking(["[MxD_Cupfiller]VirtualMachine/KPIs/GoodQty"])[0].value
 #						tt = g1 +d1  
-						system.perspective.print ("Defect Qty Indices 0:" + str(defect_qty))
 #						system.tag.writeBlocking("[MxD_Cupfiller]VirtualMachine/KPIs/TotalQty",[tt])
 						
 				    else: # due to this loop issue 
@@ -169,7 +165,6 @@ def simulationLogic(parm_id,path): # def simulationLogic(parm_id,path,reset_bit)
 #						d1 = system.tag.readBlocking(["[MxD_Cupfiller]VirtualMachine/KPIs/DefectQty"])[0].value
 #						g1 = system.tag.readBlocking(["[MxD_Cupfiller]VirtualMachine/KPIs/GoodQty"])[0].value
 #						tt = g1 +d1  
-						system.perspective.print ("Good Qty Indices 1 :" + str(good_qty) )
 #						system.tag.writeBlocking("[MxD_Cupfiller]VirtualMachine/KPIs/TotalQty",[tt])
 						
 				    RuntimeCalc = RuntimeCalc + StandardRate
