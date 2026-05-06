@@ -1,0 +1,828 @@
+{
+  "custom": {},
+  "events": {
+    "system": {
+      "onStartup": {
+        "config": {
+          "script": "\tmode \u003d True\n#\tsystem.tag.writeBlocking(\"[MxD_Cupfiller]VirtualMachine/Operation/Idle\", mode)"
+        },
+        "scope": "G",
+        "type": "script"
+      }
+    }
+  },
+  "params": {},
+  "props": {
+    "defaultSize": {
+      "width": 1037
+    }
+  },
+  "root": {
+    "children": [
+      {
+        "meta": {
+          "name": "Image_0"
+        },
+        "position": {
+          "height": 0.9949,
+          "width": 0.9942,
+          "x": 0.0048,
+          "y": 0.0035
+        },
+        "props": {
+          "fit": {
+            "height": 800,
+            "mode": "contain",
+            "width": 1037
+          },
+          "source": "/system/images/CTSH.png",
+          "style": {
+            "opacity": 0.1
+          }
+        },
+        "type": "ia.display.image"
+      },
+      {
+        "meta": {
+          "name": "Card_WOID"
+        },
+        "position": {
+          "height": 0.045,
+          "width": 0.14,
+          "x": 0.0077,
+          "y": 0.0021
+        },
+        "propConfig": {
+          "props.params.Value": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "tagPath": "[MxD_Cupfiller]VirtualMachine/KPIs/WorkOrder"
+              },
+              "type": "tag"
+            }
+          }
+        },
+        "props": {
+          "params": {
+            "Label": "Current WOID :"
+          },
+          "path": "Templates/Cupfilling/Status"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "Card_PN"
+        },
+        "position": {
+          "height": 0.045,
+          "width": 0.14,
+          "x": 0.5709,
+          "y": 0.0021
+        },
+        "props": {
+          "params": {
+            "Label": "Part Number :",
+            "Value": 6900086841
+          },
+          "path": "Templates/Cupfilling/Status"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "Card_MachineID"
+        },
+        "position": {
+          "height": 0.045,
+          "width": 0.14,
+          "x": 0.4302,
+          "y": 0.0021
+        },
+        "props": {
+          "params": {
+            "Label": "Machine ID :",
+            "Value": 2
+          },
+          "path": "Templates/Cupfilling/Status"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "Card_OrderType"
+        },
+        "position": {
+          "height": 0.045,
+          "width": 0.14,
+          "x": 0.2893,
+          "y": 0.0021
+        },
+        "propConfig": {
+          "custom.OrderType": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "tagPath": "[Tulip_Test]TableData"
+              },
+              "transforms": [
+                {
+                  "code": "\tds \u003d system.dataset.toPyDataSet(value)\n\tworkorderId \u003d ds[0][3]\n\treturn workorderId",
+                  "type": "script"
+                }
+              ],
+              "type": "tag"
+            }
+          },
+          "props.params.Value": {
+            "binding": {
+              "config": {
+                "path": "this.custom.OrderType"
+              },
+              "type": "property"
+            }
+          }
+        },
+        "props": {
+          "params": {
+            "Label": "Order Type :"
+          },
+          "path": "Templates/Cupfilling/Status"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "Image"
+        },
+        "position": {
+          "height": 0.5311,
+          "width": 0.3594,
+          "x": 0.3193,
+          "y": 0.1946
+        },
+        "props": {
+          "fit": {
+            "mode": "fill"
+          },
+          "source": "/system/images/IMG_1451.png",
+          "style": {
+            "classes": "Header/Card_border"
+          }
+        },
+        "type": "ia.display.image"
+      },
+      {
+        "meta": {
+          "name": "Card_MachineState"
+        },
+        "position": {
+          "height": 0.3929,
+          "width": 0.25,
+          "x": 0.0029,
+          "y": 0.2146
+        },
+        "propConfig": {
+          "props.params.running": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "tagPath": "[MxD_Cupfiller]VirtualMachine/MachineState/Running"
+              },
+              "type": "tag"
+            }
+          }
+        },
+        "props": {
+          "params": {
+            "heatson": false,
+            "heatsready": false,
+            "nopower": false,
+            "powered": false,
+            "stop": false
+          },
+          "path": "Templates/Cupfilling/MState_CardSimulation"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "Card_ProductionMode"
+        },
+        "position": {
+          "height": 0.2928,
+          "width": 0.25,
+          "x": 0.0029,
+          "y": 0.6166
+        },
+        "propConfig": {
+          "props.params.down": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "tagPath": "[MxD_Cupfiller]VirtualMachine/Operation/Down"
+              },
+              "type": "tag"
+            }
+          },
+          "props.params.idle": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "tagPath": "[MxD_Cupfiller]VirtualMachine/Operation/Idle"
+              },
+              "type": "tag"
+            }
+          },
+          "props.params.production": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "tagPath": "[MxD_Cupfiller]VirtualMachine/Operation/Production"
+              },
+              "type": "tag"
+            }
+          },
+          "props.params.sdown": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "tagPath": "[MxD_Cupfiller]VirtualMachine/Operation/Schedule Down"
+              },
+              "type": "tag"
+            }
+          }
+        },
+        "props": {
+          "path": "Templates/Cupfilling/PM_CardSimulation"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "Card_MachineStopReason"
+        },
+        "position": {
+          "height": 0.7063,
+          "width": 0.2498,
+          "x": 0.748,
+          "y": 0.2146
+        },
+        "propConfig": {
+          "props.params.Value_instances[10].Color": {
+            "binding": {
+              "config": {
+                "expression": "//if({[MxD_Cupfiller]VirtualMachine/KPIs/MachineStopReason}\u003d{this.props.params.Value_instances[10].Label},True,False)\r\n{[MxD_Cupfiller]VirtualMachine/KPIs/MachineStopReason}\u003d{this.props.params.Value_instances[10].Label} \u0026\u0026 {[MxD_Cupfiller]VirtualMachine/Operation/Down}"
+              },
+              "transforms": [
+                {
+                  "fallback": "#D5D5D5",
+                  "inputType": "scalar",
+                  "mappings": [
+                    {
+                      "input": true,
+                      "output": "#D90000"
+                    }
+                  ],
+                  "outputType": "color",
+                  "type": "map"
+                }
+              ],
+              "type": "expr"
+            }
+          },
+          "props.params.Value_instances[11].Color": {
+            "binding": {
+              "config": {
+                "expression": "//if({[MxD_Cupfiller]VirtualMachine/KPIs/MachineStopReason}\u003d{this.props.params.Value_instances[11].Label},True,False)\r\n{[MxD_Cupfiller]VirtualMachine/KPIs/MachineStopReason}\u003d{this.props.params.Value_instances[11].Label} \u0026\u0026 {[MxD_Cupfiller]VirtualMachine/Operation/Down}"
+              },
+              "transforms": [
+                {
+                  "fallback": "#D5D5D5",
+                  "inputType": "scalar",
+                  "mappings": [
+                    {
+                      "input": true,
+                      "output": "#D90000"
+                    }
+                  ],
+                  "outputType": "color",
+                  "type": "map"
+                }
+              ],
+              "type": "expr"
+            }
+          },
+          "props.params.Value_instances[12].Color": {
+            "binding": {
+              "config": {
+                "expression": "//if({[MxD_Cupfiller]VirtualMachine/KPIs/MachineStopReason}\u003d{this.props.params.Value_instances[12].Label},True,False)\r\n{[MxD_Cupfiller]VirtualMachine/KPIs/MachineStopReason}\u003d{this.props.params.Value_instances[12].Label} \u0026\u0026 {[MxD_Cupfiller]VirtualMachine/Operation/Down}"
+              },
+              "transforms": [
+                {
+                  "fallback": "#D5D5D5",
+                  "inputType": "scalar",
+                  "mappings": [
+                    {
+                      "input": true,
+                      "output": "#D90000"
+                    }
+                  ],
+                  "outputType": "color",
+                  "type": "map"
+                }
+              ],
+              "type": "expr"
+            }
+          },
+          "props.params.Value_instances[13].Color": {
+            "binding": {
+              "config": {
+                "expression": "//if({[MxD_Cupfiller]VirtualMachine/KPIs/MachineStopReason}\u003d{this.props.params.Value_instances[13].Label},True,False)\r\n{[MxD_Cupfiller]VirtualMachine/KPIs/MachineStopReason}\u003d{this.props.params.Value_instances[13].Label} \u0026\u0026 {[MxD_Cupfiller]VirtualMachine/Operation/Down}"
+              },
+              "transforms": [
+                {
+                  "fallback": "#D5D5D5",
+                  "inputType": "scalar",
+                  "mappings": [
+                    {
+                      "input": true,
+                      "output": "#D90000"
+                    }
+                  ],
+                  "outputType": "color",
+                  "type": "map"
+                }
+              ],
+              "type": "expr"
+            }
+          },
+          "props.params.Value_instances[6].Color": {
+            "binding": {
+              "config": {
+                "expression": "//if({[MxD_Cupfiller]VirtualMachine/KPIs/MachineStopReason}\u003d{this.props.params.Value_instances[6].Label},True,False)\r\n{[MxD_Cupfiller]VirtualMachine/KPIs/MachineStopReason}\u003d{this.props.params.Value_instances[6].Label} \u0026\u0026 {[MxD_Cupfiller]VirtualMachine/Operation/Down}"
+              },
+              "transforms": [
+                {
+                  "fallback": "#D5D5D5",
+                  "inputType": "scalar",
+                  "mappings": [
+                    {
+                      "input": true,
+                      "output": "#D90000"
+                    }
+                  ],
+                  "outputType": "color",
+                  "type": "map"
+                }
+              ],
+              "type": "expr"
+            }
+          },
+          "props.params.Value_instances[7].Color": {
+            "binding": {
+              "config": {
+                "expression": "//if({[MxD_Cupfiller]VirtualMachine/KPIs/MachineStopReason}\u003d{this.props.params.Value_instances[7].Label},True,False)\r\n{[MxD_Cupfiller]VirtualMachine/KPIs/MachineStopReason}\u003d{this.props.params.Value_instances[7].Label} \u0026\u0026 {[MxD_Cupfiller]VirtualMachine/Operation/Down}"
+              },
+              "transforms": [
+                {
+                  "fallback": "#D5D5D5",
+                  "inputType": "scalar",
+                  "mappings": [
+                    {
+                      "input": true,
+                      "output": "#FF0000"
+                    }
+                  ],
+                  "outputType": "color",
+                  "type": "map"
+                }
+              ],
+              "type": "expr"
+            }
+          },
+          "props.params.Value_instances[8].Color": {
+            "binding": {
+              "config": {
+                "expression": "//if({[MxD_Cupfiller]VirtualMachine/KPIs/MachineStopReason}\u003d{this.props.params.Value_instances[8].Label},True,False)\r\n{[MxD_Cupfiller]VirtualMachine/KPIs/MachineStopReason}\u003d{this.props.params.Value_instances[8].Label} \u0026\u0026 {[MxD_Cupfiller]VirtualMachine/Operation/Down}"
+              },
+              "transforms": [
+                {
+                  "fallback": "#D5D5D5",
+                  "inputType": "scalar",
+                  "mappings": [
+                    {
+                      "input": true,
+                      "output": "#D90000"
+                    }
+                  ],
+                  "outputType": "color",
+                  "type": "map"
+                }
+              ],
+              "type": "expr"
+            }
+          },
+          "props.params.Value_instances[9].Color": {
+            "binding": {
+              "config": {
+                "expression": "//if({[MxD_Cupfiller]VirtualMachine/KPIs/MachineStopReason}\u003d{this.props.params.Value_instances[9].Label},True,False)\r\n{[MxD_Cupfiller]VirtualMachine/KPIs/MachineStopReason}\u003d{this.props.params.Value_instances[9].Label} \u0026\u0026 {[MxD_Cupfiller]VirtualMachine/Operation/Down}"
+              },
+              "transforms": [
+                {
+                  "fallback": "#D5D5D5",
+                  "inputType": "scalar",
+                  "mappings": [
+                    {
+                      "input": true,
+                      "output": "#D90000"
+                    }
+                  ],
+                  "outputType": "color",
+                  "type": "map"
+                }
+              ],
+              "type": "expr"
+            }
+          }
+        },
+        "props": {
+          "params": {
+            "Value_instances": [
+              {
+                "Bit": "value",
+                "Color": "#D5D5D5",
+                "Enable": false,
+                "Label": "Out Of M\u0026Ms"
+              },
+              {
+                "Bit": "value",
+                "Color": "#FF8C00",
+                "Enable": false,
+                "Label": "Out Of Lids"
+              },
+              {
+                "Bit": "value",
+                "Color": "value",
+                "Enable": false,
+                "Label": "Out Of Cups"
+              },
+              {
+                "Bit": "value",
+                "Color": "#4747FF",
+                "Enable": false,
+                "Label": "No Operator (Sick)"
+              },
+              {
+                "Bit": "value",
+                "Color": "#FFFF47",
+                "Enable": false,
+                "Label": "Lunch"
+              },
+              {
+                "Bit": "value",
+                "Color": 0,
+                "Enable": false,
+                "Label": "Break"
+              },
+              {
+                "Bit": "value",
+                "Enable": true,
+                "Label": "Fault - Door Open"
+              },
+              {
+                "Bit": "value",
+                "Enable": true,
+                "Label": "Fault - Over Temp"
+              },
+              {
+                "Bit": "value",
+                "Enable": true,
+                "Label": "Fault(Other)"
+              },
+              {
+                "Bit": "value",
+                "Enable": true,
+                "Label": "Emergency Stop Pressed"
+              },
+              {
+                "Bit": "value",
+                "Enable": true,
+                "Label": "Rear Guard Door Open"
+              },
+              {
+                "Bit": "value",
+                "Enable": true,
+                "Label": "Front Guard Door Open"
+              },
+              {
+                "Bit": "value",
+                "Enable": true,
+                "Label": "Right Guard Door Open"
+              },
+              {
+                "Bit": "value",
+                "Enable": true,
+                "Label": "Machine Jam"
+              }
+            ]
+          },
+          "path": "Templates/Cupfilling/MStop_CardSimulation_R1"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "Card_PlanQty"
+        },
+        "position": {
+          "height": 0.1242,
+          "width": 0.23,
+          "x": 0.2671,
+          "y": 0.0616
+        },
+        "propConfig": {
+          "props.params.val": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "tagPath": "[Tulip_Test]TableData"
+              },
+              "transforms": [
+                {
+                  "code": "\tds \u003d system.dataset.toPyDataSet(value)\n\ttargetQTY \u003d ds[0][\"Target Qty\"]\n\treturn targetQTY\n\t",
+                  "type": "script"
+                }
+              ],
+              "type": "tag"
+            }
+          }
+        },
+        "props": {
+          "params": {
+            "iconPath": "material/featured_play_list",
+            "lbl": "Plan Qty for Workorder"
+          },
+          "path": "Templates/Cupfilling/StatusCard"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "Card_GoodQty"
+        },
+        "position": {
+          "height": 0.1242,
+          "width": 0.23,
+          "x": 0.5024,
+          "y": 0.0616
+        },
+        "propConfig": {
+          "props.params.val": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "tagPath": "[MxD_Cupfiller]VirtualMachine/KPIs/GoodQty"
+              },
+              "type": "tag"
+            }
+          }
+        },
+        "props": {
+          "params": {
+            "iconPath": "material/fact_check",
+            "lbl": "Good Quantity"
+          },
+          "path": "Templates/Cupfilling/StatusCard"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "Card_DefectQty"
+        },
+        "position": {
+          "height": 0.1242,
+          "width": 0.23,
+          "x": 0.7377,
+          "y": 0.0616
+        },
+        "propConfig": {
+          "props.params.val": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "tagPath": "[MxD_Cupfiller]VirtualMachine/KPIs/DefectQty"
+              },
+              "type": "tag"
+            }
+          }
+        },
+        "props": {
+          "params": {
+            "iconPath": "material/disabled_by_default",
+            "lbl": "Defect Quantity"
+          },
+          "path": "Templates/Cupfilling/StatusCard"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "Card_WOduedt"
+        },
+        "position": {
+          "height": 0.045,
+          "width": 0.14,
+          "x": 0.1485,
+          "y": 0.0021
+        },
+        "propConfig": {
+          "props.params.Value": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "tagPath": "[Tulip_Test]Clock"
+              },
+              "transforms": [
+                {
+                  "formatType": "datetime",
+                  "formatValue": {
+                    "date": "medium"
+                  },
+                  "type": "format"
+                }
+              ],
+              "type": "tag"
+            }
+          }
+        },
+        "props": {
+          "params": {
+            "Label": "WO Due Date :"
+          },
+          "path": "Templates/Cupfilling/Status"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "Card_CurrentWOProg"
+        },
+        "position": {
+          "height": 0.1975,
+          "width": 0.3597,
+          "x": 0.3184,
+          "y": 0.7639
+        },
+        "props": {
+          "params": {
+            "Title": "Current Workorder Progress"
+          },
+          "path": "Templates/Cupfilling/SectionCard"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "Progress"
+        },
+        "position": {
+          "height": 0.0304,
+          "width": 0.3298,
+          "x": 0.3345,
+          "y": 0.8435
+        },
+        "propConfig": {
+          "props.max": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "tagPath": "[MxD_Cupfiller]VirtualMachine/KPIs/TargetQty"
+              },
+              "type": "tag"
+            }
+          },
+          "props.value": {
+            "binding": {
+              "config": {
+                "expression": "//{[MxD_Cupfiller]VirtualMachine/KPIs/GoodQty}+{[MxD_Cupfiller]VirtualMachine/KPIs/DefectQty}\r\n//{[MxD_Cupfiller]VirtualMachine/KPIs/TotalQty}\r\n{[MxD_Cupfiller]VirtualMachine/KPIs/GoodQty}"
+              },
+              "type": "expr"
+            }
+          }
+        },
+        "props": {
+          "bar": {
+            "color": "#00D900",
+            "style": {
+              "color": "#FFFFFF",
+              "fontSize": "1.0vw",
+              "fontWeight": "bold"
+            }
+          },
+          "track": {
+            "color": "#808080"
+          },
+          "valueDisplay": {
+            "enabled": true,
+            "format": "0.##%",
+            "style": {
+              "color": "#FFFFFF"
+            }
+          }
+        },
+        "type": "ia.display.progress"
+      },
+      {
+        "meta": {
+          "name": "Card_CurrentTemp"
+        },
+        "position": {
+          "height": 0.1242,
+          "width": 0.23,
+          "x": 0.0318,
+          "y": 0.059
+        },
+        "propConfig": {
+          "custom.val": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "tagPath": "[MxD_Cupfiller]VirtualMachine/Monitoring/HeatsTemperature"
+              },
+              "type": "tag"
+            }
+          },
+          "props.params.val": {
+            "binding": {
+              "config": {
+                "expression": "{this.custom.val}+\" °F\""
+              },
+              "type": "expr"
+            }
+          }
+        },
+        "props": {
+          "params": {
+            "iconPath": "material/network_check",
+            "lbl": "Current Temperature"
+          },
+          "path": "Templates/Cupfilling/StatusCard"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "Card_Operator"
+        },
+        "position": {
+          "height": 0.045,
+          "width": 0.14,
+          "x": 0.7117,
+          "y": 0.0021
+        },
+        "propConfig": {
+          "props.params.Value": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "tagPath": "[MxD_Cupfiller]VirtualMachine/KPIs/operatorid"
+              },
+              "type": "tag"
+            }
+          }
+        },
+        "props": {
+          "params": {
+            "Label": "Operator :"
+          },
+          "path": "Templates/Cupfilling/Status"
+        },
+        "type": "ia.display.view"
+      }
+    ],
+    "meta": {
+      "name": "root"
+    },
+    "props": {
+      "mode": "percent"
+    },
+    "type": "ia.container.coord"
+  }
+}
