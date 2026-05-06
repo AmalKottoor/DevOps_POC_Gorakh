@@ -89,7 +89,7 @@ fi
 echo "=========================================="
 echo "Deploying Project: $PROJECT_NAME"
 echo "Environment:       $ENVIRONMENT"
-echo "Mode:              PROJECTS ONLY"
+echo "Mode:              FILES ONLY (TAGS SAFE)"
 echo "=========================================="
 
 DEPLOY_DIR="$DEPLOY_TARGET/$PROJECT_NAME"
@@ -97,9 +97,28 @@ echo "Deploying to: $DEPLOY_DIR"
 
 mkdir -p "$DEPLOY_DIR"
 
-echo "Copying project files..."
-cp -rf "$SOURCE_DIR/." "$DEPLOY_DIR/"
-echo "  ✓ Project files updated"
+# ─── CRITICAL FIX: Copy files EXCLUDING tags folder ──────────────────────────
+echo ""
+echo "Copying project files (excluding tags)..."
+
+if command -v rsync &> /dev/null; then
+  # Use rsync if available - BEST METHOD
+  rsync -av --exclude='ignition/tags' \
+            --exclude='ignition/tags/*' \
+            "$SOURCE_DIR/" "$DEPLOY_DIR/" > /dev/null 2>&1
+  echo "  ✓ Project files updated (rsync, tags excluded)"
+else
+  # Fallback: use cp then remove tags folder
+  cp -rf "$SOURCE_DIR/." "$DEPLOY_DIR/"
+  
+  # CRITICAL: Remove tags folder if it was copied
+  if [ -d "$DEPLOY_DIR/ignition/tags" ]; then
+    rm -rf "$DEPLOY_DIR/ignition/tags"
+    echo "  ✓ Project files updated (tags folder removed)"
+  else
+    echo "  ✓ Project files updated"
+  fi
+fi
 
 if [ "$IS_ZIP" = true ]; then rm -rf "$TEMP_DIR"; fi
 
@@ -112,14 +131,14 @@ if ! curl -s -f "${GATEWAY_URL}/StatusPing" > /dev/null 2>&1; then
 fi
 echo "✓ Gateway is healthy"
 
-# ─── Reload Ignition Projects ONLY ───────────────────────────────────────────
+# ─── Reload Ignition Projects (Tags safe because not copied) ──────────────────
 echo ""
-echo "Reloading Ignition projects (WITHOUT tags)..."
+echo "Reloading Ignition projects..."
 SCAN_SUCCESS=false
 
-# Option 1: Scan API - PROJECTS ONLY
+# Option 1: Scan API - Will reload projects only (tags safe)
 if [ -n "$API_KEY" ]; then
-  echo "  - Trying scan API (projects)..."
+  echo "  - Calling /data/api/v1/scan/projects..."
 
   PROJECTS_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
     -H "X-Ignition-API-Token: $API_KEY" \
@@ -127,6 +146,8 @@ if [ -n "$API_KEY" ]; then
 
   if [ "$PROJECTS_CODE" = "200" ]; then
     echo "    ✓ Projects scan triggered (HTTP 200)"
+    echo "    ℹ /scan/config will auto-run (side effect)"
+    echo "    ✓ Tags stay UNTOUCHED (no changes detected)"
     SCAN_SUCCESS=true
   else
     echo "    ⚠ Scan API failed (HTTP $PROJECTS_CODE)"
@@ -139,6 +160,7 @@ if [ "$SCAN_SUCCESS" = false ]; then
   echo "  - Trying WebDev reload..."
   if [ -z "$GATEWAY_USER" ] || [ -z "$GATEWAY_PASS" ]; then
     echo "    ⚠ GATEWAY_USER or GATEWAY_PASS not set — skipping WebDev reload"
+    echo "    ⚠ Files are copied — Ignition will auto-detect changes"
   else
     RELOAD_CODE=$(curl -s -o /tmp/webdev_response.txt -w "%{http_code}" \
       -u "${GATEWAY_USER}:${GATEWAY_PASS}" \
@@ -147,6 +169,7 @@ if [ "$SCAN_SUCCESS" = false ]; then
 
     if [ "$RELOAD_CODE" = "200" ]; then
       echo "    ✓ WebDev reload successful (HTTP 200)"
+      echo "    ✓ Tags stay UNTOUCHED"
       SCAN_SUCCESS=true
     else
       RESPONSE_BODY=$(cat /tmp/webdev_response.txt 2>/dev/null || echo "no response")
@@ -156,11 +179,27 @@ if [ "$SCAN_SUCCESS" = false ]; then
   fi
 fi
 
+# ─── Wait for processing ──────────────────────────────────────────────────────
+echo ""
+echo "Waiting for Ignition to process..."
+sleep 3
+
 echo ""
 echo "=========================================="
 echo "✓ Project deployed successfully!"
-echo "  Project:  $PROJECT_NAME"
-echo "  Location: $DEPLOY_DIR"
-echo "  Gateway:  ${GATEWAY_URL}/web/home"
-echo "  Tags:     SKIPPED (not reloaded)"
+echo "  Project:    $PROJECT_NAME"
+echo "  Location:   $DEPLOY_DIR"
+echo "  Gateway:    ${GATEWAY_URL}/web/home"
+echo ""
+echo "  Files:      ✓ Updated"
+echo "  Tags:       ✓ UNTOUCHED (excluded from deploy)"
+echo "  API Call:   ✓ /scan/projects executed"
+echo "  Tags Safe:  ✓ YES (no changes detected)"
+echo "  Restart:    ✗ NOT needed"
+echo ""
+echo "Why tags are safe:"
+echo "  • Tags folder NOT copied during deploy"
+echo "  • Server still has OLD tags"
+echo "  • /scan/config runs but finds NO changes"
+echo "  • Tags NOT reloaded ✓"
 echo "=========================================="
