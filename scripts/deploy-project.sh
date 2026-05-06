@@ -37,11 +37,13 @@ if [ ! -f "$CONFIG_FILE" ]; then
   exit 1
 fi
 
+# ─── Read config values ───────────────────────────────────────────────────────
 DEPLOY_ROOT=$(grep "^deploy_root:" "$CONFIG_FILE" | sed 's/^deploy_root:[[:space:]]*//' | tr -d '"')
 TAGS_ROOT=$(grep "^tags_root:"    "$CONFIG_FILE" | sed 's/^tags_root:[[:space:]]*//'    | tr -d '"')
 GATEWAY_URL_FROM_CONFIG=$(grep "url:" "$CONFIG_FILE" | head -1 | awk '{print $2}')
 API_KEY_FROM_CONFIG=$(grep "api_key:" "$CONFIG_FILE" | head -1 | awk '{print $2}')
 
+# ─── Convert Windows paths to Git Bash compatible paths ──────────────────────
 convert_path() {
   local p="$1"
   echo "$p" | sed 's|^\([A-Za-z]\):[/\\]|/\L\1/|' | sed 's|\\|/|g'
@@ -53,6 +55,7 @@ TAGS_ROOT=$(convert_path "$TAGS_ROOT")
 echo "DEBUG deploy_root (converted): '$DEPLOY_ROOT'"
 echo "DEBUG tags_root   (converted): '$TAGS_ROOT'"
 
+# ─── Resolve credentials ──────────────────────────────────────────────────────
 GATEWAY_URL="$(eval echo \$${ENV_VAR_PREFIX}_GATEWAY_URL)"
 API_KEY="$(eval    echo \$${ENV_VAR_PREFIX}_GATEWAY_API_KEY)"
 GATEWAY_PASS="$(eval echo \$${ENV_VAR_PREFIX}_GATEWAY_PASS)"
@@ -64,12 +67,14 @@ if [ -z "$API_KEY" ] && [ -f "$PROJECT_ROOT/secrets/gateway_api_key" ]; then
   API_KEY=$(tr -d '\r\n' < "$PROJECT_ROOT/secrets/gateway_api_key")
 fi
 
+# ─── Deploy root ──────────────────────────────────────────────────────────────
 if [ -n "$DEPLOY_ROOT" ]; then
   DEPLOY_TARGET="$DEPLOY_ROOT"
 else
   DEPLOY_TARGET="$PROJECT_ROOT"
 fi
 
+# ─── Unzip if needed ──────────────────────────────────────────────────────────
 if [ "$IS_ZIP" = true ]; then
   TEMP_DIR=$(mktemp -d)
   unzip -q "$PROJECT_SOURCE" -d "$TEMP_DIR"
@@ -94,121 +99,49 @@ echo "=========================================="
 DEPLOY_DIR="$DEPLOY_TARGET/$PROJECT_NAME"
 echo "Deploying to: $DEPLOY_DIR"
 
-# ─── Compute NEW hashes from SOURCE (before any copying) ─────────────────────
-SOURCE_TAGS="$SOURCE_DIR/ignition/tags/tags.json"
-NEW_TAGS_HASH=""
-if [ -f "$SOURCE_TAGS" ]; then
-  NEW_TAGS_HASH=$(sha256sum "$SOURCE_TAGS" | awk '{print $1}')
-fi
-
-# Hash of the entire project source tree (deterministic, content-only)
-NEW_PROJECT_HASH=""
-if [ -d "$SOURCE_DIR" ]; then
-  NEW_PROJECT_HASH=$(cd "$SOURCE_DIR" && find . -type f 2>/dev/null \
-    | sort | xargs sha256sum 2>/dev/null \
-    | sha256sum | awk '{print $1}')
-fi
-
-# ─── Read OLD hashes from previous deploy of THIS project ────────────────────
-HASH_FILE="$DEPLOY_DIR/.last-tags-hash"
-PROJECT_HASH_FILE="$DEPLOY_DIR/.last-project-hash"
-OLD_TAGS_HASH=""
-OLD_PROJECT_HASH=""
-[ -f "$HASH_FILE" ]         && OLD_TAGS_HASH=$(tr -d '\r\n[:space:]'    < "$HASH_FILE")
-[ -f "$PROJECT_HASH_FILE" ] && OLD_PROJECT_HASH=$(tr -d '\r\n[:space:]' < "$PROJECT_HASH_FILE")
-
 mkdir -p "$DEPLOY_DIR"
 
-# ─── Preserve existing tags.json mtime before bulk copy ─────────────────────
-EXISTING_TAGS="$DEPLOY_DIR/ignition/tags/tags.json"
-EXISTING_TAGS_BACKUP=""
-if [ -f "$EXISTING_TAGS" ]; then
-  EXISTING_TAGS_BACKUP="$(mktemp)"
-  cp -p "$EXISTING_TAGS" "$EXISTING_TAGS_BACKUP"
+# ─── FIX: Purane views delete karo taaki removed views bhi haten ─────────────
+echo "Copying project files..."
+VIEWS_DIR="$DEPLOY_DIR/com.inductiveautomation.perspective/views"
+if [ -d "$VIEWS_DIR" ]; then
+  echo "  Cleaning old views folder..."
+  rm -rf "$VIEWS_DIR"
+  echo "  ✓ Old views removed"
 fi
 
-# ─── Decide what changed ─────────────────────────────────────────────────────
-echo ""
-echo "DEBUG new tags hash:    '${NEW_TAGS_HASH:0:16}...'"
-echo "DEBUG old tags hash:    '${OLD_TAGS_HASH:0:16}${OLD_TAGS_HASH:+...}'"
-echo "DEBUG new project hash: '${NEW_PROJECT_HASH:0:16}...'"
-echo "DEBUG old project hash: '${OLD_PROJECT_HASH:0:16}${OLD_PROJECT_HASH:+...}'"
-
-if [ -z "$TAGS_ROOT" ]; then
-  TAGS_ROOT="$DEPLOY_ROOT/$PROJECT_NAME/ignition/tags"
-fi
-
-TAGS_CHANGED=false
-PROJECT_CHANGED=true
-
-# Tags decision
-if [ -z "$NEW_TAGS_HASH" ]; then
-  echo "  ℹ No tags.json in project source — skipping tags deploy"
-elif [ -z "$OLD_TAGS_HASH" ]; then
-  echo "  ℹ No previous hash recorded for $PROJECT_NAME tags — first-time tag deploy"
-  TAGS_CHANGED=true
-elif [ "$NEW_TAGS_HASH" != "$OLD_TAGS_HASH" ]; then
-  echo "  ℹ tags.json hash changed — will deploy and reload tags"
-  TAGS_CHANGED=true
-else
-  echo "  ✓ tags.json unchanged — skipping tag copy and tag reload"
-fi
-
-# Project content decision
-if [ -z "$NEW_PROJECT_HASH" ]; then
-  echo "  ℹ Could not compute project hash — assuming changed"
-  PROJECT_CHANGED=true
-elif [ -z "$OLD_PROJECT_HASH" ]; then
-  echo "  ℹ No previous project hash — first-time project deploy"
-  PROJECT_CHANGED=true
-elif [ "$NEW_PROJECT_HASH" != "$OLD_PROJECT_HASH" ]; then
-  echo "  ℹ Project content changed — will copy files and scan projects"
-  PROJECT_CHANGED=true
-else
-  echo "  ✓ Project content unchanged — skipping file copy and project scan"
-  PROJECT_CHANGED=false
-fi
-
-# ─── Copy project files (only when content changed) ─────────────────────────
-if [ "$PROJECT_CHANGED" = true ]; then
-  echo ""
-  echo "Copying project files..."
-  VIEWS_DIR="$DEPLOY_DIR/com.inductiveautomation.perspective/views"
-  if [ -d "$VIEWS_DIR" ]; then
-    echo "  Cleaning old views folder..."
-    rm -rf "$VIEWS_DIR"
-    echo "  ✓ Old views removed"
-  fi
-
-  cp -rf "$SOURCE_DIR/." "$DEPLOY_DIR/"
-  echo "  ✓ Project files updated"
-fi
+cp -rf "$SOURCE_DIR/." "$DEPLOY_DIR/"
+echo "  ✓ Project files updated"
 
 if [ "$IS_ZIP" = true ]; then rm -rf "$TEMP_DIR"; fi
 
-# ─── Restore tags.json mtime if no tag content change ───────────────────────
-if [ "$TAGS_CHANGED" = false ] && [ -n "$EXISTING_TAGS_BACKUP" ] && [ -f "$EXISTING_TAGS_BACKUP" ]; then
-  cp -p "$EXISTING_TAGS_BACKUP" "$EXISTING_TAGS" 2>/dev/null || true
-  echo "  ✓ Restored original tags.json mtime"
-fi
-[ -n "$EXISTING_TAGS_BACKUP" ] && [ -f "$EXISTING_TAGS_BACKUP" ] && rm -f "$EXISTING_TAGS_BACKUP"
+# ─── Tags deploy ──────────────────────────────────────────────────────────────
+TAGS_SOURCE="$DEPLOY_DIR/ignition/tags/tags.json"
+RESOURCE_SOURCE="$DEPLOY_DIR/ignition/tags/unary-resource.json"
 
-# ─── Deploy tags + reload (only when changed) ────────────────────────────────
-if [ "$TAGS_CHANGED" = true ]; then
+echo ""
+echo "DEBUG tags_source: '$TAGS_SOURCE'"
+echo "DEBUG tags_source exists: $([ -f "$TAGS_SOURCE" ] && echo YES || echo NO)"
+
+if [ -z "$TAGS_ROOT" ]; then
+  TAGS_ROOT="$DEPLOY_ROOT/$PROJECT_NAME/ignition/tags"
+  echo "  ℹ tags_root was empty — auto-built: $TAGS_ROOT"
+fi
+
+echo "DEBUG tags_root final: '$TAGS_ROOT'"
+
+if [ -f "$TAGS_SOURCE" ]; then
   echo ""
   echo "Deploying tags to: $TAGS_ROOT"
   mkdir -p "$TAGS_ROOT"
 
-  DEPLOYED_TAGS="$DEPLOY_DIR/ignition/tags/tags.json"
-  DEPLOYED_RESOURCE="$DEPLOY_DIR/ignition/tags/unary-resource.json"
-
-  cp "$DEPLOYED_TAGS" "$TAGS_ROOT/tags.json"
+  cp "$TAGS_SOURCE" "$TAGS_ROOT/tags.json"
   echo "  ✓ tags.json copied to: $TAGS_ROOT"
 
-  if [ -f "$DEPLOYED_RESOURCE" ]; then
-    cp "$DEPLOYED_RESOURCE" "$TAGS_ROOT/unary-resource.json"
+  if [ -f "$RESOURCE_SOURCE" ]; then
+    cp "$RESOURCE_SOURCE" "$TAGS_ROOT/unary-resource.json"
     echo "  ✓ unary-resource.json copied"
-  elif [ ! -f "$TAGS_ROOT/unary-resource.json" ]; then
+  else
     cat > "$TAGS_ROOT/unary-resource.json" << 'EOF'
 {
   "scope": "G",
@@ -222,20 +155,56 @@ EOF
     echo "  ✓ unary-resource.json created (default)"
   fi
 
-  echo "$NEW_TAGS_HASH" > "$HASH_FILE"
-  echo "  ✓ Recorded new tags hash for $PROJECT_NAME"
+  echo ""
+  echo "Reloading tags..."
+  TAGS_RELOAD_SUCCESS=false
+
+  if [ -n "$API_KEY" ]; then
+    echo "  - Trying scan API..."
+    TAGS_SCAN_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
+      -H "X-Ignition-API-Token: $API_KEY" \
+      -X POST "${GATEWAY_URL}/data/api/v1/scan/config")
+
+    if [ "$TAGS_SCAN_CODE" = "200" ]; then
+      echo "  ✓ Tags reloaded via scan API (HTTP 200)"
+      TAGS_RELOAD_SUCCESS=true
+    else
+      echo "  ⚠ Scan API failed (HTTP $TAGS_SCAN_CODE) — trying WebDev fallback..."
+    fi
+  fi
+
+  if [ "$TAGS_RELOAD_SUCCESS" = false ]; then
+    echo "  - Trying WebDev reload..."
+    if [ -z "$GATEWAY_USER" ] || [ -z "$GATEWAY_PASS" ]; then
+      echo "  ⚠ GATEWAY_USER or GATEWAY_PASS not set — skipping WebDev reload"
+    else
+      TAGS_RELOAD_CODE=$(curl -s -o /tmp/tags_reload_response.txt -w "%{http_code}" \
+        -u "${GATEWAY_USER}:${GATEWAY_PASS}" \
+        -X GET \
+        "${GATEWAY_URL}/system/webdev/${PROJECT_NAME}/api/reloadTags")
+
+      if [ "$TAGS_RELOAD_CODE" = "200" ]; then
+        echo "  ✓ Tags reloaded via WebDev (HTTP 200)"
+        TAGS_RELOAD_SUCCESS=true
+      else
+        TAGS_RESPONSE_BODY=$(cat /tmp/tags_reload_response.txt 2>/dev/null || echo "no response")
+        echo "  ⚠ WebDev reload failed (HTTP $TAGS_RELOAD_CODE): $TAGS_RESPONSE_BODY"
+        echo "  ⚠ tags.json copied — Ignition will auto-detect changes shortly"
+      fi
+    fi
+  fi
+
+else
+  echo "  ℹ No tags.json found at: $TAGS_SOURCE — skipping tags deploy"
 fi
 
-# Persist project hash if anything changed
-if [ "$PROJECT_CHANGED" = true ] && [ -n "$NEW_PROJECT_HASH" ]; then
-  echo "$NEW_PROJECT_HASH" > "$PROJECT_HASH_FILE"
-fi
-
-# ─── Wait & health check (always run) ────────────────────────────────────────
+# ─── FIX: Ignition ko process karne ka time do ───────────────────────────────
 echo ""
-echo "Waiting 10 seconds for Ignition..."
-sleep 10
+echo "Waiting 15 seconds for Ignition to process files..."
+sleep 15
+echo "  ✓ Done waiting"
 
+# ─── Gateway health check ─────────────────────────────────────────────────────
 echo ""
 echo "Verifying gateway health..."
 if ! curl -s -f "${GATEWAY_URL}/StatusPing" > /dev/null 2>&1; then
@@ -244,42 +213,49 @@ if ! curl -s -f "${GATEWAY_URL}/StatusPing" > /dev/null 2>&1; then
 fi
 echo "✓ Gateway is healthy"
 
-# ─── Trigger scans only for what actually changed ────────────────────────────
+# ─── Ignition reload ──────────────────────────────────────────────────────────
 echo ""
 echo "Reloading Ignition resources..."
+SCAN_SUCCESS=false
 
-if [ "$TAGS_CHANGED" = false ] && [ "$PROJECT_CHANGED" = false ]; then
-  echo "  ⊘ Nothing changed — skipping ALL scan calls (gateway untouched)"
-else
-  if [ -n "$API_KEY" ]; then
-    echo "  - Trying scan API..."
+if [ -n "$API_KEY" ]; then
+  echo "  - Trying scan API..."
 
-    CONFIG_CODE="skipped"
-    if [ "$TAGS_CHANGED" = true ]; then
-      CONFIG_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
-        -H "X-Ignition-API-Token: $API_KEY" \
-        -X POST "${GATEWAY_URL}/data/api/v1/scan/config")
-    fi
+  CONFIG_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
+    -H "X-Ignition-API-Token: $API_KEY" \
+    -X POST "${GATEWAY_URL}/data/api/v1/scan/config")
 
-    PROJECTS_CODE="skipped"
-    if [ "$PROJECT_CHANGED" = true ]; then
-      PROJECTS_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
-        -H "X-Ignition-API-Token: $API_KEY" \
-        -X POST "${GATEWAY_URL}/data/api/v1/scan/projects")
-    fi
+  PROJECTS_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
+    -H "X-Ignition-API-Token: $API_KEY" \
+    -X POST "${GATEWAY_URL}/data/api/v1/scan/projects")
 
-    if [ "$TAGS_CHANGED" = true ]; then
-      [ "$CONFIG_CODE" = "200" ] && echo "    ✓ Config scan triggered (HTTP 200)" \
-                                || echo "    ⚠ Config scan: HTTP $CONFIG_CODE"
+  if [ "$CONFIG_CODE" = "200" ] && [ "$PROJECTS_CODE" = "200" ]; then
+    echo "    ✓ Config scan triggered (HTTP 200)"
+    echo "    ✓ Projects scan triggered (HTTP 200)"
+    SCAN_SUCCESS=true
+  else
+    echo "    ⚠ Scan API failed (config: HTTP $CONFIG_CODE, projects: HTTP $PROJECTS_CODE)"
+    echo "    ⚠ Trying WebDev fallback..."
+  fi
+fi
+
+if [ "$SCAN_SUCCESS" = false ]; then
+  echo "  - Trying WebDev reload..."
+  if [ -z "$GATEWAY_USER" ] || [ -z "$GATEWAY_PASS" ]; then
+    echo "    ⚠ GATEWAY_USER or GATEWAY_PASS not set — skipping WebDev reload"
+  else
+    RELOAD_CODE=$(curl -s -o /tmp/webdev_response.txt -w "%{http_code}" \
+      -u "${GATEWAY_USER}:${GATEWAY_PASS}" \
+      -X GET \
+      "${GATEWAY_URL}/system/webdev/${PROJECT_NAME}/api/reload")
+
+    if [ "$RELOAD_CODE" = "200" ]; then
+      echo "    ✓ WebDev reload successful (HTTP 200)"
+      SCAN_SUCCESS=true
     else
-      echo "    ⊘ Config scan skipped (no tag changes)"
-    fi
-
-    if [ "$PROJECT_CHANGED" = true ]; then
-      [ "$PROJECTS_CODE" = "200" ] && echo "    ✓ Projects scan triggered (HTTP 200)" \
-                                   || echo "    ⚠ Projects scan: HTTP $PROJECTS_CODE"
-    else
-      echo "    ⊘ Projects scan skipped (no project changes)"
+      RESPONSE_BODY=$(cat /tmp/webdev_response.txt 2>/dev/null || echo "no response")
+      echo "    ⚠ WebDev reload failed (HTTP $RELOAD_CODE): $RESPONSE_BODY"
+      echo "    ⚠ Files are copied — Ignition will auto-detect changes shortly"
     fi
   fi
 fi
@@ -288,8 +264,6 @@ echo ""
 echo "=========================================="
 echo "✓ Project deployed successfully!"
 echo "  Project:  $PROJECT_NAME"
-echo "  Files:    $([ "$PROJECT_CHANGED" = true ] && echo "updated" || echo "unchanged (skipped)")"
-echo "  Tags:     $([ "$TAGS_CHANGED" = true ] && echo "reloaded" || echo "unchanged (skipped)")"
 echo "  Location: $DEPLOY_DIR"
 echo "  Gateway:  ${GATEWAY_URL}/web/home"
 echo "=========================================="
