@@ -159,7 +159,7 @@ def simulationLogic(parm_id,path): # def simulationLogic(parm_id,path,reset_bit)
 			    print (" Inside  While Target_work_order_Qty:",Target_work_order_Qty , "TotalQty:",TotalQty , "produced:",produced)
 #				logger = system.util.getLogger("While Loop ")
 #				logger.infof(" Inside  While Target_work_order_Qty:" + Target_work_order_Qty +  "TotalQty:"+ TotalQty + "produced:" +produced)
-			 #   system.print( " Inside  While Target_work_order_Qty:",Target_work_order_Qty , "TotalQty:",TotalQty , "produced:",produced)
+			
 			    if reset_bit == True : 
 			    	break;
 			    else: 
