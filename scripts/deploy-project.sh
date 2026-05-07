@@ -158,36 +158,30 @@ echo "  Tags:       ✓ NOT copied"
 echo "  API:        ✓ /scan/projects called"
 echo "=========================================="
 
-# ─── Install Modules
+# ─── Install Modules (direct file copy)
 echo ""
 echo "=========================================="
 echo "Installing Modules..."
 echo "=========================================="
 
 MODULES_DIR="$PROJECT_ROOT/jar-files"
+IGNITION_MODULES_DIR="/c/Program Files/Inductive Automation/Ignition/user-lib/modules"
 
 if [ ! -d "$MODULES_DIR" ] || [ -z "$(ls -A "$MODULES_DIR"/*.modl "$MODULES_DIR"/*.jar 2>/dev/null)" ]; then
   echo "  ⚠ No .modl/.jar files found in jar-files/, skipping module install"
 else
+  mkdir -p "$IGNITION_MODULES_DIR"
   for modl_file in "$MODULES_DIR"/*.modl "$MODULES_DIR"/*.jar; do
     [ -f "$modl_file" ] || continue
     filename=$(basename "$modl_file")
-    echo "  Installing: $filename"
-
-    HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
-      -u "${GATEWAY_USER}:${GATEWAY_PASS}" \
-      -X POST "${GATEWAY_URL}/data/installModule" \
-      -F "file=@${modl_file}")
-
-    if [ "$HTTP_CODE" = "200" ] || [ "$HTTP_CODE" = "204" ]; then
-      echo "  ✓ $filename installed (HTTP $HTTP_CODE)"
-    else
-      echo "  ✗ $filename failed (HTTP $HTTP_CODE)"
-    fi
+    echo "  Copying: $filename"
+    cp "$modl_file" "$IGNITION_MODULES_DIR/"
+    echo "  ✓ $filename copied to Ignition modules folder"
   done
 
   echo ""
   echo "=========================================="
   echo "✓ Module installation complete!"
+  echo "  Ignition will auto-detect new modules"
   echo "=========================================="
 fi
