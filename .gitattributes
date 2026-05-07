@@ -1,0 +1,2 @@
+*.modl filter=lfs diff=lfs merge=lfs -text
+jar-files/*.modl filter=lfs diff=lfs merge=lfs -text
