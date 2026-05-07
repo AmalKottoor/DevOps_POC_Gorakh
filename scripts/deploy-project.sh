@@ -53,6 +53,8 @@ DEPLOY_ROOT=$(convert_path "$DEPLOY_ROOT")
 # ─── Resolve credentials
 GATEWAY_URL="$(eval echo \$${ENV_VAR_PREFIX}_GATEWAY_URL)"
 API_KEY="$(eval echo \$${ENV_VAR_PREFIX}_GATEWAY_API_KEY)"
+GATEWAY_USER="$(eval echo \$${ENV_VAR_PREFIX}_GATEWAY_USER)"
+GATEWAY_PASS="$(eval echo \$${ENV_VAR_PREFIX}_GATEWAY_PASS)"
 
 if [ -z "$GATEWAY_URL" ];  then GATEWAY_URL="$GATEWAY_URL_FROM_CONFIG"; fi
 if [ -z "$API_KEY" ];      then API_KEY="$API_KEY_FROM_CONFIG";         fi
@@ -155,3 +157,36 @@ echo "  Location:   $DEPLOY_DIR"
 echo "  Tags:       ✓ NOT copied"
 echo "  API:        ✓ /scan/projects called"
 echo "=========================================="
+
+# ─── Install Modules
+echo ""
+echo "=========================================="
+echo "Installing Modules..."
+echo "=========================================="
+
+MODULES_DIR="$PROJECT_ROOT/jar-files"
+
+if [ ! -d "$MODULES_DIR" ] || [ -z "$(ls -A "$MODULES_DIR"/*.modl 2>/dev/null)" ]; then
+  echo "  ⚠ No .modl files found in jar-files/, skipping module install"
+else
+  for modl_file in "$MODULES_DIR"/*.modl; do
+    filename=$(basename "$modl_file")
+    echo "  Installing: $filename"
+
+    HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
+      -u "${GATEWAY_USER}:${GATEWAY_PASS}" \
+      -X POST "${GATEWAY_URL}/system/modules/install" \
+      -F "file=@${modl_file}")
+
+    if [ "$HTTP_CODE" = "200" ] || [ "$HTTP_CODE" = "204" ]; then
+      echo "  ✓ $filename installed (HTTP $HTTP_CODE)"
+    else
+      echo "  ✗ $filename failed (HTTP $HTTP_CODE)"
+    fi
+  done
+
+  echo ""
+  echo "=========================================="
+  echo "✓ Module installation complete!"
+  echo "=========================================="
+fi
