@@ -166,10 +166,11 @@ echo "=========================================="
 
 MODULES_DIR="$PROJECT_ROOT/jar-files"
 
-if [ ! -d "$MODULES_DIR" ] || [ -z "$(ls -A "$MODULES_DIR"/*.modl 2>/dev/null)" ]; then
-  echo "  ⚠ No .modl files found in jar-files/, skipping module install"
+if [ ! -d "$MODULES_DIR" ] || [ -z "$(ls -A "$MODULES_DIR"/*.modl "$MODULES_DIR"/*.jar 2>/dev/null)" ]; then
+  echo "  ⚠ No .modl/.jar files found in jar-files/, skipping module install"
 else
-  for modl_file in "$MODULES_DIR"/*.modl; do
+  for modl_file in "$MODULES_DIR"/*.modl "$MODULES_DIR"/*.jar; do
+    [ -f "$modl_file" ] || continue
     filename=$(basename "$modl_file")
     echo "  Installing: $filename"
 
