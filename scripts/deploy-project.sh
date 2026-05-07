@@ -176,7 +176,7 @@ else
 
     HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
       -u "${GATEWAY_USER}:${GATEWAY_PASS}" \
-      -X POST "${GATEWAY_URL}/system/modules/install" \
+      -X POST "${GATEWAY_URL}/data/installModule" \
       -F "file=@${modl_file}")
 
     if [ "$HTTP_CODE" = "200" ] || [ "$HTTP_CODE" = "204" ]; then
