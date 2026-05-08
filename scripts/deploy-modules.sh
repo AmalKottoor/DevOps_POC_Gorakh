@@ -115,12 +115,21 @@ install_module() {
   echo "  ✓ Upload successful"
   echo "  Upload Response: $UPLOAD_BODY"
 
+  # moduleId extract karo
+  MODULE_ID=$(echo "$UPLOAD_BODY" | grep -o '"moduleId":"[^"]*"' | cut -d'"' -f4)
+  echo "  Module ID: $MODULE_ID"
+
+  if [ -z "$MODULE_ID" ]; then
+    echo "  ✗ moduleId not found in upload response"
+    return 1
+  fi
+
   # Step 2: Accept Certificate
   echo "  [2/4] Accepting certificate..."
   CERT_RESPONSE=$(curl -s -w "\n%{http_code}" \
     -H "X-Ignition-API-Token: $API_KEY" \
     -H "Content-Type: application/json" \
-    -d '{"accepted": true}' \
+    -d "{\"moduleId\": \"${MODULE_ID}\", \"accepted\": true}" \
     -X POST "${GATEWAY_URL}/data/api/v1/modules/certificate")
 
   CERT_BODY=$(echo "$CERT_RESPONSE" | head -n -1)
@@ -139,7 +148,7 @@ install_module() {
   EULA_RESPONSE=$(curl -s -w "\n%{http_code}" \
     -H "X-Ignition-API-Token: $API_KEY" \
     -H "Content-Type: application/json" \
-    -d '{"accepted": true}' \
+    -d "{\"moduleId\": \"${MODULE_ID}\", \"accepted\": true}" \
     -X POST "${GATEWAY_URL}/data/api/v1/modules/eula")
 
   EULA_BODY=$(echo "$EULA_RESPONSE" | head -n -1)
@@ -158,6 +167,7 @@ install_module() {
   INSTALL_RESPONSE=$(curl -s -w "\n%{http_code}" \
     -H "X-Ignition-API-Token: $API_KEY" \
     -H "Content-Type: application/json" \
+    -d "{\"moduleId\": \"${MODULE_ID}\"}" \
     -X POST "${GATEWAY_URL}/data/api/v1/modules/install")
 
   INSTALL_BODY=$(echo "$INSTALL_RESPONSE" | head -n -1)
