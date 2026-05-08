@@ -100,6 +100,7 @@ install_module() {
   echo "  [1/4] Uploading..."
   UPLOAD_RESPONSE=$(curl -s -w "\n%{http_code}" \
     -H "X-Ignition-API-Token: $API_KEY" \
+    -F "fileName=${filename}" \
     -F "file=@${modl_file}" \
     -X POST "${GATEWAY_URL}/data/api/v1/modules/upload")
 
