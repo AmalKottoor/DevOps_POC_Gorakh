@@ -64,6 +64,7 @@ jobs:
             config/
             projects/
             migrations/
+            third-party-modules/
 
   test-pylib:
     name: Test Python Libraries
@@ -165,3 +166,17 @@ jobs:
             & 'C:\Program Files\Git\bin\bash.exe' -c $bashCmd
             Write-Host "DONE: $projectName deployed to Staging"
           }
+
+      - name: Deploy Modules to Staging Gateway
+        shell: powershell
+        env:
+          STAGING_GATEWAY_URL:     ${{ secrets.STAGE_GATEWAY_URL }}
+          STAGING_GATEWAY_API_KEY: ${{ secrets.STAGE_GATEWAY_API_KEY }}
+        run: |
+          $env:STAGING_GATEWAY_URL     = "${{ secrets.STAGE_GATEWAY_URL }}"
+          $env:STAGING_GATEWAY_API_KEY = "${{ secrets.STAGE_GATEWAY_API_KEY }}"
+
+          Write-Host "Deploying third-party modules to Staging..."
+          $bashCmd = "STAGING_GATEWAY_URL='$env:STAGING_GATEWAY_URL' STAGING_GATEWAY_API_KEY='$env:STAGING_GATEWAY_API_KEY' ./scripts/deploy-modules.sh staging"
+          & 'C:\Program Files\Git\bin\bash.exe' -c $bashCmd
+          Write-Host "DONE: Modules deployed to Staging"
