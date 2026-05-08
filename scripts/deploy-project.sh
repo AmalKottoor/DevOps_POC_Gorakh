@@ -53,21 +53,15 @@ DEPLOY_ROOT=$(convert_path "$DEPLOY_ROOT")
 # ─── Resolve credentials
 GATEWAY_URL="$(eval echo \$${ENV_VAR_PREFIX}_GATEWAY_URL)"
 API_KEY="$(eval echo \$${ENV_VAR_PREFIX}_GATEWAY_API_KEY)"
-GATEWAY_USER="$(eval echo \$${ENV_VAR_PREFIX}_GATEWAY_USER)"
-GATEWAY_PASS="$(eval echo \$${ENV_VAR_PREFIX}_GATEWAY_PASS)"
 
-if [ -z "$GATEWAY_URL" ];  then GATEWAY_URL="$GATEWAY_URL_FROM_CONFIG"; fi
-if [ -z "$API_KEY" ];      then API_KEY="$API_KEY_FROM_CONFIG";         fi
+if [ -z "$GATEWAY_URL" ]; then GATEWAY_URL="$GATEWAY_URL_FROM_CONFIG"; fi
+if [ -z "$API_KEY" ];     then API_KEY="$API_KEY_FROM_CONFIG"; fi
 if [ -z "$API_KEY" ] && [ -f "$PROJECT_ROOT/secrets/gateway_api_key" ]; then
   API_KEY=$(tr -d '\r\n' < "$PROJECT_ROOT/secrets/gateway_api_key")
 fi
 
 # ─── Deploy root
-if [ -n "$DEPLOY_ROOT" ]; then
-  DEPLOY_TARGET="$DEPLOY_ROOT"
-else
-  DEPLOY_TARGET="$PROJECT_ROOT"
-fi
+DEPLOY_TARGET="${DEPLOY_ROOT:-$PROJECT_ROOT}"
 
 # ─── Unzip if needed
 if [ "$IS_ZIP" = true ]; then
@@ -78,9 +72,7 @@ if [ "$IS_ZIP" = true ]; then
   PROJECT_NAME=$(echo "$ZIP_BASENAME" \
     | sed -E 's/-+[v]?[0-9]+\.[0-9]+\.[0-9]+(-[a-f0-9]+)?$//' \
     | sed -E 's/-+[a-f0-9]{7,}$//')
-  if [ -z "$PROJECT_NAME" ] || [ "$PROJECT_NAME" = "$ZIP_BASENAME" ]; then
-    PROJECT_NAME="$ZIP_BASENAME"
-  fi
+  [ -z "$PROJECT_NAME" ] || [ "$PROJECT_NAME" = "$ZIP_BASENAME" ] && PROJECT_NAME="$ZIP_BASENAME"
 else
   PROJECT_NAME=$(basename "$PROJECT_SOURCE")
   SOURCE_DIR="$PROJECT_SOURCE"
@@ -93,17 +85,14 @@ echo "=========================================="
 
 DEPLOY_DIR="$DEPLOY_TARGET/$PROJECT_NAME"
 echo "Deploying to: $DEPLOY_DIR"
-
 mkdir -p "$DEPLOY_DIR"
 
-# ─── Copy files EXCLUDING tags
+# ─── Copy files (tags exclude)
 echo ""
 echo "Copying project files (excluding tags)..."
-
 if command -v rsync &> /dev/null; then
-  rsync -av --exclude='ignition/tags' \
-            --exclude='ignition/tags/*' \
-            "$SOURCE_DIR/" "$DEPLOY_DIR/" > /dev/null 2>&1
+  rsync -av --exclude='ignition/tags' --exclude='ignition/tags/*' \
+    "$SOURCE_DIR/" "$DEPLOY_DIR/" > /dev/null 2>&1
   echo "  ✓ Files copied (tags excluded)"
 else
   cp -rf "$SOURCE_DIR/." "$DEPLOY_DIR/"
@@ -138,50 +127,19 @@ PROJECTS_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
   -X POST "${GATEWAY_URL}/data/api/v1/scan/projects")
 
 if [ "$PROJECTS_CODE" = "200" ]; then
-  echo "  ✓ API call successful (HTTP 200)"
+  echo "  ✓ scan/projects successful (HTTP 200)"
 else
-  echo "  ✗ API call failed (HTTP $PROJECTS_CODE)"
-  echo "  ⚠ Files are copied, waiting for auto-detect..."
+  echo "  ✗ scan/projects failed (HTTP $PROJECTS_CODE)"
+  echo "  ⚠ Files copied, Ignition will auto-detect..."
 fi
 
-# ─── Wait for processing
 echo ""
-echo "Waiting for Ignition to process..."
 sleep 5
 
-echo ""
 echo "=========================================="
 echo "✓ Deployment complete!"
-echo "  Project:    $PROJECT_NAME"
-echo "  Location:   $DEPLOY_DIR"
-echo "  Tags:       ✓ NOT copied"
-echo "  API:        ✓ /scan/projects called"
+echo "  Project:  $PROJECT_NAME"
+echo "  Location: $DEPLOY_DIR"
+echo "  Tags:     ✓ NOT copied"
+echo "  API:      ✓ /scan/projects called"
 echo "=========================================="
-
-# ─── Install Modules (direct file copy)
-echo ""
-echo "=========================================="
-echo "Installing Modules..."
-echo "=========================================="
-
-MODULES_DIR="$PROJECT_ROOT/jar-files"
-IGNITION_MODULES_DIR="/c/Program Files/Inductive Automation/Ignition/user-lib/modules"
-
-if [ ! -d "$MODULES_DIR" ] || [ -z "$(ls -A "$MODULES_DIR"/*.modl "$MODULES_DIR"/*.jar 2>/dev/null)" ]; then
-  echo "  ⚠ No .modl/.jar files found in jar-files/, skipping module install"
-else
-  mkdir -p "$IGNITION_MODULES_DIR"
-  for modl_file in "$MODULES_DIR"/*.modl "$MODULES_DIR"/*.jar; do
-    [ -f "$modl_file" ] || continue
-    filename=$(basename "$modl_file")
-    echo "  Copying: $filename"
-    cp "$modl_file" "$IGNITION_MODULES_DIR/"
-    echo "  ✓ $filename copied to Ignition modules folder"
-  done
-
-  echo ""
-  echo "=========================================="
-  echo "✓ Module installation complete!"
-  echo "  Ignition will auto-detect new modules"
-  echo "=========================================="
-fi
