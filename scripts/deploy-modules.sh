@@ -31,20 +31,6 @@ fi
 # ─── Read config values
 GATEWAY_URL_FROM_CONFIG=$(grep "url:" "$CONFIG_FILE" | head -1 | awk '{print $2}')
 API_KEY_FROM_CONFIG=$(grep "api_key:" "$CONFIG_FILE" | head -1 | awk '{print $2}')
-IGNITION_MODULES_DIR=$(grep "^ignition_modules_dir:" "$CONFIG_FILE" | sed 's/^ignition_modules_dir:[[:space:]]*//' | tr -d '"')
-
-# ─── Convert Windows paths
-convert_path() {
-  local p="$1"
-  echo "$p" | sed 's|^\([A-Za-z]\):[/\\]|/\L\1/|' | sed 's|\\|/|g'
-}
-
-# ─── Fallback default path
-if [ -z "$IGNITION_MODULES_DIR" ]; then
-  IGNITION_MODULES_DIR="/c/Program Files/Inductive Automation/Ignition/user-lib/modules"
-else
-  IGNITION_MODULES_DIR=$(convert_path "$IGNITION_MODULES_DIR")
-fi
 
 # ─── Resolve credentials
 GATEWAY_URL="$(eval echo \$${ENV_VAR_PREFIX}_GATEWAY_URL)"
@@ -56,13 +42,22 @@ if [ -z "$API_KEY" ] && [ -f "$PROJECT_ROOT/secrets/gateway_api_key" ]; then
   API_KEY=$(tr -d '\r\n' < "$PROJECT_ROOT/secrets/gateway_api_key")
 fi
 
+if [ -z "$GATEWAY_URL" ]; then
+  echo "✗ GATEWAY_URL not configured"
+  exit 1
+fi
+
+if [ -z "$API_KEY" ]; then
+  echo "✗ API_KEY not configured"
+  exit 1
+fi
+
 MODULES_SOURCE="$PROJECT_ROOT/third-party-modules"
 
 echo "=========================================="
-echo "Deploying Modules"
+echo "Deploying Modules via API"
 echo "Environment: $ENVIRONMENT"
-echo "Source:      $MODULES_SOURCE"
-echo "Target:      $IGNITION_MODULES_DIR"
+echo "Gateway:     $GATEWAY_URL"
 echo "=========================================="
 
 # ─── Check source folder
@@ -81,26 +76,6 @@ if [ "$HAS_FILES" = false ]; then
   exit 0
 fi
 
-# ─── Create target if not exists
-mkdir -p "$IGNITION_MODULES_DIR"
-
-# ─── Copy modules
-echo ""
-echo "Copying modules..."
-for modl_file in "$MODULES_SOURCE"/*.modl "$MODULES_SOURCE"/*.jar; do
-  [ -f "$modl_file" ] || continue
-  filename=$(basename "$modl_file")
-  echo "  Copying: $filename"
-  cp "$modl_file" "$IGNITION_MODULES_DIR/"
-  echo "  ✓ $filename copied"
-done
-
-echo ""
-echo "=========================================="
-echo "✓ Modules copied!"
-echo "  Target: $IGNITION_MODULES_DIR"
-echo "=========================================="
-
 # ─── Gateway health check
 echo ""
 echo "Verifying gateway..."
@@ -110,38 +85,125 @@ if ! curl -s -f "${GATEWAY_URL}/StatusPing" > /dev/null 2>&1; then
 fi
 echo "✓ Gateway is healthy"
 
-# ─── Scan config
-echo ""
-echo "Calling scan/config..."
-CONFIG_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
-  -H "X-Ignition-API-Token: $API_KEY" \
-  -X POST "${GATEWAY_URL}/data/api/v1/scan/config")
+# ─── Function: Install one module via API
+install_module() {
+  local modl_file="$1"
+  local filename
+  filename=$(basename "$modl_file")
 
-if [ "$CONFIG_CODE" = "200" ]; then
-  echo "  ✓ scan/config successful (HTTP 200)"
-else
-  echo "  ⚠ scan/config failed (HTTP $CONFIG_CODE)"
-fi
+  echo ""
+  echo "------------------------------------------"
+  echo "Installing: $filename"
+  echo "------------------------------------------"
 
-# ─── Scan projects
-echo ""
-echo "Calling scan/projects..."
-PROJECTS_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
-  -H "X-Ignition-API-Token: $API_KEY" \
-  -X POST "${GATEWAY_URL}/data/api/v1/scan/projects")
+  # Step 1: Upload
+  echo "  [1/4] Uploading..."
+  UPLOAD_RESPONSE=$(curl -s -w "\n%{http_code}" \
+    -H "X-Ignition-API-Token: $API_KEY" \
+    -F "fileName=${filename}" \
+    -F "file=@${modl_file}" \
+    -X POST "${GATEWAY_URL}/data/api/v1/modules/upload")
 
-if [ "$PROJECTS_CODE" = "200" ]; then
-  echo "  ✓ scan/projects successful (HTTP 200)"
-else
-  echo "  ⚠ scan/projects failed (HTTP $PROJECTS_CODE)"
-fi
+  UPLOAD_BODY=$(echo "$UPLOAD_RESPONSE" | head -n -1)
+  UPLOAD_CODE=$(echo "$UPLOAD_RESPONSE" | tail -n 1)
 
-sleep 5
+  if [ "$UPLOAD_CODE" != "200" ]; then
+    echo "  ✗ Upload failed (HTTP $UPLOAD_CODE)"
+    return 1
+  fi
+  echo "  ✓ Upload successful"
+
+  # Extract moduleId from JSON response
+  MODULE_ID=$(echo "$UPLOAD_BODY" | grep -o '"moduleId":"[^"]*"' | cut -d'"' -f4)
+
+  if [ -z "$MODULE_ID" ]; then
+    echo "  ⚠ moduleId not found in response, trying without it..."
+  else
+    echo "  Module ID: $MODULE_ID"
+  fi
+
+  # Step 2: Accept Certificate
+  echo "  [2/4] Accepting certificate..."
+  if [ -n "$MODULE_ID" ]; then
+    CERT_BODY="{\"moduleId\": \"${MODULE_ID}\", \"accepted\": true}"
+  else
+    CERT_BODY='{"accepted": true}'
+  fi
+
+  CERT_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
+    -H "X-Ignition-API-Token: $API_KEY" \
+    -H "Content-Type: application/json" \
+    -d "$CERT_BODY" \
+    -X POST "${GATEWAY_URL}/data/api/v1/modules/certificate")
+
+  if [ "$CERT_CODE" != "200" ]; then
+    echo "  ✗ Certificate acceptance failed (HTTP $CERT_CODE)"
+    return 1
+  fi
+  echo "  ✓ Certificate accepted"
+
+  # Step 3: Accept EULA
+  echo "  [3/4] Accepting EULA..."
+  if [ -n "$MODULE_ID" ]; then
+    EULA_BODY="{\"moduleId\": \"${MODULE_ID}\", \"accepted\": true}"
+  else
+    EULA_BODY='{"accepted": true}'
+  fi
+
+  EULA_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
+    -H "X-Ignition-API-Token: $API_KEY" \
+    -H "Content-Type: application/json" \
+    -d "$EULA_BODY" \
+    -X POST "${GATEWAY_URL}/data/api/v1/modules/eula")
+
+  if [ "$EULA_CODE" != "200" ]; then
+    echo "  ✗ EULA acceptance failed (HTTP $EULA_CODE)"
+    return 1
+  fi
+  echo "  ✓ EULA accepted"
+
+  # Step 4: Install
+  echo "  [4/4] Installing..."
+  if [ -n "$MODULE_ID" ]; then
+    INSTALL_BODY="{\"moduleId\": \"${MODULE_ID}\"}"
+  else
+    INSTALL_BODY='{}'
+  fi
+
+  INSTALL_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
+    -H "X-Ignition-API-Token: $API_KEY" \
+    -H "Content-Type: application/json" \
+    -d "$INSTALL_BODY" \
+    -X POST "${GATEWAY_URL}/data/api/v1/modules/install")
+
+  if [ "$INSTALL_CODE" != "200" ]; then
+    echo "  ✗ Install failed (HTTP $INSTALL_CODE)"
+    return 1
+  fi
+  echo "  ✓ $filename installed successfully!"
+}
+
+# ─── Loop through all modules
+SUCCESS=0
+FAILED=0
+
+for modl_file in "$MODULES_SOURCE"/*.modl "$MODULES_SOURCE"/*.jar; do
+  [ -f "$modl_file" ] || continue
+  if install_module "$modl_file"; then
+    SUCCESS=$((SUCCESS + 1))
+  else
+    FAILED=$((FAILED + 1))
+  fi
+  sleep 2
+done
 
 echo ""
 echo "=========================================="
 echo "✓ Module deployment complete!"
-echo "  Target:  $IGNITION_MODULES_DIR"
-echo "  Modules: ✓ Copied"
-echo "  Scan:    ✓ Triggered"
+echo "  Installed: $SUCCESS"
+echo "  Failed:    $FAILED"
+echo "  ⚠ No gateway restart needed!"
 echo "=========================================="
+
+# Exit 0 even if some failed (non-blocking)
+exit 0
