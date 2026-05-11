@@ -91,12 +91,6 @@ mkdir -p "$DEPLOY_DIR"
 echo ""
 echo "Copying project files (excluding tags)..."
 
-# Pehle purana tags folder delete karo
-if [ -d "$DEPLOY_DIR/ignition/tags" ]; then
-  rm -rf "$DEPLOY_DIR/ignition/tags"
-  echo "  ✓ Old tags folder removed"
-fi
-
 if command -v rsync &> /dev/null; then
   rsync -av --exclude='ignition/tags' --exclude='ignition/tags/*' \
     "$SOURCE_DIR/" "$DEPLOY_DIR/" > /dev/null 2>&1
