@@ -94,12 +94,12 @@ fi
 echo "✓ Gateway is healthy"
 
 # ══════════════════════════════════════════════════
-# Fetch already-installed modules list (once)
+# Fetch already-installed modules list (ek baar)
 # ══════════════════════════════════════════════════
 echo ""
 echo "Fetching installed modules list..."
 INSTALLED_RESPONSE=$(curl -s -w "\n%{http_code}" \
-  -X GET "${GATEWAY_URL}/data/api/v1/modules" \
+  -X GET "${GATEWAY_URL}/data/api/v1/modules/healthy" \
   -H "X-Ignition-API-Token: $API_KEY" \
   -H "Accept: application/json")
 
@@ -109,15 +109,19 @@ INSTALLED_CODE=$(echo "$INSTALLED_RESPONSE" | tail -n 1)
 if [ "$INSTALLED_CODE" != "200" ]; then
   echo "⚠ Could not fetch installed modules (HTTP $INSTALLED_CODE) — will install all"
   INSTALLED_BODY=""
+else
+  TOTAL=$(echo "$INSTALLED_BODY" | grep -o '"total":[0-9]*' | cut -d':' -f2)
+  echo "✓ Found $TOTAL installed modules on gateway"
 fi
 
 # Helper: check karo moduleId already installed hai ya nahi
+# Response mein "id": "com.xxx.xxx" field hai
 is_module_installed() {
   local module_id="$1"
   if [ -z "$INSTALLED_BODY" ]; then
-    return 1  # list fetch nahi hui — install karo
+    return 1
   fi
-  echo "$INSTALLED_BODY" | grep -q "\"${module_id}\""
+  echo "$INSTALLED_BODY" | grep -q "\"id\":\"${module_id}\""
   return $?
 }
 
@@ -135,7 +139,6 @@ install_module() {
   echo "------------------------------------------"
 
   # ── STEP 1: Upload (binary stream)
-  # Upload hamesha karna padega — moduleId milega tabhi
   echo "  [1/4] Uploading..."
   UPLOAD_RESPONSE=$(curl -s -w "\n%{http_code}" \
     -X POST "${GATEWAY_URL}/data/api/v1/modules/upload?fileName=${filename}" \
@@ -171,11 +174,12 @@ install_module() {
   echo "  licenseAccepted : $LICENSE_ACCEPTED"
   echo "  certAccepted    : $CERT_ACCEPTED"
 
-  # ── Already installed check (upload ke baad moduleId milta hai)
+  # ── Already installed check
   if is_module_installed "$MODULE_ID"; then
-    echo "  ✓ Already installed — skipping install steps"
+    echo "  ⏭ Already installed on gateway — skipping cert/eula/install"
     return 0
   fi
+  echo "  → Not yet installed, proceeding..."
 
   # ── STEP 2: Accept Certificate (if needed)
   if [ "$CONTAINS_CERT" = "true" ] && [ "$CERT_ACCEPTED" != "true" ]; then
@@ -254,10 +258,21 @@ FAILED_LIST=()
 
 for modl_file in "$MODULES_SOURCE"/*.modl "$MODULES_SOURCE"/*.jar; do
   [ -f "$modl_file" ] || continue
+
+  # result jaanne ke liye flag use karte hain
+  BEFORE_SKIP_CHECK="not_installed"
+  MODULE_ID_CHECK=$(curl -s \
+    -X POST "${GATEWAY_URL}/data/api/v1/modules/upload?fileName=$(basename "$modl_file")" \
+    -H "X-Ignition-API-Token: $API_KEY" \
+    -H "Content-Type: application/octet-stream" \
+    --data-binary "@${modl_file}" 2>/dev/null | grep -o '"moduleId":"[^"]*"' | cut -d'"' -f4)
+
+  if [ -n "$MODULE_ID_CHECK" ] && is_module_installed "$MODULE_ID_CHECK"; then
+    BEFORE_SKIP_CHECK="already_installed"
+  fi
+
   if install_module "$modl_file"; then
-    # Check karo skip hua ya install hua
-    filename=$(basename "$modl_file")
-    if echo "$INSTALLED_BODY" | grep -q "$(basename "$modl_file" .modl)"; then
+    if [ "$BEFORE_SKIP_CHECK" = "already_installed" ]; then
       SKIPPED=$((SKIPPED + 1))
     else
       SUCCESS=$((SUCCESS + 1))
@@ -277,7 +292,7 @@ echo "=========================================="
 echo " Deployment Summary"
 echo "=========================================="
 echo " ✓ Installed : $SUCCESS"
-echo " ⏭ Skipped  : $SKIPPED"
+echo " ⏭ Skipped  : $SKIPPED (already on gateway)"
 echo " ✗ Failed    : $FAILED"
 
 if [ ${#FAILED_LIST[@]} -gt 0 ]; then
