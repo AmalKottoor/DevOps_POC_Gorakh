@@ -8,7 +8,7 @@ PROJECT_SOURCE=$2
 
 if [ -z "$ENVIRONMENT_INPUT" ] || [ -z "$PROJECT_SOURCE" ]; then
   echo "Error: Missing required arguments"
-  echo "Usage: ./scripts/deploy-project.sh <environment> <project_zip_file|project_directory>"
+  echo "Usage: ./scripts/deploy-project.sh <environment> <project_directory>"
   exit 1
 fi
 
@@ -23,10 +23,7 @@ case "$ENVIRONMENT_INPUT" in
     ;;
 esac
 
-IS_ZIP=false
-if [ -f "$PROJECT_SOURCE" ] && [[ "$PROJECT_SOURCE" == *.zip ]]; then
-  IS_ZIP=true
-elif [ ! -d "$PROJECT_SOURCE" ]; then
+if [ ! -d "$PROJECT_SOURCE" ]; then
   echo "Error: Project source not found: $PROJECT_SOURCE"
   exit 1
 fi
@@ -37,13 +34,13 @@ if [ ! -f "$CONFIG_FILE" ]; then
   exit 1
 fi
 
-# ─── Read config values ───────────────────────────────────────────────────────
+# ─── Read config values
 DEPLOY_ROOT=$(grep "^deploy_root:" "$CONFIG_FILE" | sed 's/^deploy_root:[[:space:]]*//' | tr -d '"')
 TAGS_ROOT=$(grep "^tags_root:"    "$CONFIG_FILE" | sed 's/^tags_root:[[:space:]]*//'    | tr -d '"')
 GATEWAY_URL_FROM_CONFIG=$(grep "url:" "$CONFIG_FILE" | head -1 | awk '{print $2}')
 API_KEY_FROM_CONFIG=$(grep "api_key:" "$CONFIG_FILE" | head -1 | awk '{print $2}')
 
-# ─── Convert Windows paths to Git Bash compatible paths ──────────────────────
+# ─── Convert Windows paths to Git Bash compatible paths
 convert_path() {
   local p="$1"
   echo "$p" | sed 's|^\([A-Za-z]\):[/\\]|/\L\1/|' | sed 's|\\|/|g'
@@ -55,7 +52,7 @@ TAGS_ROOT=$(convert_path "$TAGS_ROOT")
 echo "DEBUG deploy_root (converted): '$DEPLOY_ROOT'"
 echo "DEBUG tags_root   (converted): '$TAGS_ROOT'"
 
-# ─── Resolve credentials ──────────────────────────────────────────────────────
+# ─── Resolve credentials
 GATEWAY_URL="$(eval echo \$${ENV_VAR_PREFIX}_GATEWAY_URL)"
 API_KEY="$(eval    echo \$${ENV_VAR_PREFIX}_GATEWAY_API_KEY)"
 GATEWAY_PASS="$(eval echo \$${ENV_VAR_PREFIX}_GATEWAY_PASS)"
@@ -67,55 +64,111 @@ if [ -z "$API_KEY" ] && [ -f "$PROJECT_ROOT/secrets/gateway_api_key" ]; then
   API_KEY=$(tr -d '\r\n' < "$PROJECT_ROOT/secrets/gateway_api_key")
 fi
 
-# ─── Deploy root ──────────────────────────────────────────────────────────────
+# ─── Deploy root
 if [ -n "$DEPLOY_ROOT" ]; then
   DEPLOY_TARGET="$DEPLOY_ROOT"
 else
   DEPLOY_TARGET="$PROJECT_ROOT"
 fi
 
-# ─── Unzip if needed ──────────────────────────────────────────────────────────
-if [ "$IS_ZIP" = true ]; then
-  TEMP_DIR=$(mktemp -d)
-  unzip -q "$PROJECT_SOURCE" -d "$TEMP_DIR"
-  SOURCE_DIR="$TEMP_DIR"
-  ZIP_BASENAME=$(basename "$PROJECT_SOURCE" .zip)
-  PROJECT_NAME=$(echo "$ZIP_BASENAME" \
-    | sed -E 's/-+[v]?[0-9]+\.[0-9]+\.[0-9]+(-[a-f0-9]+)?$//' \
-    | sed -E 's/-+[a-f0-9]{7,}$//')
-  if [ -z "$PROJECT_NAME" ] || [ "$PROJECT_NAME" = "$ZIP_BASENAME" ]; then
-    PROJECT_NAME="$ZIP_BASENAME"
-  fi
-else
-  PROJECT_NAME=$(basename "$PROJECT_SOURCE")
-  SOURCE_DIR="$PROJECT_SOURCE"
-fi
+PROJECT_NAME=$(basename "$PROJECT_SOURCE")
+SOURCE_DIR="$PROJECT_SOURCE"
+DEPLOY_DIR="$DEPLOY_TARGET/$PROJECT_NAME"
 
 echo "=========================================="
 echo "Deploying Project: $PROJECT_NAME"
 echo "Environment:       $ENVIRONMENT"
 echo "=========================================="
 
-DEPLOY_DIR="$DEPLOY_TARGET/$PROJECT_NAME"
 echo "Deploying to: $DEPLOY_DIR"
-
 mkdir -p "$DEPLOY_DIR"
 
-# ─── FIX: Purane views delete karo taaki removed views bhi haten ─────────────
-echo "Copying project files..."
-VIEWS_DIR="$DEPLOY_DIR/com.inductiveautomation.perspective/views"
-if [ -d "$VIEWS_DIR" ]; then
-  echo "  Cleaning old views folder..."
-  rm -rf "$VIEWS_DIR"
-  echo "  ✓ Old views removed"
+# ══════════════════════════════════════════════════
+# Git diff se pata karo kya change/delete hua
+# Sirf wahi files handle hongi — manually added
+# files TOUCH NAHI HONGI
+# ══════════════════════════════════════════════════
+echo ""
+echo "Detecting changes from git..."
+
+# Previous commit sha
+PREV_COMMIT=$(git -C "$PROJECT_ROOT" rev-parse HEAD~1 2>/dev/null || echo "")
+
+if [ -z "$PREV_COMMIT" ]; then
+  echo "  ⚠ No previous commit found (first deploy?) — copying all files"
+  FIRST_DEPLOY=true
+else
+  FIRST_DEPLOY=false
+
+  # Jo files delete hui hain repo mein
+  DELETED_FILES=$(git -C "$PROJECT_ROOT" diff --name-only --diff-filter=D HEAD~1 HEAD -- "$PROJECT_NAME/" 2>/dev/null || echo "")
+
+  # Jo files add/modify hui hain repo mein
+  CHANGED_FILES=$(git -C "$PROJECT_ROOT" diff --name-only --diff-filter=ACM HEAD~1 HEAD -- "$PROJECT_NAME/" 2>/dev/null || echo "")
+
+  echo "  Changed/Added files : $(echo "$CHANGED_FILES" | grep -c . || echo 0)"
+  echo "  Deleted files       : $(echo "$DELETED_FILES" | grep -c . || echo 0)"
 fi
 
-cp -rf "$SOURCE_DIR/." "$DEPLOY_DIR/"
-echo "  ✓ Project files updated"
+echo ""
+echo "Syncing project files..."
 
-if [ "$IS_ZIP" = true ]; then rm -rf "$TEMP_DIR"; fi
+if [ "$FIRST_DEPLOY" = true ]; then
+  # Pehli baar — sab copy karo
+  cp -rf "$SOURCE_DIR/." "$DEPLOY_DIR/"
+  echo "  ✓ All files copied (first deploy)"
 
-# ─── Tags deploy ──────────────────────────────────────────────────────────────
+else
+  # ── Step 1: Deleted files — deploy se bhi hatao
+  if [ -n "$DELETED_FILES" ]; then
+    echo "  Removing deleted files..."
+    while IFS= read -r file; do
+      [ -z "$file" ] && continue
+
+      # PROJECT_NAME prefix hata ke relative path lo
+      RELATIVE="${file#$PROJECT_NAME/}"
+      DEPLOY_FILE="$DEPLOY_DIR/$RELATIVE"
+
+      if [ -f "$DEPLOY_FILE" ]; then
+        rm -f "$DEPLOY_FILE"
+        echo "    ✗ Deleted: $RELATIVE"
+
+        # Agar folder empty ho gaya toh use bhi hata do
+        PARENT_DIR=$(dirname "$DEPLOY_FILE")
+        if [ -d "$PARENT_DIR" ] && [ -z "$(ls -A "$PARENT_DIR")" ]; then
+          rm -rf "$PARENT_DIR"
+          echo "    ✗ Removed empty folder: $(dirname "$RELATIVE")"
+        fi
+      fi
+    done <<< "$DELETED_FILES"
+  else
+    echo "  ✓ No deleted files"
+  fi
+
+  # ── Step 2: Changed/Added files — copy karo
+  if [ -n "$CHANGED_FILES" ]; then
+    echo "  Copying changed/added files..."
+    while IFS= read -r file; do
+      [ -z "$file" ] && continue
+
+      RELATIVE="${file#$PROJECT_NAME/}"
+      SOURCE_FILE="$SOURCE_DIR/$RELATIVE"
+      DEPLOY_FILE="$DEPLOY_DIR/$RELATIVE"
+
+      if [ -f "$SOURCE_FILE" ]; then
+        mkdir -p "$(dirname "$DEPLOY_FILE")"
+        cp -f "$SOURCE_FILE" "$DEPLOY_FILE"
+        echo "    ✓ Updated: $RELATIVE"
+      fi
+    done <<< "$CHANGED_FILES"
+  else
+    echo "  ✓ No changed files"
+  fi
+
+  echo "  ✓ Sync complete — manually added files untouched"
+fi
+
+# ─── Tags deploy
 TAGS_SOURCE="$DEPLOY_DIR/ignition/tags/tags.json"
 RESOURCE_SOURCE="$DEPLOY_DIR/ignition/tags/unary-resource.json"
 
@@ -198,13 +251,13 @@ else
   echo "  ℹ No tags.json found at: $TAGS_SOURCE — skipping tags deploy"
 fi
 
-# ─── FIX: Ignition ko process karne ka time do ───────────────────────────────
+# ─── Wait for Ignition to process files
 echo ""
 echo "Waiting 15 seconds for Ignition to process files..."
 sleep 15
 echo "  ✓ Done waiting"
 
-# ─── Gateway health check ─────────────────────────────────────────────────────
+# ─── Gateway health check
 echo ""
 echo "Verifying gateway health..."
 if ! curl -s -f "${GATEWAY_URL}/StatusPing" > /dev/null 2>&1; then
@@ -213,7 +266,7 @@ if ! curl -s -f "${GATEWAY_URL}/StatusPing" > /dev/null 2>&1; then
 fi
 echo "✓ Gateway is healthy"
 
-# ─── Ignition reload ──────────────────────────────────────────────────────────
+# ─── Ignition reload
 echo ""
 echo "Reloading Ignition resources..."
 SCAN_SUCCESS=false
