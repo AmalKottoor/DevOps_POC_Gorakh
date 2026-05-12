@@ -1,1 +1,1 @@
-SELECT * FROM work_order_history where "Status" = 'Complete'
+SELECT * FROM work_order_history where "NotStatus" = 'Complete'
