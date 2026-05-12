@@ -84,39 +84,56 @@ echo "Deploying to: $DEPLOY_DIR"
 mkdir -p "$DEPLOY_DIR"
 
 # ══════════════════════════════════════════════════
-# Git diff se pata karo kya change/delete hua
-# Sirf wahi files handle hongi — manually added
-# files TOUCH NAHI HONGI
+# Git diff — sirf changed/deleted files handle karo
+# Manually added files TOUCH NAHI HONGI
 # ══════════════════════════════════════════════════
 echo ""
 echo "Detecting changes from git..."
 
-# Previous commit sha
-PREV_COMMIT=$(git -C "$PROJECT_ROOT" rev-parse HEAD~1 2>/dev/null || echo "")
+# Git root dhundho
+GIT_ROOT=$(git -C "$PROJECT_ROOT" rev-parse --show-toplevel 2>/dev/null || echo "$PROJECT_ROOT")
+echo "  Git root: $GIT_ROOT"
+
+# Debug git log
+echo "  Recent commits:"
+git -C "$GIT_ROOT" log --oneline -3 2>/dev/null || echo "  (no git log available)"
+
+PREV_COMMIT=$(git -C "$GIT_ROOT" rev-parse HEAD~1 2>/dev/null || echo "")
+echo "  HEAD~1: ${PREV_COMMIT:-NOT FOUND}"
 
 if [ -z "$PREV_COMMIT" ]; then
-  echo "  ⚠ No previous commit found (first deploy?) — copying all files"
+  echo "  ⚠ No previous commit — fetch-depth too shallow or first deploy"
+  echo "  ⚠ Copying all files as fallback"
   FIRST_DEPLOY=true
 else
   FIRST_DEPLOY=false
 
-  # Jo files delete hui hain repo mein
-  DELETED_FILES=$(git -C "$PROJECT_ROOT" diff --name-only --diff-filter=D HEAD~1 HEAD -- "$PROJECT_NAME/" 2>/dev/null || echo "")
+  # Jo files delete hui hain
+  DELETED_FILES=$(git -C "$GIT_ROOT" diff --name-only --diff-filter=D HEAD~1 HEAD -- "projects/$PROJECT_NAME/" 2>/dev/null || echo "")
 
-  # Jo files add/modify hui hain repo mein
-  CHANGED_FILES=$(git -C "$PROJECT_ROOT" diff --name-only --diff-filter=ACM HEAD~1 HEAD -- "$PROJECT_NAME/" 2>/dev/null || echo "")
+  # Jo files add/modify hui hain
+  CHANGED_FILES=$(git -C "$GIT_ROOT" diff --name-only --diff-filter=ACM HEAD~1 HEAD -- "projects/$PROJECT_NAME/" 2>/dev/null || echo "")
 
-  echo "  Changed/Added files : $(echo "$CHANGED_FILES" | grep -c . || echo 0)"
-  echo "  Deleted files       : $(echo "$DELETED_FILES" | grep -c . || echo 0)"
+  echo "  Changed/Added : $(echo "$CHANGED_FILES" | grep -c . 2>/dev/null || echo 0)"
+  echo "  Deleted       : $(echo "$DELETED_FILES" | grep -c . 2>/dev/null || echo 0)"
+
+  if [ -n "$DELETED_FILES" ]; then
+    echo "  Deleted files list:"
+    echo "$DELETED_FILES" | while read -r f; do echo "    - $f"; done
+  fi
+
+  if [ -n "$CHANGED_FILES" ]; then
+    echo "  Changed files list:"
+    echo "$CHANGED_FILES" | while read -r f; do echo "    - $f"; done
+  fi
 fi
 
 echo ""
 echo "Syncing project files..."
 
 if [ "$FIRST_DEPLOY" = true ]; then
-  # Pehli baar — sab copy karo
   cp -rf "$SOURCE_DIR/." "$DEPLOY_DIR/"
-  echo "  ✓ All files copied (first deploy)"
+  echo "  ✓ All files copied (first/fallback deploy)"
 
 else
   # ── Step 1: Deleted files — deploy se bhi hatao
@@ -125,20 +142,22 @@ else
     while IFS= read -r file; do
       [ -z "$file" ] && continue
 
-      # PROJECT_NAME prefix hata ke relative path lo
-      RELATIVE="${file#$PROJECT_NAME/}"
+      # "projects/ProjectName/path/to/file" → "path/to/file"
+      RELATIVE="${file#projects/$PROJECT_NAME/}"
       DEPLOY_FILE="$DEPLOY_DIR/$RELATIVE"
 
       if [ -f "$DEPLOY_FILE" ]; then
         rm -f "$DEPLOY_FILE"
         echo "    ✗ Deleted: $RELATIVE"
 
-        # Agar folder empty ho gaya toh use bhi hata do
+        # Empty folder bhi hatao
         PARENT_DIR=$(dirname "$DEPLOY_FILE")
         if [ -d "$PARENT_DIR" ] && [ -z "$(ls -A "$PARENT_DIR")" ]; then
           rm -rf "$PARENT_DIR"
           echo "    ✗ Removed empty folder: $(dirname "$RELATIVE")"
         fi
+      else
+        echo "    ⚠ Not found in deploy (already gone?): $RELATIVE"
       fi
     done <<< "$DELETED_FILES"
   else
@@ -151,7 +170,7 @@ else
     while IFS= read -r file; do
       [ -z "$file" ] && continue
 
-      RELATIVE="${file#$PROJECT_NAME/}"
+      RELATIVE="${file#projects/$PROJECT_NAME/}"
       SOURCE_FILE="$SOURCE_DIR/$RELATIVE"
       DEPLOY_FILE="$DEPLOY_DIR/$RELATIVE"
 
@@ -159,6 +178,8 @@ else
         mkdir -p "$(dirname "$DEPLOY_FILE")"
         cp -f "$SOURCE_FILE" "$DEPLOY_FILE"
         echo "    ✓ Updated: $RELATIVE"
+      else
+        echo "    ⚠ Source not found: $RELATIVE"
       fi
     done <<< "$CHANGED_FILES"
   else
@@ -251,7 +272,7 @@ else
   echo "  ℹ No tags.json found at: $TAGS_SOURCE — skipping tags deploy"
 fi
 
-# ─── Wait for Ignition to process files
+# ─── Wait for Ignition to process
 echo ""
 echo "Waiting 15 seconds for Ignition to process files..."
 sleep 15
