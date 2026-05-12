@@ -126,11 +126,11 @@ install_module() {
   fi
   echo "  ✓ Upload successful (HTTP $UPLOAD_CODE)"
 
-  MODULE_ID=$(echo "$UPLOAD_BODY"        | grep -o '"moduleId":"[^"]*"'      | cut -d'"' -f4)
-  CONTAINS_EULA=$(echo "$UPLOAD_BODY"    | grep -o '"containsEula":[^,}]*'   | cut -d':' -f2 | tr -d ' ')
-  CONTAINS_CERT=$(echo "$UPLOAD_BODY"    | grep -o '"containsCert":[^,}]*'   | cut -d':' -f2 | tr -d ' ')
-  LICENSE_ACCEPTED=$(echo "$UPLOAD_BODY" | grep -o '"licenseAccepted":[^,}]*'| cut -d':' -f2 | tr -d ' ')
-  CERT_ACCEPTED=$(echo "$UPLOAD_BODY"    | grep -o '"certAccepted":[^,}]*'   | cut -d':' -f2 | tr -d ' ')
+  MODULE_ID=$(echo "$UPLOAD_BODY"        | grep -o '"moduleId":"[^"]*"'       | cut -d'"' -f4)
+  CONTAINS_EULA=$(echo "$UPLOAD_BODY"    | grep -o '"containsEula":[^,}]*'    | cut -d':' -f2 | tr -d ' ')
+  CONTAINS_CERT=$(echo "$UPLOAD_BODY"    | grep -o '"containsCert":[^,}]*'    | cut -d':' -f2 | tr -d ' ')
+  LICENSE_ACCEPTED=$(echo "$UPLOAD_BODY" | grep -o '"licenseAccepted":[^,}]*' | cut -d':' -f2 | tr -d ' ')
+  CERT_ACCEPTED=$(echo "$UPLOAD_BODY"    | grep -o '"certAccepted":[^,}]*'    | cut -d':' -f2 | tr -d ' ')
 
   if [ -z "$MODULE_ID" ]; then
     echo "  ✗ moduleId not found in upload response"
@@ -190,14 +190,13 @@ install_module() {
     echo "  [3/4] EULA — skipping (containsEula=$CONTAINS_EULA, licenseAccepted=$LICENSE_ACCEPTED)"
   fi
 
-  # ── STEP 4: Install
+  # ── STEP 4: Install (moduleId query param mein)
   echo "  [4/4] Installing..."
   INSTALL_RESPONSE=$(curl -s -w "\n%{http_code}" \
-    -X POST "${GATEWAY_URL}/data/api/v1/modules/install" \
+    -X POST "${GATEWAY_URL}/data/api/v1/modules/install?moduleId=${MODULE_ID}" \
     -H "X-Ignition-API-Token: $API_KEY" \
     -H "Content-Type: application/json" \
-    -H "Accept: application/json" \
-    -d "{\"moduleId\": \"${MODULE_ID}\"}")
+    -H "Accept: application/json")
 
   INSTALL_BODY=$(echo "$INSTALL_RESPONSE" | head -n -1)
   INSTALL_CODE=$(echo "$INSTALL_RESPONSE" | tail -n 1)
