@@ -78,7 +78,7 @@ fi
 if [ "$IS_ZIP" = true ]; then
   TEMP_DIR=$(mktemp -d)
   unzip -q "$PROJECT_SOURCE" -d "$TEMP_DIR"
-  SOURCE_DIR="$TEMP_DIR"
+
   ZIP_BASENAME=$(basename "$PROJECT_SOURCE" .zip)
   PROJECT_NAME=$(echo "$ZIP_BASENAME" \
     | sed -E 's/-+[v]?[0-9]+\.[0-9]+\.[0-9]+(-[a-f0-9]+)?$//' \
@@ -86,6 +86,23 @@ if [ "$IS_ZIP" = true ]; then
   if [ -z "$PROJECT_NAME" ] || [ "$PROJECT_NAME" = "$ZIP_BASENAME" ]; then
     PROJECT_NAME="$ZIP_BASENAME"
   fi
+
+  # ── FIX: ZIP ke andar ek root folder ho toh usse SOURCE_DIR banao ──────────
+  DIRECT_FILES=$(find "$TEMP_DIR" -maxdepth 1 -type f | wc -l)
+  DIRECT_DIRS=$(find "$TEMP_DIR" -maxdepth 1 -mindepth 1 -type d | wc -l)
+
+  if [ "$DIRECT_FILES" -eq 0 ] && [ "$DIRECT_DIRS" -eq 1 ]; then
+    SINGLE_DIR=$(find "$TEMP_DIR" -maxdepth 1 -mindepth 1 -type d)
+    echo "  ℹ ZIP has single root folder: $(basename "$SINGLE_DIR") — unwrapping..."
+    SOURCE_DIR="$SINGLE_DIR"
+  else
+    SOURCE_DIR="$TEMP_DIR"
+  fi
+
+  echo "DEBUG source_dir (from zip): '$SOURCE_DIR'"
+  echo "DEBUG source_dir contents:"
+  ls -1 "$SOURCE_DIR"
+
 else
   PROJECT_NAME=$(basename "$PROJECT_SOURCE")
   SOURCE_DIR="$PROJECT_SOURCE"
@@ -101,17 +118,46 @@ echo "Deploying to: $DEPLOY_DIR"
 
 mkdir -p "$DEPLOY_DIR"
 
-# ─── FIX: Purane views delete karo taaki removed views bhi haten ─────────────
-echo "Copying project files..."
+# ─── Purane stale folders clean karo ─────────────────────────────────────────
+echo "Cleaning stale Ignition resource folders..."
+
 VIEWS_DIR="$DEPLOY_DIR/com.inductiveautomation.perspective/views"
 if [ -d "$VIEWS_DIR" ]; then
-  echo "  Cleaning old views folder..."
   rm -rf "$VIEWS_DIR"
   echo "  ✓ Old views removed"
 fi
 
+NAMED_QUERY_DIR="$DEPLOY_DIR/com.inductiveautomation.ignition.named-query"
+if [ -d "$NAMED_QUERY_DIR" ]; then
+  rm -rf "$NAMED_QUERY_DIR"
+  echo "  ✓ Old named queries removed"
+fi
+
+SCRIPTS_DIR="$DEPLOY_DIR/script-python"
+if [ -d "$SCRIPTS_DIR" ]; then
+  rm -rf "$SCRIPTS_DIR"
+  echo "  ✓ Old script-python removed"
+fi
+
+WEBDEV_DIR="$DEPLOY_DIR/com.inductiveautomation.webdev"
+if [ -d "$WEBDEV_DIR" ]; then
+  rm -rf "$WEBDEV_DIR"
+  echo "  ✓ Old webdev resources removed"
+fi
+
+REPORTING_DIR="$DEPLOY_DIR/com.inductiveautomation.reporting"
+if [ -d "$REPORTING_DIR" ]; then
+  rm -rf "$REPORTING_DIR"
+  echo "  ✓ Old reporting resources removed"
+fi
+
+# ─── Copy all project files ───────────────────────────────────────────────────
+echo "Copying project files..."
 cp -rf "$SOURCE_DIR/." "$DEPLOY_DIR/"
 echo "  ✓ Project files updated"
+
+echo "DEBUG final deploy_dir contents:"
+ls -1 "$DEPLOY_DIR"
 
 if [ "$IS_ZIP" = true ]; then rm -rf "$TEMP_DIR"; fi
 
@@ -198,7 +244,7 @@ else
   echo "  ℹ No tags.json found at: $TAGS_SOURCE — skipping tags deploy"
 fi
 
-# ─── FIX: Ignition ko process karne ka time do ───────────────────────────────
+# ─── Ignition ko process karne ka time do ────────────────────────────────────
 echo ""
 echo "Waiting 15 seconds for Ignition to process files..."
 sleep 15
