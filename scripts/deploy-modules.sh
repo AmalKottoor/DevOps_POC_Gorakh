@@ -4,14 +4,16 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
 ENVIRONMENT_INPUT=$1
-PROJECT_SOURCE=$2
 
-if [ -z "$ENVIRONMENT_INPUT" ] || [ -z "$PROJECT_SOURCE" ]; then
-  echo "Error: Missing required arguments"
-  echo "Usage: ./scripts/deploy-project.sh <environment> <project_directory>"
+# ─── Argument check
+if [ -z "$ENVIRONMENT_INPUT" ]; then
+  echo "Error: Missing required argument"
+  echo "Usage: ./scripts/deploy-modules.sh <environment>"
+  echo "       Environments: local | dev | staging | prod"
   exit 1
 fi
 
+# ─── Environment mapping
 case "$ENVIRONMENT_INPUT" in
   local)            ENVIRONMENT="local";   ENV_VAR_PREFIX="LOCAL"   ;;
   dev|development)  ENVIRONMENT="dev";     ENV_VAR_PREFIX="DEV"     ;;
@@ -19,15 +21,12 @@ case "$ENVIRONMENT_INPUT" in
   prod|production)  ENVIRONMENT="prod";    ENV_VAR_PREFIX="PROD"    ;;
   *)
     echo "Error: Unknown environment: $ENVIRONMENT_INPUT"
+    echo "       Valid: local | dev | staging | prod"
     exit 1
     ;;
 esac
 
-if [ ! -d "$PROJECT_SOURCE" ]; then
-  echo "Error: Project source not found: $PROJECT_SOURCE"
-  exit 1
-fi
-
+# ─── Config file check
 CONFIG_FILE="$PROJECT_ROOT/config/environments/${ENVIRONMENT}.yaml"
 if [ ! -f "$CONFIG_FILE" ]; then
   echo "Error: Config file not found: $CONFIG_FILE"
@@ -35,309 +34,280 @@ if [ ! -f "$CONFIG_FILE" ]; then
 fi
 
 # ─── Read config values
-DEPLOY_ROOT=$(grep "^deploy_root:" "$CONFIG_FILE" | sed 's/^deploy_root:[[:space:]]*//' | tr -d '"')
-TAGS_ROOT=$(grep "^tags_root:"    "$CONFIG_FILE" | sed 's/^tags_root:[[:space:]]*//'    | tr -d '"')
 GATEWAY_URL_FROM_CONFIG=$(grep "url:" "$CONFIG_FILE" | head -1 | awk '{print $2}')
 API_KEY_FROM_CONFIG=$(grep "api_key:" "$CONFIG_FILE" | head -1 | awk '{print $2}')
 
-# ─── Convert Windows paths to Git Bash compatible paths
-convert_path() {
-  local p="$1"
-  echo "$p" | sed 's|^\([A-Za-z]\):[/\\]|/\L\1/|' | sed 's|\\|/|g'
-}
-
-DEPLOY_ROOT=$(convert_path "$DEPLOY_ROOT")
-TAGS_ROOT=$(convert_path "$TAGS_ROOT")
-
-echo "DEBUG deploy_root (converted): '$DEPLOY_ROOT'"
-echo "DEBUG tags_root   (converted): '$TAGS_ROOT'"
-
-# ─── Resolve credentials
+# ─── Resolve credentials (env vars override config)
 GATEWAY_URL="$(eval echo \$${ENV_VAR_PREFIX}_GATEWAY_URL)"
-API_KEY="$(eval    echo \$${ENV_VAR_PREFIX}_GATEWAY_API_KEY)"
-GATEWAY_PASS="$(eval echo \$${ENV_VAR_PREFIX}_GATEWAY_PASS)"
-GATEWAY_USER="$(eval echo \$${ENV_VAR_PREFIX}_GATEWAY_USER)"
+API_KEY="$(eval echo \$${ENV_VAR_PREFIX}_GATEWAY_API_KEY)"
 
-if [ -z "$GATEWAY_URL" ];  then GATEWAY_URL="$GATEWAY_URL_FROM_CONFIG"; fi
-if [ -z "$API_KEY" ];      then API_KEY="$API_KEY_FROM_CONFIG";         fi
+if [ -z "$GATEWAY_URL" ]; then GATEWAY_URL="$GATEWAY_URL_FROM_CONFIG"; fi
+if [ -z "$API_KEY" ];     then API_KEY="$API_KEY_FROM_CONFIG"; fi
 if [ -z "$API_KEY" ] && [ -f "$PROJECT_ROOT/secrets/gateway_api_key" ]; then
   API_KEY=$(tr -d '\r\n' < "$PROJECT_ROOT/secrets/gateway_api_key")
 fi
 
-# ─── Deploy root
-if [ -n "$DEPLOY_ROOT" ]; then
-  DEPLOY_TARGET="$DEPLOY_ROOT"
-else
-  DEPLOY_TARGET="$PROJECT_ROOT"
+# ─── Final validation
+if [ -z "$GATEWAY_URL" ]; then
+  echo "✗ GATEWAY_URL not configured (env var or config)"
+  exit 1
+fi
+if [ -z "$API_KEY" ]; then
+  echo "✗ API_KEY not configured (env var or config or secrets file)"
+  exit 1
 fi
 
-PROJECT_NAME=$(basename "$PROJECT_SOURCE")
-SOURCE_DIR="$PROJECT_SOURCE"
-DEPLOY_DIR="$DEPLOY_TARGET/$PROJECT_NAME"
+GATEWAY_URL="${GATEWAY_URL%/}"
+MODULES_SOURCE="$PROJECT_ROOT/third-party-modules"
 
 echo "=========================================="
-echo "Deploying Project: $PROJECT_NAME"
-echo "Environment:       $ENVIRONMENT"
+echo " Deploying Ignition Modules via API"
+echo " Environment : $ENVIRONMENT"
+echo " Gateway     : $GATEWAY_URL"
+echo " Source      : $MODULES_SOURCE"
 echo "=========================================="
 
-echo "Deploying to: $DEPLOY_DIR"
-mkdir -p "$DEPLOY_DIR"
-
-# ══════════════════════════════════════════════════
-# Git diff — sirf changed/deleted files handle karo
-# Manually added files TOUCH NAHI HONGI
-# ══════════════════════════════════════════════════
-echo ""
-echo "Detecting changes from git..."
-
-# Git root dhundho
-GIT_ROOT=$(git -C "$PROJECT_ROOT" rev-parse --show-toplevel 2>/dev/null || echo "$PROJECT_ROOT")
-echo "  Git root: $GIT_ROOT"
-
-# Debug git log
-echo "  Recent commits:"
-git -C "$GIT_ROOT" log --oneline -3 2>/dev/null || echo "  (no git log available)"
-
-PREV_COMMIT=$(git -C "$GIT_ROOT" rev-parse HEAD~1 2>/dev/null || echo "")
-echo "  HEAD~1: ${PREV_COMMIT:-NOT FOUND}"
-
-if [ -z "$PREV_COMMIT" ]; then
-  echo "  ⚠ No previous commit — fetch-depth too shallow or first deploy"
-  echo "  ⚠ Copying all files as fallback"
-  FIRST_DEPLOY=true
-else
-  FIRST_DEPLOY=false
-
-  # Jo files delete hui hain
-  DELETED_FILES=$(git -C "$GIT_ROOT" diff --name-only --diff-filter=D HEAD~1 HEAD -- "projects/$PROJECT_NAME/" 2>/dev/null || echo "")
-
-  # Jo files add/modify hui hain
-  CHANGED_FILES=$(git -C "$GIT_ROOT" diff --name-only --diff-filter=ACM HEAD~1 HEAD -- "projects/$PROJECT_NAME/" 2>/dev/null || echo "")
-
-  echo "  Changed/Added : $(echo "$CHANGED_FILES" | grep -c . 2>/dev/null || echo 0)"
-  echo "  Deleted       : $(echo "$DELETED_FILES" | grep -c . 2>/dev/null || echo 0)"
-
-  if [ -n "$DELETED_FILES" ]; then
-    echo "  Deleted files list:"
-    echo "$DELETED_FILES" | while read -r f; do echo "    - $f"; done
-  fi
-
-  if [ -n "$CHANGED_FILES" ]; then
-    echo "  Changed files list:"
-    echo "$CHANGED_FILES" | while read -r f; do echo "    - $f"; done
-  fi
+# ─── Source folder check
+if [ ! -d "$MODULES_SOURCE" ]; then
+  echo "✗ third-party-modules folder not found: $MODULES_SOURCE"
+  exit 1
 fi
 
-echo ""
-echo "Syncing project files..."
+HAS_FILES=false
+for f in "$MODULES_SOURCE"/*.modl "$MODULES_SOURCE"/*.jar; do
+  [ -f "$f" ] && HAS_FILES=true && break
+done
 
-if [ "$FIRST_DEPLOY" = true ]; then
-  cp -rf "$SOURCE_DIR/." "$DEPLOY_DIR/"
-  echo "  ✓ All files copied (first/fallback deploy)"
-
-else
-  # ── Step 1: Deleted files — deploy se bhi hatao
-  if [ -n "$DELETED_FILES" ]; then
-    echo "  Removing deleted files..."
-    while IFS= read -r file; do
-      [ -z "$file" ] && continue
-
-      # "projects/ProjectName/path/to/file" → "path/to/file"
-      RELATIVE="${file#projects/$PROJECT_NAME/}"
-      DEPLOY_FILE="$DEPLOY_DIR/$RELATIVE"
-
-      if [ -f "$DEPLOY_FILE" ]; then
-        rm -f "$DEPLOY_FILE"
-        echo "    ✗ Deleted: $RELATIVE"
-
-        # Empty folder bhi hatao
-        PARENT_DIR=$(dirname "$DEPLOY_FILE")
-        if [ -d "$PARENT_DIR" ] && [ -z "$(ls -A "$PARENT_DIR")" ]; then
-          rm -rf "$PARENT_DIR"
-          echo "    ✗ Removed empty folder: $(dirname "$RELATIVE")"
-        fi
-      else
-        echo "    ⚠ Not found in deploy (already gone?): $RELATIVE"
-      fi
-    done <<< "$DELETED_FILES"
-  else
-    echo "  ✓ No deleted files"
-  fi
-
-  # ── Step 2: Changed/Added files — copy karo
-  if [ -n "$CHANGED_FILES" ]; then
-    echo "  Copying changed/added files..."
-    while IFS= read -r file; do
-      [ -z "$file" ] && continue
-
-      RELATIVE="${file#projects/$PROJECT_NAME/}"
-      SOURCE_FILE="$SOURCE_DIR/$RELATIVE"
-      DEPLOY_FILE="$DEPLOY_DIR/$RELATIVE"
-
-      if [ -f "$SOURCE_FILE" ]; then
-        mkdir -p "$(dirname "$DEPLOY_FILE")"
-        cp -f "$SOURCE_FILE" "$DEPLOY_FILE"
-        echo "    ✓ Updated: $RELATIVE"
-      else
-        echo "    ⚠ Source not found: $RELATIVE"
-      fi
-    done <<< "$CHANGED_FILES"
-  else
-    echo "  ✓ No changed files"
-  fi
-
-  echo "  ✓ Sync complete — manually added files untouched"
+if [ "$HAS_FILES" = false ]; then
+  echo "⚠ No .modl/.jar files found in $MODULES_SOURCE — skipping"
+  exit 0
 fi
-
-# ─── Tags deploy
-TAGS_SOURCE="$DEPLOY_DIR/ignition/tags/tags.json"
-RESOURCE_SOURCE="$DEPLOY_DIR/ignition/tags/unary-resource.json"
-
-echo ""
-echo "DEBUG tags_source: '$TAGS_SOURCE'"
-echo "DEBUG tags_source exists: $([ -f "$TAGS_SOURCE" ] && echo YES || echo NO)"
-
-if [ -z "$TAGS_ROOT" ]; then
-  TAGS_ROOT="$DEPLOY_ROOT/$PROJECT_NAME/ignition/tags"
-  echo "  ℹ tags_root was empty — auto-built: $TAGS_ROOT"
-fi
-
-echo "DEBUG tags_root final: '$TAGS_ROOT'"
-
-if [ -f "$TAGS_SOURCE" ]; then
-  echo ""
-  echo "Deploying tags to: $TAGS_ROOT"
-  mkdir -p "$TAGS_ROOT"
-
-  cp "$TAGS_SOURCE" "$TAGS_ROOT/tags.json"
-  echo "  ✓ tags.json copied to: $TAGS_ROOT"
-
-  if [ -f "$RESOURCE_SOURCE" ]; then
-    cp "$RESOURCE_SOURCE" "$TAGS_ROOT/unary-resource.json"
-    echo "  ✓ unary-resource.json copied"
-  else
-    cat > "$TAGS_ROOT/unary-resource.json" << 'EOF'
-{
-  "scope": "G",
-  "version": 1,
-  "restricted": false,
-  "overridable": true,
-  "files": ["tags.json"],
-  "attributes": { "config": {} }
-}
-EOF
-    echo "  ✓ unary-resource.json created (default)"
-  fi
-
-  echo ""
-  echo "Reloading tags..."
-  TAGS_RELOAD_SUCCESS=false
-
-  if [ -n "$API_KEY" ]; then
-    echo "  - Trying scan API..."
-    TAGS_SCAN_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
-      -H "X-Ignition-API-Token: $API_KEY" \
-      -X POST "${GATEWAY_URL}/data/api/v1/scan/config")
-
-    if [ "$TAGS_SCAN_CODE" = "200" ]; then
-      echo "  ✓ Tags reloaded via scan API (HTTP 200)"
-      TAGS_RELOAD_SUCCESS=true
-    else
-      echo "  ⚠ Scan API failed (HTTP $TAGS_SCAN_CODE) — trying WebDev fallback..."
-    fi
-  fi
-
-  if [ "$TAGS_RELOAD_SUCCESS" = false ]; then
-    echo "  - Trying WebDev reload..."
-    if [ -z "$GATEWAY_USER" ] || [ -z "$GATEWAY_PASS" ]; then
-      echo "  ⚠ GATEWAY_USER or GATEWAY_PASS not set — skipping WebDev reload"
-    else
-      TAGS_RELOAD_CODE=$(curl -s -o /tmp/tags_reload_response.txt -w "%{http_code}" \
-        -u "${GATEWAY_USER}:${GATEWAY_PASS}" \
-        -X GET \
-        "${GATEWAY_URL}/system/webdev/${PROJECT_NAME}/api/reloadTags")
-
-      if [ "$TAGS_RELOAD_CODE" = "200" ]; then
-        echo "  ✓ Tags reloaded via WebDev (HTTP 200)"
-        TAGS_RELOAD_SUCCESS=true
-      else
-        TAGS_RESPONSE_BODY=$(cat /tmp/tags_reload_response.txt 2>/dev/null || echo "no response")
-        echo "  ⚠ WebDev reload failed (HTTP $TAGS_RELOAD_CODE): $TAGS_RESPONSE_BODY"
-        echo "  ⚠ tags.json copied — Ignition will auto-detect changes shortly"
-      fi
-    fi
-  fi
-
-else
-  echo "  ℹ No tags.json found at: $TAGS_SOURCE — skipping tags deploy"
-fi
-
-# ─── Wait for Ignition to process
-echo ""
-echo "Waiting 15 seconds for Ignition to process files..."
-sleep 15
-echo "  ✓ Done waiting"
 
 # ─── Gateway health check
 echo ""
 echo "Verifying gateway health..."
-if ! curl -s -f "${GATEWAY_URL}/StatusPing" > /dev/null 2>&1; then
-  echo "✗ Gateway not responding at ${GATEWAY_URL}"
+HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" "${GATEWAY_URL}/StatusPing" 2>/dev/null || echo "000")
+if [ "$HTTP_STATUS" != "200" ]; then
+  echo "✗ Gateway not responding (HTTP $HTTP_STATUS) at ${GATEWAY_URL}/StatusPing"
   exit 1
 fi
 echo "✓ Gateway is healthy"
 
-# ─── Ignition reload
+# ══════════════════════════════════════════════════
+# Fetch already-installed modules list (ek baar)
+# ══════════════════════════════════════════════════
 echo ""
-echo "Reloading Ignition resources..."
-SCAN_SUCCESS=false
+echo "Fetching installed modules list..."
+INSTALLED_RESPONSE=$(curl -s -w "\n%{http_code}" \
+  -X GET "${GATEWAY_URL}/data/api/v1/modules/healthy" \
+  -H "X-Ignition-API-Token: $API_KEY" \
+  -H "Accept: application/json")
 
-if [ -n "$API_KEY" ]; then
-  echo "  - Trying scan API..."
+INSTALLED_BODY=$(echo "$INSTALLED_RESPONSE" | head -n -1)
+INSTALLED_CODE=$(echo "$INSTALLED_RESPONSE" | tail -n 1)
 
-  CONFIG_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
-    -H "X-Ignition-API-Token: $API_KEY" \
-    -X POST "${GATEWAY_URL}/data/api/v1/scan/config")
-
-  PROJECTS_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
-    -H "X-Ignition-API-Token: $API_KEY" \
-    -X POST "${GATEWAY_URL}/data/api/v1/scan/projects")
-
-  if [ "$CONFIG_CODE" = "200" ] && [ "$PROJECTS_CODE" = "200" ]; then
-    echo "    ✓ Config scan triggered (HTTP 200)"
-    echo "    ✓ Projects scan triggered (HTTP 200)"
-    SCAN_SUCCESS=true
-  else
-    echo "    ⚠ Scan API failed (config: HTTP $CONFIG_CODE, projects: HTTP $PROJECTS_CODE)"
-    echo "    ⚠ Trying WebDev fallback..."
-  fi
+if [ "$INSTALLED_CODE" != "200" ]; then
+  echo "⚠ Could not fetch installed modules (HTTP $INSTALLED_CODE) — will install all"
+  INSTALLED_BODY=""
+else
+  TOTAL=$(echo "$INSTALLED_BODY" | grep -o '"total":[0-9]*' | cut -d':' -f2)
+  echo "✓ Found $TOTAL installed modules on gateway"
 fi
 
-if [ "$SCAN_SUCCESS" = false ]; then
-  echo "  - Trying WebDev reload..."
-  if [ -z "$GATEWAY_USER" ] || [ -z "$GATEWAY_PASS" ]; then
-    echo "    ⚠ GATEWAY_USER or GATEWAY_PASS not set — skipping WebDev reload"
-  else
-    RELOAD_CODE=$(curl -s -o /tmp/webdev_response.txt -w "%{http_code}" \
-      -u "${GATEWAY_USER}:${GATEWAY_PASS}" \
-      -X GET \
-      "${GATEWAY_URL}/system/webdev/${PROJECT_NAME}/api/reload")
+# Helper: check karo moduleId already installed hai ya nahi
+# Response mein "id": "com.xxx.xxx" field hai
+is_module_installed() {
+  local module_id="$1"
+  if [ -z "$INSTALLED_BODY" ]; then
+    return 1
+  fi
+  echo "$INSTALLED_BODY" | grep -q "\"id\":\"${module_id}\""
+  return $?
+}
 
-    if [ "$RELOAD_CODE" = "200" ]; then
-      echo "    ✓ WebDev reload successful (HTTP 200)"
-      SCAN_SUCCESS=true
-    else
-      RESPONSE_BODY=$(cat /tmp/webdev_response.txt 2>/dev/null || echo "no response")
-      echo "    ⚠ WebDev reload failed (HTTP $RELOAD_CODE): $RESPONSE_BODY"
-      echo "    ⚠ Files are copied — Ignition will auto-detect changes shortly"
+# ══════════════════════════════════════════════════
+# FUNCTION: Install one module via API (4 steps)
+# ══════════════════════════════════════════════════
+install_module() {
+  local modl_file="$1"
+  local filename
+  filename=$(basename "$modl_file")
+
+  echo ""
+  echo "------------------------------------------"
+  echo " Module: $filename"
+  echo "------------------------------------------"
+
+  # ── STEP 1: Upload (binary stream)
+  echo "  [1/4] Uploading..."
+  UPLOAD_RESPONSE=$(curl -s -w "\n%{http_code}" \
+    -X POST "${GATEWAY_URL}/data/api/v1/modules/upload?fileName=${filename}" \
+    -H "X-Ignition-API-Token: $API_KEY" \
+    -H "Content-Type: application/octet-stream" \
+    --data-binary "@${modl_file}")
+
+  UPLOAD_BODY=$(echo "$UPLOAD_RESPONSE" | head -n -1)
+  UPLOAD_CODE=$(echo "$UPLOAD_RESPONSE" | tail -n 1)
+
+  if [ "$UPLOAD_CODE" != "200" ]; then
+    echo "  ✗ Upload failed (HTTP $UPLOAD_CODE)"
+    echo "  Response: $UPLOAD_BODY"
+    return 1
+  fi
+  echo "  ✓ Upload successful (HTTP $UPLOAD_CODE)"
+
+  MODULE_ID=$(echo "$UPLOAD_BODY"        | grep -o '"moduleId":"[^"]*"'       | cut -d'"' -f4)
+  CONTAINS_EULA=$(echo "$UPLOAD_BODY"    | grep -o '"containsEula":[^,}]*'    | cut -d':' -f2 | tr -d ' ')
+  CONTAINS_CERT=$(echo "$UPLOAD_BODY"    | grep -o '"containsCert":[^,}]*'    | cut -d':' -f2 | tr -d ' ')
+  LICENSE_ACCEPTED=$(echo "$UPLOAD_BODY" | grep -o '"licenseAccepted":[^,}]*' | cut -d':' -f2 | tr -d ' ')
+  CERT_ACCEPTED=$(echo "$UPLOAD_BODY"    | grep -o '"certAccepted":[^,}]*'    | cut -d':' -f2 | tr -d ' ')
+
+  if [ -z "$MODULE_ID" ]; then
+    echo "  ✗ moduleId not found in upload response"
+    echo "  Response: $UPLOAD_BODY"
+    return 1
+  fi
+
+  echo "  Module ID       : $MODULE_ID"
+  echo "  containsEula    : $CONTAINS_EULA"
+  echo "  containsCert    : $CONTAINS_CERT"
+  echo "  licenseAccepted : $LICENSE_ACCEPTED"
+  echo "  certAccepted    : $CERT_ACCEPTED"
+
+  # ── Already installed check
+  if is_module_installed "$MODULE_ID"; then
+    echo "  ⏭ Already installed on gateway — skipping cert/eula/install"
+    return 0
+  fi
+  echo "  → Not yet installed, proceeding..."
+
+  # ── STEP 2: Accept Certificate (if needed)
+  if [ "$CONTAINS_CERT" = "true" ] && [ "$CERT_ACCEPTED" != "true" ]; then
+    echo "  [2/4] Accepting certificate..."
+    CERT_RESPONSE=$(curl -s -w "\n%{http_code}" \
+      -X POST "${GATEWAY_URL}/data/api/v1/modules/certificate?moduleId=${MODULE_ID}" \
+      -H "X-Ignition-API-Token: $API_KEY" \
+      -H "Content-Type: application/json" \
+      -H "Accept: application/json" \
+      -d '{"accepted": true}')
+
+    CERT_BODY=$(echo "$CERT_RESPONSE" | head -n -1)
+    CERT_CODE=$(echo "$CERT_RESPONSE" | tail -n 1)
+
+    if [ "$CERT_CODE" != "200" ]; then
+      echo "  ✗ Certificate acceptance failed (HTTP $CERT_CODE)"
+      echo "  Response: $CERT_BODY"
+      return 1
     fi
+    echo "  ✓ Certificate accepted (HTTP $CERT_CODE)"
+  else
+    echo "  [2/4] Certificate — skipping (containsCert=$CONTAINS_CERT, certAccepted=$CERT_ACCEPTED)"
   fi
+
+  # ── STEP 3: Accept EULA (if needed)
+  if [ "$CONTAINS_EULA" = "true" ] && [ "$LICENSE_ACCEPTED" != "true" ]; then
+    echo "  [3/4] Accepting EULA..."
+    EULA_RESPONSE=$(curl -s -w "\n%{http_code}" \
+      -X POST "${GATEWAY_URL}/data/api/v1/modules/eula?moduleId=${MODULE_ID}" \
+      -H "X-Ignition-API-Token: $API_KEY" \
+      -H "Content-Type: application/json" \
+      -H "Accept: application/json" \
+      -d '{"accepted": true}')
+
+    EULA_BODY=$(echo "$EULA_RESPONSE" | head -n -1)
+    EULA_CODE=$(echo "$EULA_RESPONSE" | tail -n 1)
+
+    if [ "$EULA_CODE" != "200" ]; then
+      echo "  ✗ EULA acceptance failed (HTTP $EULA_CODE)"
+      echo "  Response: $EULA_BODY"
+      return 1
+    fi
+    echo "  ✓ EULA accepted (HTTP $EULA_CODE)"
+  else
+    echo "  [3/4] EULA — skipping (containsEula=$CONTAINS_EULA, licenseAccepted=$LICENSE_ACCEPTED)"
+  fi
+
+  # ── STEP 4: Install
+  echo "  [4/4] Installing..."
+  INSTALL_RESPONSE=$(curl -s -w "\n%{http_code}" \
+    -X POST "${GATEWAY_URL}/data/api/v1/modules/install?moduleId=${MODULE_ID}" \
+    -H "X-Ignition-API-Token: $API_KEY" \
+    -H "Content-Type: application/json" \
+    -H "Accept: application/json")
+
+  INSTALL_BODY=$(echo "$INSTALL_RESPONSE" | head -n -1)
+  INSTALL_CODE=$(echo "$INSTALL_RESPONSE" | tail -n 1)
+
+  if [ "$INSTALL_CODE" != "200" ]; then
+    echo "  ✗ Install failed (HTTP $INSTALL_CODE)"
+    echo "  Response: $INSTALL_BODY"
+    return 1
+  fi
+
+  echo "  ✓ $filename installed! (HTTP $INSTALL_CODE)"
+  return 0
+}
+
+# ══════════════════════════════════════════════════
+# MAIN LOOP
+# ══════════════════════════════════════════════════
+SUCCESS=0
+SKIPPED=0
+FAILED=0
+FAILED_LIST=()
+
+for modl_file in "$MODULES_SOURCE"/*.modl "$MODULES_SOURCE"/*.jar; do
+  [ -f "$modl_file" ] || continue
+
+  # result jaanne ke liye flag use karte hain
+  BEFORE_SKIP_CHECK="not_installed"
+  MODULE_ID_CHECK=$(curl -s \
+    -X POST "${GATEWAY_URL}/data/api/v1/modules/upload?fileName=$(basename "$modl_file")" \
+    -H "X-Ignition-API-Token: $API_KEY" \
+    -H "Content-Type: application/octet-stream" \
+    --data-binary "@${modl_file}" 2>/dev/null | grep -o '"moduleId":"[^"]*"' | cut -d'"' -f4)
+
+  if [ -n "$MODULE_ID_CHECK" ] && is_module_installed "$MODULE_ID_CHECK"; then
+    BEFORE_SKIP_CHECK="already_installed"
+  fi
+
+  if install_module "$modl_file"; then
+    if [ "$BEFORE_SKIP_CHECK" = "already_installed" ]; then
+      SKIPPED=$((SKIPPED + 1))
+    else
+      SUCCESS=$((SUCCESS + 1))
+    fi
+  else
+    FAILED=$((FAILED + 1))
+    FAILED_LIST+=("$(basename "$modl_file")")
+  fi
+  sleep 2
+done
+
+# ══════════════════════════════════════════════════
+# SUMMARY
+# ══════════════════════════════════════════════════
+echo ""
+echo "=========================================="
+echo " Deployment Summary"
+echo "=========================================="
+echo " ✓ Installed : $SUCCESS"
+echo " ⏭ Skipped  : $SKIPPED (already on gateway)"
+echo " ✗ Failed    : $FAILED"
+
+if [ ${#FAILED_LIST[@]} -gt 0 ]; then
+  echo ""
+  echo " Failed modules:"
+  for f in "${FAILED_LIST[@]}"; do
+    echo "   - $f"
+  done
+  echo ""
+  echo " ⚠ Check logs above for error details"
+  exit 1
 fi
 
 echo ""
+echo " ✅ All modules processed successfully!"
+echo " ⚠  No gateway restart needed!"
 echo "=========================================="
-echo "✓ Project deployed successfully!"
-echo "  Project:  $PROJECT_NAME"
-echo "  Location: $DEPLOY_DIR"
-echo "  Gateway:  ${GATEWAY_URL}/web/home"
-echo "=========================================="
+exit 0
