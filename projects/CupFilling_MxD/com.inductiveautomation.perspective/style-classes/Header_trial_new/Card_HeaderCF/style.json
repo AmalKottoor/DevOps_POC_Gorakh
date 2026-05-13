@@ -1,0 +1,11 @@
+{
+  "base": {
+    "style": {
+      "fontSize": "0.6vw",
+      "fontWeight": "bolder",
+      "lineHeight": "0.2vw",
+      "textAlign": "left",
+      "fill": "#FFFFFF"
+    }
+  }
+}

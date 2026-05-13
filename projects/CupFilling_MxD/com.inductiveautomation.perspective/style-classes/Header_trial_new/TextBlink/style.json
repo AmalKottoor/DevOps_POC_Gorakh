@@ -1,0 +1,21 @@
+{
+  "base": {
+    "style": {}
+  },
+  "variants": [
+    {
+      "pseudo": "active",
+      "animation": {
+        "duration": "1s",
+        "keyframes": {
+          "0%": {
+            "color": "#C0C0C0"
+          },
+          "100%": {
+            "color": "#000000"
+          }
+        }
+      }
+    }
+  ]
+}
