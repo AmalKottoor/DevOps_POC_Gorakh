@@ -39,7 +39,6 @@ fi
 
 # ─── Read config values ───────────────────────────────────────────────────────
 DEPLOY_ROOT=$(grep "^deploy_root:" "$CONFIG_FILE" | sed 's/^deploy_root:[[:space:]]*//' | tr -d '"')
-TAGS_ROOT=$(grep "^tags_root:"    "$CONFIG_FILE" | sed 's/^tags_root:[[:space:]]*//'    | tr -d '"')
 GATEWAY_URL_FROM_CONFIG=$(grep "url:" "$CONFIG_FILE" | head -1 | awk '{print $2}')
 API_KEY_FROM_CONFIG=$(grep "api_key:" "$CONFIG_FILE" | head -1 | awk '{print $2}')
 
@@ -50,10 +49,8 @@ convert_path() {
 }
 
 DEPLOY_ROOT=$(convert_path "$DEPLOY_ROOT")
-TAGS_ROOT=$(convert_path "$TAGS_ROOT")
 
 echo "DEBUG deploy_root (converted): '$DEPLOY_ROOT'"
-echo "DEBUG tags_root   (converted): '$TAGS_ROOT'"
 
 # ─── Resolve credentials ──────────────────────────────────────────────────────
 GATEWAY_URL="$(eval echo \$${ENV_VAR_PREFIX}_GATEWAY_URL)"
@@ -160,89 +157,6 @@ echo "DEBUG final deploy_dir contents:"
 ls -1 "$DEPLOY_DIR"
 
 if [ "$IS_ZIP" = true ]; then rm -rf "$TEMP_DIR"; fi
-
-# ─── Tags deploy ──────────────────────────────────────────────────────────────
-TAGS_SOURCE="$DEPLOY_DIR/ignition/tags/tags.json"
-RESOURCE_SOURCE="$DEPLOY_DIR/ignition/tags/unary-resource.json"
-
-echo ""
-echo "DEBUG tags_source: '$TAGS_SOURCE'"
-echo "DEBUG tags_source exists: $([ -f "$TAGS_SOURCE" ] && echo YES || echo NO)"
-
-if [ -z "$TAGS_ROOT" ]; then
-  TAGS_ROOT="$DEPLOY_ROOT/$PROJECT_NAME/ignition/tags"
-  echo "  ℹ tags_root was empty — auto-built: $TAGS_ROOT"
-fi
-
-echo "DEBUG tags_root final: '$TAGS_ROOT'"
-
-if [ -f "$TAGS_SOURCE" ]; then
-  echo ""
-  echo "Deploying tags to: $TAGS_ROOT"
-  mkdir -p "$TAGS_ROOT"
-
-  cp "$TAGS_SOURCE" "$TAGS_ROOT/tags.json"
-  echo "  ✓ tags.json copied to: $TAGS_ROOT"
-
-  if [ -f "$RESOURCE_SOURCE" ]; then
-    cp "$RESOURCE_SOURCE" "$TAGS_ROOT/unary-resource.json"
-    echo "  ✓ unary-resource.json copied"
-  else
-    cat > "$TAGS_ROOT/unary-resource.json" << 'EOF'
-{
-  "scope": "G",
-  "version": 1,
-  "restricted": false,
-  "overridable": true,
-  "files": ["tags.json"],
-  "attributes": { "config": {} }
-}
-EOF
-    echo "  ✓ unary-resource.json created (default)"
-  fi
-
-  echo ""
-  echo "Reloading tags..."
-  TAGS_RELOAD_SUCCESS=false
-
-  if [ -n "$API_KEY" ]; then
-    echo "  - Trying scan API..."
-    TAGS_SCAN_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
-      -H "X-Ignition-API-Token: $API_KEY" \
-      -X POST "${GATEWAY_URL}/data/api/v1/scan/config")
-
-    if [ "$TAGS_SCAN_CODE" = "200" ]; then
-      echo "  ✓ Tags reloaded via scan API (HTTP 200)"
-      TAGS_RELOAD_SUCCESS=true
-    else
-      echo "  ⚠ Scan API failed (HTTP $TAGS_SCAN_CODE) — trying WebDev fallback..."
-    fi
-  fi
-
-  if [ "$TAGS_RELOAD_SUCCESS" = false ]; then
-    echo "  - Trying WebDev reload..."
-    if [ -z "$GATEWAY_USER" ] || [ -z "$GATEWAY_PASS" ]; then
-      echo "  ⚠ GATEWAY_USER or GATEWAY_PASS not set — skipping WebDev reload"
-    else
-      TAGS_RELOAD_CODE=$(curl -s -o /tmp/tags_reload_response.txt -w "%{http_code}" \
-        -u "${GATEWAY_USER}:${GATEWAY_PASS}" \
-        -X GET \
-        "${GATEWAY_URL}/system/webdev/${PROJECT_NAME}/api/reloadTags")
-
-      if [ "$TAGS_RELOAD_CODE" = "200" ]; then
-        echo "  ✓ Tags reloaded via WebDev (HTTP 200)"
-        TAGS_RELOAD_SUCCESS=true
-      else
-        TAGS_RESPONSE_BODY=$(cat /tmp/tags_reload_response.txt 2>/dev/null || echo "no response")
-        echo "  ⚠ WebDev reload failed (HTTP $TAGS_RELOAD_CODE): $TAGS_RESPONSE_BODY"
-        echo "  ⚠ tags.json copied — Ignition will auto-detect changes shortly"
-      fi
-    fi
-  fi
-
-else
-  echo "  ℹ No tags.json found at: $TAGS_SOURCE — skipping tags deploy"
-fi
 
 # ─── Ignition ko process karne ka time do ────────────────────────────────────
 echo ""
