@@ -53,18 +53,7 @@ jobs:
           fi
           ls -lh build/
 
-      - name: Upload Build Artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: staging-artifacts-${{ github.sha }}
-          if-no-files-found: error
-          path: |
-            build/
-            scripts/
-            config/
-            projects/
-            migrations/
-            third-party-modules/
+      # Upload Build Artifacts step REMOVED — prevents storage quota issues
 
   test-pylib:
     name: Test Python Libraries
@@ -98,11 +87,7 @@ jobs:
       - name: Pull LFS files
         run: git lfs pull
 
-      - name: Download Build Artifacts
-        uses: actions/download-artifact@v4
-        with:
-          name: staging-artifacts-${{ github.sha }}
-          path: ./artifacts
+      # Download Build Artifacts step REMOVED — code already available via checkout above
 
       - name: Debug Tags and Paths
         shell: powershell
