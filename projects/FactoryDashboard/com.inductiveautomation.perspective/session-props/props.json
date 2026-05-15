@@ -60,7 +60,15 @@
     "props.offline.lastSynced": {
       "access": "SYSTEM",
       "persistent": false
+    },
+    "props.deployment.check": {
+      "access": "PUBLIC",
+      "persistent": true
     }
   },
-  "props": {}
+  "props": {
+    "deployment": {
+      "check": false
+    }
+  }
 }
