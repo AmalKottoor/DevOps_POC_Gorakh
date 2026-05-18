@@ -1,0 +1,18 @@
+# Ignition Linux/Ubuntu Server Environment Config
+# Target: 172.16.3.173:8088 (Ignition standard 8.3.6)
+# Installation type: Native Ubuntu (not Docker)
+
+url: ""           # Set via LINUX_GATEWAY_URL secret
+api_key: ""       # Set via LINUX_GATEWAY_API_KEY secret
+
+# Native Ubuntu install paths (from official Ignition docs)
+deploy_root:  /usr/local/bin/ignition/data/projects
+tags_root:    /usr/local/bin/ignition/data/config/resources/core/ignition/tag-definition/default
+ignition_lib: /usr/local/bin/ignition/user-lib/jdbc
+
+# Database fallbacks — override via GitHub secrets
+db_host: localhost
+db_port: 5432
+db_name: ignition
+db_user: ignition
+db_pass: ""
