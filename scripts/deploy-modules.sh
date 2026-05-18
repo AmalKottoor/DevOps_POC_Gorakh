@@ -17,7 +17,7 @@ fi
 case "$ENVIRONMENT_INPUT" in
   local)            ENVIRONMENT="local";   ENV_VAR_PREFIX="LOCAL"   ;;
   dev|development)  ENVIRONMENT="dev";     ENV_VAR_PREFIX="DEV"     ;;
-  staging)          ENVIRONMENT="staging"; ENV_VAR_PREFIX="STAGE" ;;
+  staging)          ENVIRONMENT="staging"; ENV_VAR_PREFIX="STAGING" ;;
   prod|production)  ENVIRONMENT="prod";    ENV_VAR_PREFIX="PROD"    ;;
   *)
     echo "Error: Unknown environment: $ENVIRONMENT_INPUT"
