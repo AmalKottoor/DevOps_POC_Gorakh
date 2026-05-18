@@ -1,20 +1,18 @@
-name: Ignition CI/CD Pipeline
+name: Ignition Linux CI/CD Pipeline
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-cd-${{ github.ref }}
+  group: ci-cd-linux-${{ github.ref }}
   cancel-in-progress: true
 
 on:
   push:
     branches:
-      - local
       - linux
   pull_request:
     branches:
-      - local
       - linux
   workflow_dispatch:
 
@@ -24,7 +22,7 @@ env:
 jobs:
 
 # ============================================================
-# BUILD (COMMON)
+# BUILD
 # ============================================================
   build:
     name: Build and Validate
@@ -81,53 +79,11 @@ jobs:
           ./scripts/test-pylib.sh pylib/Mustry/Tests
 
 # ============================================================
-# DEPLOY - LOCAL (WINDOWS)
+# DEPLOY (LINUX ONLY)
 # ============================================================
-  deploy-local:
-    name: Deploy to Local (Windows)
-    runs-on: self-hosted
-    if: github.ref == 'refs/heads/local'
-    needs: [build, test-pylib]
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-        with:
-          lfs: false
-          fetch-depth: 0
-
-      # ✅ Fix Windows reserved filenames
-      - name: Fix invalid filenames
-        shell: powershell
-        run: |
-          Get-ChildItem -Recurse -Force | Where-Object {
-            $_.Name -match '^(con|prn|aux|nul)$'
-          } | Remove-Item -Force -Recurse -ErrorAction SilentlyContinue
-
-      # ✅ Deploy Projects
-      - name: Deploy Projects
-        shell: powershell
-        env:
-          LOCAL_GATEWAY_URL:     ${{ secrets.DEV_GATEWAY_URL }}
-          LOCAL_GATEWAY_API_KEY: ${{ secrets.DEV_GATEWAY_API_KEY }}
-        run: |
-          $projects = Get-ChildItem -Path '.\projects' -Directory
-
-          foreach ($project in $projects) {
-            $name = $project.Name
-            Write-Host "Deploying $name..."
-
-            $cmd = "LOCAL_GATEWAY_URL='$env:LOCAL_GATEWAY_URL' LOCAL_GATEWAY_API_KEY='$env:LOCAL_GATEWAY_API_KEY' ./scripts/deploy-project.sh local projects/$name"
-            & 'C:\Program Files\Git\bin\bash.exe' -c $cmd
-          }
-
-# ============================================================
-# DEPLOY - LINUX
-# ============================================================
-  deploy-linux:
+  deploy:
     name: Deploy to Linux Gateway
-    runs-on: self-hosted
-    if: github.ref == 'refs/heads/linux'
+    runs-on: self-hosted   # ✅ your Linux runner
     needs: [build, test-pylib]
 
     steps:
@@ -137,13 +93,13 @@ jobs:
           lfs: false
           fetch-depth: 0
 
-      # ✅ DB Migration (Linux)
+      # ✅ DB MIGRATIONS (Linux only)
       - name: Run DB Migrations
         continue-on-error: true
         env:
           PGPASSWORD: ${{ secrets.DB_PASSWORD }}
         run: |
-          echo "Running migrations..."
+          echo "Running DB migrations..."
 
           psql -h ${{ secrets.DB_HOST }} \
                -p ${{ secrets.DB_PORT }} \
@@ -173,6 +129,8 @@ jobs:
             fi
           done
 
+          echo "Migrations completed"
+
       # ✅ Deploy Projects
       - name: Deploy Projects
         env:
@@ -180,6 +138,11 @@ jobs:
           LINUX_GATEWAY_API_KEY: ${{ secrets.DEV_GATEWAY_API_KEY }}
         run: |
           chmod +x ./scripts/deploy-project.sh
+
+          if [ ! -d "projects" ]; then
+            echo "No projects folder"
+            exit 1
+          fi
 
           for project in projects/*/; do
             name=$(basename "$project")
@@ -189,6 +152,8 @@ jobs:
             LINUX_GATEWAY_URL="$LINUX_GATEWAY_URL" \
             LINUX_GATEWAY_API_KEY="$LINUX_GATEWAY_API_KEY" \
             ./scripts/deploy-project.sh linux "$project"
+
+            echo "DONE: $name"
           done
 
       # ✅ Deploy Modules
@@ -202,3 +167,5 @@ jobs:
           LINUX_GATEWAY_URL="$LINUX_GATEWAY_URL" \
           LINUX_GATEWAY_API_KEY="$LINUX_GATEWAY_API_KEY" \
           ./scripts/deploy-modules.sh linux
+
+          echo "Modules deployed"
