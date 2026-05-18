@@ -1,39 +1,75 @@
-# GitHub Actions CI/CD Pipeline for Ignition 8.3
-# Local Pipeline - triggers on local branch
-name: Local Pipeline
+# GitHub Actions CI/CD Pipeline — Ignition 8.3 Linux/Ubuntu Server
+# Target: 172.16.3.173:8088 (Ignition standard 8.3.6)
+# Runner: self-hosted Linux runner on the Ubuntu server
+#
+# ============================================================
+# WHAT THIS PIPELINE DOES:
+#   ✅ Triggers on push/PR to 'linux' branch
+#   ✅ Validates project names and structure
+#   ✅ Packages Ignition projects
+#   ✅ Tests Python libraries (pylib)
+#   ✅ Runs DB migrations (tables)
+#   ✅ Deploys JAR/JDBC drivers + configures DB connection
+#   ✅ Deploys Ignition projects to gateway
+#   ✅ Deploys third-party modules (.modl)
+#
+# REQUIRED SECRETS (Settings → Secrets → Actions):
+#   LINUX_GATEWAY_URL      → http://172.16.3.173:8088
+#   LINUX_GATEWAY_API_KEY  → value of Linux_Gateway_key
+#   LINUX_GATEWAY_USER     → admin
+#   LINUX_GATEWAY_PASS     → admin password
+#   DB_HOST                → postgres host
+#   DB_PORT                → 5432
+#   DB_NAME                → ignition
+#   DB_USERNAME            → ignition
+#   DB_PASSWORD            → postgres password
+# ============================================================
+
+name: Linux Server Pipeline
+
 permissions:
   contents: read
+
 concurrency:
   group: ci-cd-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
+
 on:
   push:
     branches:
-      - local
+      - linux          # dedicated branch for Linux server
   pull_request:
     branches:
-      - local
-  workflow_dispatch:
+      - linux
+  workflow_dispatch:   # manual trigger from GitHub UI
+
 env:
   BUILD_CONFIGURATION: Release
+
 jobs:
+
+  # ────────────────────────────────────────────────────────
+  # JOB 1: Build & Validate (runs on GitHub cloud runner)
+  # ────────────────────────────────────────────────────────
   build:
     name: Build and Validate
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+
       - name: Validate Project Names and Structure
         run: |
           chmod +x ./scripts/validate-names.sh
           ./scripts/validate-names.sh ./projects
+
       - name: Package All Projects
         run: |
           set -e
           echo "Packaging all Ignition projects..."
           mkdir -p build/
           if [ ! -d "projects" ] || [ -z "$(ls -A projects 2>/dev/null)" ]; then
-            echo "No projects found, creating marker file..."
+            echo "No projects found — creating marker file"
             echo "no-projects" > build/.no-projects
           else
             chmod +x ./scripts/package-project.sh
@@ -45,174 +81,150 @@ jobs:
             done
           fi
           ls -lh build/
-      - name: Upload Build Artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: local-artifacts-${{ github.sha }}
-          if-no-files-found: error
-          path: |
-            build/
-            scripts/
-            config/
-            projects/
-            migrations/
-            third-party-modules/
+
+  # ────────────────────────────────────────────────────────
+  # JOB 2: Test Python Libraries (runs on GitHub cloud runner)
+  # ────────────────────────────────────────────────────────
   test-pylib:
     name: Test Python Libraries
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
-      - name: Set up Python
+
+      - name: Set up Python 3.11
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+
       - name: Run pylib tests
         run: |
           chmod +x ./scripts/test-pylib.sh
           ./scripts/test-pylib.sh pylib/Mustry/Tests
-  deploy-local:
-    name: Deploy to Local
-    runs-on: self-hosted
+
+  # ────────────────────────────────────────────────────────
+  # JOB 3: Deploy (runs on self-hosted Ubuntu server)
+  # Needs both build + test-pylib to pass first
+  # ────────────────────────────────────────────────────────
+  deploy-linux:
+    name: Deploy to Linux Server
+    runs-on: [self-hosted, linux]    # your Ubuntu runner at 172.16.3.173
     needs: [build, test-pylib]
     environment:
-      name: development
+      name: linux-server
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
-
-      - name: Download Build Artifacts
-        uses: actions/download-artifact@v4
         with:
-          name: local-artifacts-${{ github.sha }}
-          path: ./artifacts
+          lfs: true
+          fetch-depth: 0
 
+      - name: Pull LFS files
+        run: git lfs pull
+
+      # ── STEP 1: DB Migrations (tables only — already in pipeline)
       - name: Run Database Migrations
-        shell: powershell
         continue-on-error: true
-        run: |
-          $ErrorActionPreference = "Continue"
-          Write-Host "Running Database Migrations..."
-          $psql = "C:\tools\psql.exe"
-          if (-not (Test-Path $psql)) {
-            Write-Host "WARNING: psql not found - skipping"
-            exit 0
-          }
-          $env:PGPASSWORD = "${{ secrets.DB_PASSWORD }}"
-          $h = "${{ secrets.DB_HOST }}"
-          $p = "${{ secrets.DB_PORT }}"
-          $U = "${{ secrets.DB_USERNAME }}"
-          $d = "${{ secrets.DB_NAME }}"
-          & $psql --version
-          & $psql -h $h -p $p -U $U -d $d -c 'CREATE EXTENSION IF NOT EXISTS "uuid-ossp";' 2>&1 | Out-Null
-          & $psql -h $h -p $p -U $U -d $d -c 'CREATE SCHEMA IF NOT EXISTS app;' 2>&1 | Out-Null
-          & $psql -h $h -p $p -U $U -d $d -c 'CREATE TABLE IF NOT EXISTS app.migrations (id SERIAL PRIMARY KEY, filename VARCHAR(255) UNIQUE NOT NULL, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);' 2>&1 | Out-Null
-          $migrations = Get-ChildItem -Path "migrations" -Filter "*.up.sql" -ErrorAction SilentlyContinue | Sort-Object Name
-          if ($null -eq $migrations -or $migrations.Count -eq 0) {
-            Write-Host "No migration files found"
-          } else {
-            foreach ($migration in $migrations) {
-              $filename = $migration.Name
-              $applied = & $psql -h $h -p $p -U $U -d $d -t -c "SELECT COUNT(*) FROM app.migrations WHERE filename='$filename'" 2>&1
-              if ($null -eq $applied -or $applied -eq "") { $applied = "0" }
-              $applied = $applied.ToString().Trim()
-              if ($applied -eq "1") {
-                Write-Host "Skipping $filename"
-              } else {
-                Write-Host "Running $filename..."
-                & $psql -h $h -p $p -U $U -d $d -f "migrations/$filename" 2>&1
-                & $psql -h $h -p $p -U $U -d $d -c "INSERT INTO app.migrations (filename) VALUES ('$filename') ON CONFLICT DO NOTHING;" 2>&1 | Out-Null
-                Write-Host "Completed: $filename"
-              }
-            }
-          }
-          Write-Host "Migrations Done!"
-          exit 0
-
-      - name: Deploy Modules to Gateway
-        shell: powershell
-        continue-on-error: true
-        run: |
-          Write-Host "========================================"
-          Write-Host "Deploying Modules..."
-          Write-Host "========================================"
-
-          $modulesDir = "C:\Program Files\Inductive Automation\Ignition\user-lib\modules"
-          $ignitionData = "C:\Program Files\Inductive Automation\Ignition\data"
-
-          # Find source folder
-          $sourceDir = $null
-          foreach ($path in @("third-party-modules", "artifacts/third-party-modules")) {
-            if (Test-Path $path) { $sourceDir = $path; break }
-          }
-
-          if ($null -eq $sourceDir) {
-            Write-Host "No modules folder - skipping"
-            exit 0
-          }
-
-          Write-Host "Source: $sourceDir"
-
-          # Step 1 - Copy modules.json to pre-trust certificates
-          $repoModulesJson = "$sourceDir/ignition-modules.json"
-          if (Test-Path $repoModulesJson) {
-            Write-Host "Copying ignition-modules.json..."
-            Copy-Item $repoModulesJson "$ignitionData\modules.json" -Force
-            Write-Host "Certificate trust applied!"
-          }
-
-          # Step 2 - Copy all .modl files
-          New-Item -ItemType Directory -Force -Path $modulesDir | Out-Null
-          $newModules = $false
-
-          Get-ChildItem "$sourceDir" -Filter "*.modl" | ForEach-Object {
-            $dest = Join-Path $modulesDir $_.Name
-            if (-not (Test-Path $dest)) {
-              Copy-Item $_.FullName $dest -Force
-              Write-Host "Copied: $($_.Name)"
-              $newModules = $true
-            } else {
-              Write-Host "Already exists: $($_.Name)"
-            }
-          }
-
-          # Step 3 - Restart if new modules copied
-          if ($newModules) {
-            Write-Host "Restarting Ignition..."
-            Restart-Service -Name "Ignition*" -Force -ErrorAction SilentlyContinue
-            Write-Host "Waiting 60 seconds..."
-            Start-Sleep -Seconds 60
-            Write-Host "Done!"
-          } else {
-            Write-Host "No new modules - skipping restart"
-          }
-
-          Write-Host "========================================"
-          Write-Host "Module deployment done!"
-          Write-Host "========================================"
-          exit 0
-
-      - name: Deploy to Local Gateway
-        shell: powershell
         env:
-          DEV_GATEWAY_URL:     ${{ secrets.DEV_GATEWAY_URL }}
-          DEV_GATEWAY_API_KEY: ${{ secrets.DEV_GATEWAY_API_KEY }}
-          DEV_GATEWAY_PASS:    ${{ secrets.DEV_GATEWAY_PASS }}
-          DEV_GATEWAY_USER:    ${{ secrets.DEV_GATEWAY_USER }}
+          PGPASSWORD: ${{ secrets.DB_PASSWORD }}
         run: |
-          $env:DEV_GATEWAY_URL     = "${{ secrets.DEV_GATEWAY_URL }}"
-          $env:DEV_GATEWAY_API_KEY = "${{ secrets.DEV_GATEWAY_API_KEY }}"
-          $env:DEV_GATEWAY_PASS    = "${{ secrets.DEV_GATEWAY_PASS }}"
-          $env:DEV_GATEWAY_USER    = "${{ secrets.DEV_GATEWAY_USER }}"
-          $projects = Get-ChildItem -Path '.\projects' -Directory
-          if ($projects.Count -eq 0) {
-            Write-Host "ERROR: No projects found"
+          set -e
+          echo "Running Database Migrations..."
+          if ! command -v psql &>/dev/null; then
+            echo "⚠ psql not found — skipping migrations"
+            exit 0
+          fi
+
+          H="${{ secrets.DB_HOST }}"
+          P="${{ secrets.DB_PORT }}"
+          U="${{ secrets.DB_USERNAME }}"
+          D="${{ secrets.DB_NAME }}"
+
+          psql -h "$H" -p "$P" -U "$U" -d "$D" \
+            -c 'CREATE EXTENSION IF NOT EXISTS "uuid-ossp";' 2>&1 | tail -1
+          psql -h "$H" -p "$P" -U "$U" -d "$D" \
+            -c 'CREATE SCHEMA IF NOT EXISTS app;' 2>&1 | tail -1
+          psql -h "$H" -p "$P" -U "$U" -d "$D" \
+            -c 'CREATE TABLE IF NOT EXISTS app.migrations (
+                  id SERIAL PRIMARY KEY,
+                  filename VARCHAR(255) UNIQUE NOT NULL,
+                  applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );' 2>&1 | tail -1
+
+          MIGRATIONS=$(find migrations -name "*.up.sql" 2>/dev/null | sort)
+          if [ -z "$MIGRATIONS" ]; then
+            echo "No migration files found"
+          else
+            while IFS= read -r migration; do
+              filename=$(basename "$migration")
+              applied=$(psql -h "$H" -p "$P" -U "$U" -d "$D" -t \
+                -c "SELECT COUNT(*) FROM app.migrations WHERE filename='$filename'" \
+                2>/dev/null | tr -d ' \n')
+              if [ "$applied" = "1" ]; then
+                echo "  ⏭ Skip: $filename"
+              else
+                echo "  → Running: $filename"
+                psql -h "$H" -p "$P" -U "$U" -d "$D" -f "$migration"
+                psql -h "$H" -p "$P" -U "$U" -d "$D" \
+                  -c "INSERT INTO app.migrations (filename) VALUES ('$filename') ON CONFLICT DO NOTHING;" \
+                  2>&1 | tail -1
+                echo "  ✓ Done: $filename"
+              fi
+            done <<< "$MIGRATIONS"
+          fi
+          echo "✅ Migrations complete"
+
+      # ── STEP 2: JAR Files + DB Connection in Ignition
+      - name: Configure Ignition (JAR Files + DB Connection)
+        continue-on-error: true
+        env:
+          LINUX_GATEWAY_URL:     ${{ secrets.LINUX_GATEWAY_URL }}
+          LINUX_GATEWAY_API_KEY: ${{ secrets.LINUX_GATEWAY_API_KEY }}
+          DB_HOST:               ${{ secrets.DB_HOST }}
+          DB_PORT:               ${{ secrets.DB_PORT }}
+          DB_NAME:               ${{ secrets.DB_NAME }}
+          DB_USERNAME:           ${{ secrets.DB_USERNAME }}
+          DB_PASSWORD:           ${{ secrets.DB_PASSWORD }}
+        run: |
+          chmod +x ./scripts/configure-ignition-linux.sh
+          ./scripts/configure-ignition-linux.sh
+
+      # ── STEP 3: Deploy Ignition Projects
+      - name: Deploy Projects to Linux Gateway
+        env:
+          LINUX_GATEWAY_URL:     ${{ secrets.LINUX_GATEWAY_URL }}
+          LINUX_GATEWAY_API_KEY: ${{ secrets.LINUX_GATEWAY_API_KEY }}
+          LINUX_GATEWAY_PASS:    ${{ secrets.LINUX_GATEWAY_PASS }}
+          LINUX_GATEWAY_USER:    ${{ secrets.LINUX_GATEWAY_USER }}
+        run: |
+          set -e
+          chmod +x ./scripts/deploy-project.sh
+
+          projects=$(find projects -mindepth 1 -maxdepth 1 -type d 2>/dev/null)
+          if [ -z "$projects" ]; then
+            echo "ERROR: No projects found in ./projects"
             exit 1
-          }
-          foreach ($project in $projects) {
-            $projectName = $project.Name
-            Write-Host "Deploying $projectName to Local"
-            $bashCmd = "LOCAL_GATEWAY_URL='$env:DEV_GATEWAY_URL' LOCAL_GATEWAY_API_KEY='$env:DEV_GATEWAY_API_KEY' LOCAL_GATEWAY_PASS='$env:DEV_GATEWAY_PASS' LOCAL_GATEWAY_USER='$env:DEV_GATEWAY_USER' ./scripts/deploy-project.sh local projects/$projectName"
-            & 'C:\Program Files\Git\bin\bash.exe' -c $bashCmd
-            Write-Host "DONE: $projectName deployed to Local"
-          }
+          fi
+
+          while IFS= read -r dir; do
+            projectName=$(basename "$dir")
+            echo "Deploying $projectName to Linux gateway..."
+            LINUX_GATEWAY_URL="${{ secrets.LINUX_GATEWAY_URL }}" \
+            LINUX_GATEWAY_API_KEY="${{ secrets.LINUX_GATEWAY_API_KEY }}" \
+            LINUX_GATEWAY_PASS="${{ secrets.LINUX_GATEWAY_PASS }}" \
+            LINUX_GATEWAY_USER="${{ secrets.LINUX_GATEWAY_USER }}" \
+            ./scripts/deploy-project.sh linux-server "projects/$projectName"
+            echo "✓ DONE: $projectName"
+          done <<< "$projects"
+
+      # ── STEP 4: Deploy Third-Party Modules
+      - name: Deploy Modules to Linux Gateway
+        env:
+          LINUX_GATEWAY_URL:     ${{ secrets.LINUX_GATEWAY_URL }}
+          LINUX_GATEWAY_API_KEY: ${{ secrets.LINUX_GATEWAY_API_KEY }}
+        run: |
+          chmod +x ./scripts/deploy-modules.sh
+          LINUX_GATEWAY_URL="${{ secrets.LINUX_GATEWAY_URL }}" \
+          LINUX_GATEWAY_API_KEY="${{ secrets.LINUX_GATEWAY_API_KEY }}" \
+          ./scripts/deploy-modules.sh linux-server
