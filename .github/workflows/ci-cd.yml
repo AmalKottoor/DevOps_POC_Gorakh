@@ -29,7 +29,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout code
+      - name: Checkout repository
         uses: actions/checkout@v4
         with:
           lfs: false
@@ -64,7 +64,8 @@ jobs:
     needs: build
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
         with:
           lfs: false
 
@@ -83,89 +84,65 @@ jobs:
 # ============================================================
   deploy:
     name: Deploy to Linux Gateway
-    runs-on: self-hosted   # ✅ your Linux runner
+    runs-on: ubuntu-latest   # ✅ ensures NO Windows issue
     needs: [build, test-pylib]
 
     steps:
-      - name: Checkout code
+      - name: Checkout repository
         uses: actions/checkout@v4
         with:
           lfs: false
           fetch-depth: 0
 
-      # ✅ DB MIGRATIONS (Linux only)
-      - name: Run DB Migrations
-        continue-on-error: true
-        env:
-          PGPASSWORD: ${{ secrets.DB_PASSWORD }}
+      # ✅ Install required tools
+      - name: Install dependencies
         run: |
-          echo "Running DB migrations..."
-
-          psql -h ${{ secrets.DB_HOST }} \
-               -p ${{ secrets.DB_PORT }} \
-               -U ${{ secrets.DB_USERNAME }} \
-               -d ${{ secrets.DB_NAME }} \
-               -c 'CREATE SCHEMA IF NOT EXISTS app;'
-
-          for file in migrations/*.up.sql; do
-            [ -e "$file" ] || continue
-            fname=$(basename "$file")
-
-            applied=$(psql -h ${{ secrets.DB_HOST }} \
-              -p ${{ secrets.DB_PORT }} \
-              -U ${{ secrets.DB_USERNAME }} \
-              -d ${{ secrets.DB_NAME }} \
-              -t -c "SELECT COUNT(*) FROM app.migrations WHERE filename='$fname';")
-
-            if [[ "$applied" == "1" ]]; then
-              echo "Skipping $fname"
-            else
-              echo "Running $fname"
-              psql -h ${{ secrets.DB_HOST }} \
-                   -p ${{ secrets.DB_PORT }} \
-                   -U ${{ secrets.DB_USERNAME }} \
-                   -d ${{ secrets.DB_NAME }} \
-                   -f "$file"
-            fi
-          done
-
-          echo "Migrations completed"
+          sudo apt-get update
+          sudo apt-get install -y curl unzip
 
       # ✅ Deploy Projects
       - name: Deploy Projects
         env:
-          LINUX_GATEWAY_URL:     ${{ secrets.DEV_GATEWAY_URL }}
-          LINUX_GATEWAY_API_KEY: ${{ secrets.DEV_GATEWAY_API_KEY }}
+          LINUX_GATEWAY_URL:     ${{ secrets.LINUX_GATEWAY_URL }}
+          LINUX_GATEWAY_API_KEY: ${{ secrets.LINUX_GATEWAY_API_KEY }}
+          LINUX_GATEWAY_USER:    ${{ secrets.LINUX_GATEWAY_USER }}
+          LINUX_GATEWAY_PASS:    ${{ secrets.LINUX_GATEWAY_PASS }}
         run: |
           chmod +x ./scripts/deploy-project.sh
 
           if [ ! -d "projects" ]; then
-            echo "No projects folder"
+            echo "No projects directory found"
             exit 1
           fi
 
           for project in projects/*/; do
             name=$(basename "$project")
 
-            echo "Deploying $name..."
+            echo "================================="
+            echo "Deploying project: $name"
+            echo "================================="
 
             LINUX_GATEWAY_URL="$LINUX_GATEWAY_URL" \
             LINUX_GATEWAY_API_KEY="$LINUX_GATEWAY_API_KEY" \
+            LINUX_GATEWAY_USER="$LINUX_GATEWAY_USER" \
+            LINUX_GATEWAY_PASS="$LINUX_GATEWAY_PASS" \
             ./scripts/deploy-project.sh linux "$project"
 
-            echo "DONE: $name"
+            echo "✅ Completed: $name"
           done
 
       # ✅ Deploy Modules
       - name: Deploy Modules
         env:
-          LINUX_GATEWAY_URL:     ${{ secrets.DEV_GATEWAY_URL }}
-          LINUX_GATEWAY_API_KEY: ${{ secrets.DEV_GATEWAY_API_KEY }}
+          LINUX_GATEWAY_URL:     ${{ secrets.LINUX_GATEWAY_URL }}
+          LINUX_GATEWAY_API_KEY: ${{ secrets.LINUX_GATEWAY_API_KEY }}
         run: |
           chmod +x ./scripts/deploy-modules.sh
+
+          echo "Deploying modules..."
 
           LINUX_GATEWAY_URL="$LINUX_GATEWAY_URL" \
           LINUX_GATEWAY_API_KEY="$LINUX_GATEWAY_API_KEY" \
           ./scripts/deploy-modules.sh linux
 
-          echo "Modules deployed"
+          echo "✅ Modules deployed"
