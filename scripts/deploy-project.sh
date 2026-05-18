@@ -1,178 +1,162 @@
 #!/bin/bash
 set -e
 
-# Deploy Individual Ignition Project
-# Usage: ./scripts/deploy-project.sh <environment> <project_zip_file|project_directory>
+# Usage:
+# ./deploy-project.sh <environment> <source> [branch(optional)]
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
+
 ENVIRONMENT_INPUT=$1
 PROJECT_SOURCE=$2
+USER_BRANCH=$3
 
 if [ -z "$ENVIRONMENT_INPUT" ] || [ -z "$PROJECT_SOURCE" ]; then
   echo "Error: Missing required arguments"
-  echo "Usage: ./scripts/deploy-project.sh <environment> <project_zip_file|project_directory>"
   exit 1
 fi
 
+# ------------------------------------------
+# Environment Mapping
+# ------------------------------------------
 case "$ENVIRONMENT_INPUT" in
   local)
     ENVIRONMENT="local"
     ENV_VAR_PREFIX="LOCAL"
+    DEFAULT_BRANCH="local"
     ;;
   dev|development)
     ENVIRONMENT="dev"
     ENV_VAR_PREFIX="DEV"
+    DEFAULT_BRANCH="develop"
     ;;
   staging)
     ENVIRONMENT="staging"
     ENV_VAR_PREFIX="STAGING"
+    DEFAULT_BRANCH="staging"
     ;;
   prod|production)
     ENVIRONMENT="prod"
     ENV_VAR_PREFIX="PROD"
+    DEFAULT_BRANCH="main"
+    ;;
+  linux)   #  your branch support
+    ENVIRONMENT="linux"
+    ENV_VAR_PREFIX="LINUX"
+    DEFAULT_BRANCH="linux"
     ;;
   *)
-    echo "Error: Unknown environment: $ENVIRONMENT_INPUT"
-    echo "Available environments: local, dev, staging, prod"
+    echo "Unknown environment: $ENVIRONMENT_INPUT"
     exit 1
     ;;
 esac
 
-# Check if source is zip file or directory
-IS_ZIP=false
-if [ -f "$PROJECT_SOURCE" ] && [[ "$PROJECT_SOURCE" == *.zip ]]; then
-  IS_ZIP=true
-elif [ ! -d "$PROJECT_SOURCE" ]; then
-  echo "Error: Project source not found: $PROJECT_SOURCE"
-  exit 1
-fi
+GIT_BRANCH="${USER_BRANCH:-$DEFAULT_BRANCH}"
 
 CONFIG_FILE="$PROJECT_ROOT/config/environments/${ENVIRONMENT}.yaml"
 
 if [ ! -f "$CONFIG_FILE" ]; then
-  echo "Error: Configuration file not found: $CONFIG_FILE"
+  echo "Config not found: $CONFIG_FILE"
   exit 1
 fi
 
-# Parse configuration
+# ------------------------------------------
+# Load config
+# ------------------------------------------
 DEPLOY_ROOT=$(grep "^deploy_root:" "$CONFIG_FILE" | awk '{print $2}' | tr -d '"')
-GATEWAY_URL_FROM_CONFIG=$(grep "url:" "$CONFIG_FILE" | head -1 | awk '{print $2}')
-API_KEY_FROM_CONFIG=$(grep "api_key:" "$CONFIG_FILE" | head -1 | awk '{print $2}')
+GATEWAY_URL=$(grep "url:" "$CONFIG_FILE" | head -1 | awk '{print $2}')
+API_KEY=$(grep "api_key:" "$CONFIG_FILE" | head -1 | awk '{print $2}')
 
-GATEWAY_URL_ENV_VAR="${ENV_VAR_PREFIX}_GATEWAY_URL"
-GATEWAY_API_KEY_ENV_VAR="${ENV_VAR_PREFIX}_GATEWAY_API_KEY"
-GATEWAY_URL="$(eval echo \$${GATEWAY_URL_ENV_VAR})"
-API_KEY="$(eval echo \$${GATEWAY_API_KEY_ENV_VAR})"
+DEPLOY_TARGET="${DEPLOY_ROOT:-$PROJECT_ROOT}"
 
-if [ -z "$GATEWAY_URL" ]; then
-  GATEWAY_URL="$GATEWAY_URL_FROM_CONFIG"
-fi
-if [ -z "$API_KEY" ]; then
-  API_KEY="$API_KEY_FROM_CONFIG"
-fi
+# ------------------------------------------
+# Detect source
+# ------------------------------------------
+IS_GIT=false
+IS_ZIP=false
 
-# Use deploy_root if specified, otherwise use PROJECT_ROOT
-if [ -n "$DEPLOY_ROOT" ]; then
-  DEPLOY_TARGET="$DEPLOY_ROOT"
-else
-  DEPLOY_TARGET="$PROJECT_ROOT"
+if [[ "$PROJECT_SOURCE" == *.git ]]; then
+  IS_GIT=true
+elif [[ "$PROJECT_SOURCE" == *.zip ]]; then
+  IS_ZIP=true
 fi
 
-# Determine project name and prepare source
-if [ "$IS_ZIP" = true ]; then
+TEMP_DIR=""
+# ------------------------------------------
+# Source handling
+# ------------------------------------------
+if [ "$IS_GIT" = true ]; then
+  TEMP_DIR=$(mktemp -d)
+
+  echo "Cloning repo..."
+  git clone --quiet "$PROJECT_SOURCE" "$TEMP_DIR"
+
+  echo "Checking out branch: $GIT_BRANCH"
+  cd "$TEMP_DIR"
+  git checkout "$GIT_BRANCH"
+  cd - > /dev/null
+
+  SOURCE_DIR="$TEMP_DIR"
+  PROJECT_NAME=$(basename "$PROJECT_SOURCE" .git)
+
+elif [ "$IS_ZIP" = true ]; then
   TEMP_DIR=$(mktemp -d)
   unzip -q "$PROJECT_SOURCE" -d "$TEMP_DIR"
+
   SOURCE_DIR="$TEMP_DIR"
-  ZIP_BASENAME=$(basename "$PROJECT_SOURCE" .zip)
-  PROJECT_NAME=$(echo "$ZIP_BASENAME" | sed -E 's/-+[v]?[0-9]+\.[0-9]+\.[0-9]+(-[a-f0-9]+)?$//' | sed -E 's/-+[a-f0-9]{7,}$//')
-  if [ -z "$PROJECT_NAME" ] || [ "$PROJECT_NAME" = "$ZIP_BASENAME" ]; then
-    PROJECT_NAME="$ZIP_BASENAME"
-  fi
+  PROJECT_NAME=$(basename "$PROJECT_SOURCE" .zip)
+
 else
-  PROJECT_NAME=$(basename "$PROJECT_SOURCE")
   SOURCE_DIR="$PROJECT_SOURCE"
+  PROJECT_NAME=$(basename "$PROJECT_SOURCE")
 fi
 
-echo "=========================================="
-echo "Deploying Project: $PROJECT_NAME"
-echo "Environment: $ENVIRONMENT"
-echo "=========================================="
-
-# Deploy directory — directly inside deploy_root
 DEPLOY_DIR="$DEPLOY_TARGET/$PROJECT_NAME"
 
-echo "Deploying to: $DEPLOY_DIR"
+# ------------------------------------------
+# Deploy
+# ------------------------------------------
+echo "==========================================="
+echo "Project: $PROJECT_NAME"
+echo "Environment: $ENVIRONMENT"
+echo "Branch: $GIT_BRANCH"
+echo "==========================================="
 
-# Create directory if it doesn't exist
+rm -rf "$DEPLOY_DIR"
 mkdir -p "$(dirname "$DEPLOY_DIR")"
 
-# Remove existing project if it exists
-if [ -d "$DEPLOY_DIR" ]; then
-  echo "Removing existing project..."
-  rm -rf "$DEPLOY_DIR"
-fi
-
-# Copy project files
-echo "Copying project files..."
 cp -r "$SOURCE_DIR" "$DEPLOY_DIR"
 
-# Clean up temp directory if we extracted a zip
-if [ "$IS_ZIP" = true ]; then
-  rm -rf "$TEMP_DIR"
-fi
+[ -n "$TEMP_DIR" ] && rm -rf "$TEMP_DIR"
 
-# Function to trigger Ignition scans
-trigger_ignition_scans() {
-  echo "Triggering Ignition resource scans..."
+# ------------------------------------------
+# Gateway check
+# ------------------------------------------
+echo "Checking gateway..."
 
-  if [ -z "$API_KEY" ]; then
-    echo "  No API key configured, skipping resource scans"
-    echo "  Gateway will auto-detect changes"
-    return 0
-  fi
-
-  # Trigger config scan
-  echo "  - Scanning gateway configuration..."
-  CONFIG_HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
-    -H "X-Ignition-API-Token: $API_KEY" \
-    -X POST "${GATEWAY_URL}/data/api/v1/scan/config")
-  if [ "$CONFIG_HTTP_CODE" = "200" ]; then
-    echo "    ✓ Config scan triggered"
-  else
-    echo "    ✗ Config scan failed (HTTP $CONFIG_HTTP_CODE) — continuing anyway"
-  fi
-
-  # Trigger projects scan
-  echo "  - Scanning projects..."
-  PROJECTS_HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
-    -H "X-Ignition-API-Token: $API_KEY" \
-    -X POST "${GATEWAY_URL}/data/api/v1/scan/projects")
-  if [ "$PROJECTS_HTTP_CODE" = "200" ]; then
-    echo "    ✓ Projects scan triggered"
-  else
-    echo "    ✗ Projects scan failed (HTTP $PROJECTS_HTTP_CODE) — continuing anyway"
-  fi
-}
-
-# Verify gateway is running
-echo "Verifying gateway health..."
-if ! curl -s -f "${GATEWAY_URL}/StatusPing" > /dev/null 2>&1; then
-  echo ""
-  echo "✗ Gateway is not responding at ${GATEWAY_URL}"
-  echo "  Please ensure Ignition is running"
-  echo ""
+if ! curl -sf "${GATEWAY_URL}/StatusPing" > /dev/null; then
+  echo "Gateway not reachable"
   exit 1
 fi
-echo "✓ Gateway is healthy"
 
-# Trigger scans — failures won't abort deployment now
-trigger_ignition_scans
+echo "Gateway OK"
+
+# ------------------------------------------
+# Trigger scans
+# ------------------------------------------
+if [ -n "$API_KEY" ]; then
+  curl -s -o /dev/null -w "Config Scan: %{http_code}\n" \
+    -H "X-Ignition-API-Token: $API_KEY" \
+    -X POST "${GATEWAY_URL}/data/api/v1/scan/config"
+
+  curl -s -o /dev/null -w "Project Scan: %{http_code}\n" \
+    -H "X-Ignition-API-Token: $API_KEY" \
+    -X POST "${GATEWAY_URL}/data/api/v1/scan/projects"
+fi
 
 echo ""
-echo "✓ Project deployed successfully!"
-echo "  Project: $PROJECT_NAME"
-echo "  Environment: $ENVIRONMENT"
-echo "  Location: $DEPLOY_DIR"
-echo "  Gateway: ${GATEWAY_URL}/web/home"
+echo "✅ Deployment Successful"
+echo "Project: $PROJECT_NAME"
+echo "Branch: $GIT_BRANCH"
+echo "Location: $DEPLOY_DIR"
 echo ""
