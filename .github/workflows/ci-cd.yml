@@ -1,18 +1,20 @@
-name: Linux Pipeline
+name: Ignition CI/CD Pipeline
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-cd-linux-${{ github.ref }}
+  group: ci-cd-${{ github.ref }}
   cancel-in-progress: true
 
 on:
   push:
     branches:
+      - local
       - linux
   pull_request:
     branches:
+      - local
       - linux
   workflow_dispatch:
 
@@ -21,9 +23,9 @@ env:
 
 jobs:
 
-  # -----------------------------------
-  # BUILD
-  # -----------------------------------
+# ============================================================
+# BUILD (COMMON)
+# ============================================================
   build:
     name: Build and Validate
     runs-on: ubuntu-latest
@@ -32,7 +34,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
         with:
-          lfs: false   # ✅ avoids your error
+          lfs: false
 
       - name: Validate Project Names
         run: |
@@ -55,12 +57,13 @@ jobs:
             done
           fi
 
-  # -----------------------------------
-  # TEST
-  # -----------------------------------
+# ============================================================
+# TEST
+# ============================================================
   test-pylib:
     name: Test Python Libraries
     runs-on: ubuntu-latest
+    needs: build
 
     steps:
       - uses: actions/checkout@v4
@@ -77,12 +80,13 @@ jobs:
           chmod +x ./scripts/test-pylib.sh
           ./scripts/test-pylib.sh pylib/Mustry/Tests
 
-  # -----------------------------------
-  # DEPLOY
-  # -----------------------------------
-  deploy-linux:
-    name: Deploy to Linux Gateway
-    runs-on: self-hosted   # ✅ your Linux runner
+# ============================================================
+# DEPLOY - LOCAL (WINDOWS)
+# ============================================================
+  deploy-local:
+    name: Deploy to Local (Windows)
+    runs-on: self-hosted
+    if: github.ref == 'refs/heads/local'
     needs: [build, test-pylib]
 
     steps:
@@ -92,13 +96,54 @@ jobs:
           lfs: false
           fetch-depth: 0
 
-      # ✅ DB MIGRATIONS (Linux version)
+      # ✅ Fix Windows reserved filenames
+      - name: Fix invalid filenames
+        shell: powershell
+        run: |
+          Get-ChildItem -Recurse -Force | Where-Object {
+            $_.Name -match '^(con|prn|aux|nul)$'
+          } | Remove-Item -Force -Recurse -ErrorAction SilentlyContinue
+
+      # ✅ Deploy Projects
+      - name: Deploy Projects
+        shell: powershell
+        env:
+          LOCAL_GATEWAY_URL:     ${{ secrets.DEV_GATEWAY_URL }}
+          LOCAL_GATEWAY_API_KEY: ${{ secrets.DEV_GATEWAY_API_KEY }}
+        run: |
+          $projects = Get-ChildItem -Path '.\projects' -Directory
+
+          foreach ($project in $projects) {
+            $name = $project.Name
+            Write-Host "Deploying $name..."
+
+            $cmd = "LOCAL_GATEWAY_URL='$env:LOCAL_GATEWAY_URL' LOCAL_GATEWAY_API_KEY='$env:LOCAL_GATEWAY_API_KEY' ./scripts/deploy-project.sh local projects/$name"
+            & 'C:\Program Files\Git\bin\bash.exe' -c $cmd
+          }
+
+# ============================================================
+# DEPLOY - LINUX
+# ============================================================
+  deploy-linux:
+    name: Deploy to Linux Gateway
+    runs-on: self-hosted
+    if: github.ref == 'refs/heads/linux'
+    needs: [build, test-pylib]
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          lfs: false
+          fetch-depth: 0
+
+      # ✅ DB Migration (Linux)
       - name: Run DB Migrations
         continue-on-error: true
         env:
           PGPASSWORD: ${{ secrets.DB_PASSWORD }}
         run: |
-          echo "Running DB migrations..."
+          echo "Running migrations..."
 
           psql -h ${{ secrets.DB_HOST }} \
                -p ${{ secrets.DB_PORT }} \
@@ -111,10 +156,10 @@ jobs:
             fname=$(basename "$file")
 
             applied=$(psql -h ${{ secrets.DB_HOST }} \
-                           -p ${{ secrets.DB_PORT }} \
-                           -U ${{ secrets.DB_USERNAME }} \
-                           -d ${{ secrets.DB_NAME }} \
-                           -t -c "SELECT COUNT(*) FROM app.migrations WHERE filename='$fname';")
+              -p ${{ secrets.DB_PORT }} \
+              -U ${{ secrets.DB_USERNAME }} \
+              -d ${{ secrets.DB_NAME }} \
+              -t -c "SELECT COUNT(*) FROM app.migrations WHERE filename='$fname';")
 
             if [[ "$applied" == "1" ]]; then
               echo "Skipping $fname"
@@ -128,9 +173,7 @@ jobs:
             fi
           done
 
-          echo "Migrations done"
-
-      # ✅ DEPLOY PROJECTS (Linux bash native)
+      # ✅ Deploy Projects
       - name: Deploy Projects
         env:
           LINUX_GATEWAY_URL:     ${{ secrets.DEV_GATEWAY_URL }}
@@ -138,23 +181,17 @@ jobs:
         run: |
           chmod +x ./scripts/deploy-project.sh
 
-          if [ ! -d "projects" ]; then
-            echo "No projects folder"
-            exit 1
-          fi
-
           for project in projects/*/; do
             name=$(basename "$project")
-            echo "Deploying $name to Linux..."
+
+            echo "Deploying $name..."
 
             LINUX_GATEWAY_URL="$LINUX_GATEWAY_URL" \
             LINUX_GATEWAY_API_KEY="$LINUX_GATEWAY_API_KEY" \
             ./scripts/deploy-project.sh linux "$project"
-
-            echo "Done: $name"
           done
 
-      # ✅ MODULE DEPLOYMENT
+      # ✅ Deploy Modules
       - name: Deploy Modules
         env:
           LINUX_GATEWAY_URL:     ${{ secrets.DEV_GATEWAY_URL }}
@@ -165,5 +202,3 @@ jobs:
           LINUX_GATEWAY_URL="$LINUX_GATEWAY_URL" \
           LINUX_GATEWAY_API_KEY="$LINUX_GATEWAY_API_KEY" \
           ./scripts/deploy-modules.sh linux
-
-          echo "Modules deployed"
