@@ -1,230 +1,169 @@
-# GitHub Actions CI/CD Pipeline — Ignition 8.3 Linux/Ubuntu Server
-# Target: 172.16.3.173:8088 (Ignition standard 8.3.6)
-# Runner: self-hosted Linux runner on the Ubuntu server
-#
-# ============================================================
-# WHAT THIS PIPELINE DOES:
-#   ✅ Triggers on push/PR to 'linux' branch
-#   ✅ Validates project names and structure
-#   ✅ Packages Ignition projects
-#   ✅ Tests Python libraries (pylib)
-#   ✅ Runs DB migrations (tables)
-#   ✅ Deploys JAR/JDBC drivers + configures DB connection
-#   ✅ Deploys Ignition projects to gateway
-#   ✅ Deploys third-party modules (.modl)
-#
-# REQUIRED SECRETS (Settings → Secrets → Actions):
-#   LINUX_GATEWAY_URL      → http://172.16.3.173:8088
-#   LINUX_GATEWAY_API_KEY  → value of Linux_Gateway_key
-#   LINUX_GATEWAY_USER     → admin
-#   LINUX_GATEWAY_PASS     → admin password
-#   DB_HOST                → postgres host
-#   DB_PORT                → 5432
-#   DB_NAME                → ignition
-#   DB_USERNAME            → ignition
-#   DB_PASSWORD            → postgres password
-# ============================================================
-
-name: Linux Server Pipeline
+name: Linux Pipeline
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-cd-${{ github.workflow }}-${{ github.ref }}
+  group: ci-cd-linux-${{ github.ref }}
   cancel-in-progress: true
 
 on:
   push:
     branches:
-      - linux          # dedicated branch for Linux server
+      - linux
   pull_request:
     branches:
       - linux
-  workflow_dispatch:   # manual trigger from GitHub UI
+  workflow_dispatch:
 
 env:
   BUILD_CONFIGURATION: Release
 
 jobs:
 
-  # ────────────────────────────────────────────────────────
-  # JOB 1: Build & Validate (runs on GitHub cloud runner)
-  # ────────────────────────────────────────────────────────
+  # -----------------------------------
+  # BUILD
+  # -----------------------------------
   build:
     name: Build and Validate
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          lfs: false   # ✅ avoids your error
 
-      - name: Validate Project Names and Structure
+      - name: Validate Project Names
         run: |
           chmod +x ./scripts/validate-names.sh
           ./scripts/validate-names.sh ./projects
 
-      - name: Package All Projects
+      - name: Package Projects
         run: |
           set -e
-          echo "Packaging all Ignition projects..."
           mkdir -p build/
-          if [ ! -d "projects" ] || [ -z "$(ls -A projects 2>/dev/null)" ]; then
-            echo "No projects found — creating marker file"
+
+          if [ ! -d "projects" ] || [ -z "$(ls -A projects)" ]; then
+            echo "No projects found"
             echo "no-projects" > build/.no-projects
           else
             chmod +x ./scripts/package-project.sh
             for dir in projects/*/; do
-              if [ -d "$dir" ]; then
-                echo "Packaging $(basename $dir)..."
-                ./scripts/package-project.sh "$dir"
-              fi
+              echo "Packaging $(basename $dir)"
+              ./scripts/package-project.sh "$dir"
             done
           fi
-          ls -lh build/
 
-  # ────────────────────────────────────────────────────────
-  # JOB 2: Test Python Libraries (runs on GitHub cloud runner)
-  # ────────────────────────────────────────────────────────
+  # -----------------------------------
+  # TEST
+  # -----------------------------------
   test-pylib:
     name: Test Python Libraries
     runs-on: ubuntu-latest
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
 
-      - name: Set up Python 3.11
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+
+      - name: Setup Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
 
-      - name: Run pylib tests
+      - name: Run tests
         run: |
           chmod +x ./scripts/test-pylib.sh
           ./scripts/test-pylib.sh pylib/Mustry/Tests
 
-  # ────────────────────────────────────────────────────────
-  # JOB 3: Deploy (runs on self-hosted Ubuntu server)
-  # Needs both build + test-pylib to pass first
-  # ────────────────────────────────────────────────────────
+  # -----------------------------------
+  # DEPLOY
+  # -----------------------------------
   deploy-linux:
-    name: Deploy to Linux Server
-    runs-on: [self-hosted, linux]    # your Ubuntu runner at 172.16.3.173
+    name: Deploy to Linux Gateway
+    runs-on: self-hosted   # ✅ your Linux runner
     needs: [build, test-pylib]
-    environment:
-      name: linux-server
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
         with:
-          lfs: true
+          lfs: false
           fetch-depth: 0
 
-      - name: Pull LFS files
-        run: git lfs pull
-
-      # ── STEP 1: DB Migrations (tables only — already in pipeline)
-      - name: Run Database Migrations
+      # ✅ DB MIGRATIONS (Linux version)
+      - name: Run DB Migrations
         continue-on-error: true
         env:
           PGPASSWORD: ${{ secrets.DB_PASSWORD }}
         run: |
-          set -e
-          echo "Running Database Migrations..."
-          if ! command -v psql &>/dev/null; then
-            echo "⚠ psql not found — skipping migrations"
-            exit 0
-          fi
+          echo "Running DB migrations..."
 
-          H="${{ secrets.DB_HOST }}"
-          P="${{ secrets.DB_PORT }}"
-          U="${{ secrets.DB_USERNAME }}"
-          D="${{ secrets.DB_NAME }}"
+          psql -h ${{ secrets.DB_HOST }} \
+               -p ${{ secrets.DB_PORT }} \
+               -U ${{ secrets.DB_USERNAME }} \
+               -d ${{ secrets.DB_NAME }} \
+               -c 'CREATE SCHEMA IF NOT EXISTS app;'
 
-          psql -h "$H" -p "$P" -U "$U" -d "$D" \
-            -c 'CREATE EXTENSION IF NOT EXISTS "uuid-ossp";' 2>&1 | tail -1
-          psql -h "$H" -p "$P" -U "$U" -d "$D" \
-            -c 'CREATE SCHEMA IF NOT EXISTS app;' 2>&1 | tail -1
-          psql -h "$H" -p "$P" -U "$U" -d "$D" \
-            -c 'CREATE TABLE IF NOT EXISTS app.migrations (
-                  id SERIAL PRIMARY KEY,
-                  filename VARCHAR(255) UNIQUE NOT NULL,
-                  applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-                );' 2>&1 | tail -1
+          for file in migrations/*.up.sql; do
+            [ -e "$file" ] || continue
+            fname=$(basename "$file")
 
-          MIGRATIONS=$(find migrations -name "*.up.sql" 2>/dev/null | sort)
-          if [ -z "$MIGRATIONS" ]; then
-            echo "No migration files found"
-          else
-            while IFS= read -r migration; do
-              filename=$(basename "$migration")
-              applied=$(psql -h "$H" -p "$P" -U "$U" -d "$D" -t \
-                -c "SELECT COUNT(*) FROM app.migrations WHERE filename='$filename'" \
-                2>/dev/null | tr -d ' \n')
-              if [ "$applied" = "1" ]; then
-                echo "  ⏭ Skip: $filename"
-              else
-                echo "  → Running: $filename"
-                psql -h "$H" -p "$P" -U "$U" -d "$D" -f "$migration"
-                psql -h "$H" -p "$P" -U "$U" -d "$D" \
-                  -c "INSERT INTO app.migrations (filename) VALUES ('$filename') ON CONFLICT DO NOTHING;" \
-                  2>&1 | tail -1
-                echo "  ✓ Done: $filename"
-              fi
-            done <<< "$MIGRATIONS"
-          fi
-          echo "✅ Migrations complete"
+            applied=$(psql -h ${{ secrets.DB_HOST }} \
+                           -p ${{ secrets.DB_PORT }} \
+                           -U ${{ secrets.DB_USERNAME }} \
+                           -d ${{ secrets.DB_NAME }} \
+                           -t -c "SELECT COUNT(*) FROM app.migrations WHERE filename='$fname';")
 
-      # ── STEP 2: JAR Files + DB Connection in Ignition
-      - name: Configure Ignition (JAR Files + DB Connection)
-        continue-on-error: true
+            if [[ "$applied" == "1" ]]; then
+              echo "Skipping $fname"
+            else
+              echo "Running $fname"
+              psql -h ${{ secrets.DB_HOST }} \
+                   -p ${{ secrets.DB_PORT }} \
+                   -U ${{ secrets.DB_USERNAME }} \
+                   -d ${{ secrets.DB_NAME }} \
+                   -f "$file"
+            fi
+          done
+
+          echo "Migrations done"
+
+      # ✅ DEPLOY PROJECTS (Linux bash native)
+      - name: Deploy Projects
         env:
-          LINUX_GATEWAY_URL:     ${{ secrets.LINUX_GATEWAY_URL }}
-          LINUX_GATEWAY_API_KEY: ${{ secrets.LINUX_GATEWAY_API_KEY }}
-          DB_HOST:               ${{ secrets.DB_HOST }}
-          DB_PORT:               ${{ secrets.DB_PORT }}
-          DB_NAME:               ${{ secrets.DB_NAME }}
-          DB_USERNAME:           ${{ secrets.DB_USERNAME }}
-          DB_PASSWORD:           ${{ secrets.DB_PASSWORD }}
+          LINUX_GATEWAY_URL:     ${{ secrets.DEV_GATEWAY_URL }}
+          LINUX_GATEWAY_API_KEY: ${{ secrets.DEV_GATEWAY_API_KEY }}
         run: |
-          chmod +x ./scripts/configure-ignition-linux.sh
-          ./scripts/configure-ignition-linux.sh
-
-      # ── STEP 3: Deploy Ignition Projects
-      - name: Deploy Projects to Linux Gateway
-        env:
-          LINUX_GATEWAY_URL:     ${{ secrets.LINUX_GATEWAY_URL }}
-          LINUX_GATEWAY_API_KEY: ${{ secrets.LINUX_GATEWAY_API_KEY }}
-          LINUX_GATEWAY_PASS:    ${{ secrets.LINUX_GATEWAY_PASS }}
-          LINUX_GATEWAY_USER:    ${{ secrets.LINUX_GATEWAY_USER }}
-        run: |
-          set -e
           chmod +x ./scripts/deploy-project.sh
 
-          projects=$(find projects -mindepth 1 -maxdepth 1 -type d 2>/dev/null)
-          if [ -z "$projects" ]; then
-            echo "ERROR: No projects found in ./projects"
+          if [ ! -d "projects" ]; then
+            echo "No projects folder"
             exit 1
           fi
 
-          while IFS= read -r dir; do
-            projectName=$(basename "$dir")
-            echo "Deploying $projectName to Linux gateway..."
-            LINUX_GATEWAY_URL="${{ secrets.LINUX_GATEWAY_URL }}" \
-            LINUX_GATEWAY_API_KEY="${{ secrets.LINUX_GATEWAY_API_KEY }}" \
-            LINUX_GATEWAY_PASS="${{ secrets.LINUX_GATEWAY_PASS }}" \
-            LINUX_GATEWAY_USER="${{ secrets.LINUX_GATEWAY_USER }}" \
-            ./scripts/deploy-project.sh linux-server "projects/$projectName"
-            echo "✓ DONE: $projectName"
-          done <<< "$projects"
+          for project in projects/*/; do
+            name=$(basename "$project")
+            echo "Deploying $name to Linux..."
 
-      # ── STEP 4: Deploy Third-Party Modules
-      - name: Deploy Modules to Linux Gateway
+            LINUX_GATEWAY_URL="$LINUX_GATEWAY_URL" \
+            LINUX_GATEWAY_API_KEY="$LINUX_GATEWAY_API_KEY" \
+            ./scripts/deploy-project.sh linux "$project"
+
+            echo "Done: $name"
+          done
+
+      # ✅ MODULE DEPLOYMENT
+      - name: Deploy Modules
         env:
-          LINUX_GATEWAY_URL:     ${{ secrets.LINUX_GATEWAY_URL }}
-          LINUX_GATEWAY_API_KEY: ${{ secrets.LINUX_GATEWAY_API_KEY }}
+          LINUX_GATEWAY_URL:     ${{ secrets.DEV_GATEWAY_URL }}
+          LINUX_GATEWAY_API_KEY: ${{ secrets.DEV_GATEWAY_API_KEY }}
         run: |
           chmod +x ./scripts/deploy-modules.sh
-          LINUX_GATEWAY_URL="${{ secrets.LINUX_GATEWAY_URL }}" \
-          LINUX_GATEWAY_API_KEY="${{ secrets.LINUX_GATEWAY_API_KEY }}" \
-          ./scripts/deploy-modules.sh linux-server
+
+          LINUX_GATEWAY_URL="$LINUX_GATEWAY_URL" \
+          LINUX_GATEWAY_API_KEY="$LINUX_GATEWAY_API_KEY" \
+          ./scripts/deploy-modules.sh linux
+
+          echo "Modules deployed"
