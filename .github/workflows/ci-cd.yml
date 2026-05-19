@@ -84,7 +84,7 @@ jobs:
 # ============================================================
   deploy:
     name: Deploy to Linux Gateway
-    runs-on: ubuntu-latest   # ✅ ensures NO Windows issue
+    runs-on: [self-hosted, linux, x64]
     needs: [build, test-pylib]
 
     steps:
