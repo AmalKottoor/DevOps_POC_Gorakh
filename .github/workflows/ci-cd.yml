@@ -1,5 +1,3 @@
-# GitHub Actions CI/CD Pipeline for Ignition 8.3
-# Local Pipeline - triggers on local branch
 name: Ignition Linux CI/CD Pipeline
 
 permissions:
@@ -23,8 +21,8 @@ env:
 
 jobs:
 
-## ============================================================
-# VALIDATE (Prerequisite - runs first)
+# ============================================================
+# VALIDATE
 # ============================================================
   validate:
     name: Validate Project Structure
@@ -40,10 +38,9 @@ jobs:
         run: |
           chmod +x ./scripts/validate-names.sh
           ./scripts/validate-names.sh ./projects
-        continue-on-error: false
 
-## ============================================================
-# BUILD & TEST (Run Simultaneously)
+# ============================================================
+# BUILD
 # ============================================================
   build:
     name: Build and Package Projects
@@ -62,30 +59,27 @@ jobs:
           mkdir -p build/
 
           if [ ! -d "projects" ] || [ -z "$(ls -A projects)" ]; then
-            echo "⚠️  No projects found"
+            echo "  No projects found"
             echo "no-projects" > build/.no-projects
           else
             chmod +x ./scripts/package-project.sh
+
             for dir in projects/*/; do
               PROJECT_NAME=$(basename "$dir")
-              echo "📦 Packaging: $PROJECT_NAME"
+              echo "Packaging: $PROJECT_NAME"
+
               if ./scripts/package-project.sh "$dir"; then
-                echo "✅ Successfully packaged: $PROJECT_NAME"
+                echo " Successfully packaged: $PROJECT_NAME"
               else
-                echo "❌ Failed to package: $PROJECT_NAME"
+                echo " Failed to package: $PROJECT_NAME"
                 exit 1
               fi
             done
           fi
 
-      - name: Upload build artifacts
-        if: success()
-        uses: actions/upload-artifact@v4
-        with:
-          name: build-artifacts
-          path: build/
-          retention-days: 7
-
+# ============================================================
+# TEST
+# ============================================================
   test-pylib:
     name: Test Python Libraries
     runs-on: ubuntu-latest
@@ -107,10 +101,10 @@ jobs:
         run: |
           if [ -d "pylib/Mustry/Tests" ] && [ "$(find pylib/Mustry/Tests -type f -name '*.py' | wc -l)" -gt 0 ]; then
             echo "has-tests=true" >> $GITHUB_OUTPUT
-            echo "✅ Test directory found with Python test files"
+            echo "✅ Test directory found"
           else
             echo "has-tests=false" >> $GITHUB_OUTPUT
-            echo "⚠️  Test directory not found or is empty: pylib/Mustry/Tests"
+            echo "⚠️ No tests found"
           fi
 
       - name: Install test dependencies
@@ -119,13 +113,10 @@ jobs:
           python -m pip install --upgrade pip
           if [ -f "requirements/test-requirements.txt" ]; then
             pip install -r requirements/test-requirements.txt
-            echo "✅ Installed requirements from test-requirements.txt"
           elif [ -f "requirements.txt" ]; then
             pip install -r requirements.txt
-            echo "✅ Installed requirements from requirements.txt"
           else
             pip install pytest
-            echo "⚠️  No requirements file found, installing pytest only"
           fi
 
       - name: Run Python tests
@@ -136,11 +127,10 @@ jobs:
 
       - name: Skip tests
         if: steps.test-check.outputs.has-tests == 'false'
-        run: |
-          echo "⏭️  Skipping Python tests - no test directory found"
+        run: echo " Skipping Python tests"
 
-## ============================================================
-# DEPLOY (Runs after both build and tests complete)
+# ============================================================
+# DEPLOY
 # ============================================================
   deploy:
     name: Deploy to Linux Gateway
@@ -155,125 +145,91 @@ jobs:
           lfs: false
           fetch-depth: 0
 
-      # ✅ Install required tools
       - name: Install dependencies
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq curl unzip
-          echo "✅ Dependencies installed"
 
-      # ✅ Validate secrets are set
       - name: Validate deployment secrets
         run: |
           if [ -z "${{ secrets.LINUX_GATEWAY_URL }}" ]; then
-            echo "❌ Error: LINUX_GATEWAY_URL secret is not set"
+            echo " Missing LINUX_GATEWAY_URL"
             exit 1
           fi
           if [ -z "${{ secrets.LINUX_GATEWAY_API_KEY }}" ]; then
-            echo "❌ Error: LINUX_GATEWAY_API_KEY secret is not set"
+            echo " Missing LINUX_GATEWAY_API_KEY"
             exit 1
           fi
-          echo "✅ All required secrets are configured"
 
-      # ✅ Deploy Projects
+      # ---------------------------
+      # Deploy Projects
+      # ---------------------------
       - name: Deploy Projects
         env:
-          LINUX_GATEWAY_URL:     ${{ secrets.LINUX_GATEWAY_URL }}
+          LINUX_GATEWAY_URL: ${{ secrets.LINUX_GATEWAY_URL }}
           LINUX_GATEWAY_API_KEY: ${{ secrets.LINUX_GATEWAY_API_KEY }}
         run: |
           set -e
           chmod +x ./scripts/deploy-project.sh
 
           if [ ! -d "projects" ]; then
-            echo "⚠️  No projects directory found"
+            echo "⚠️ No projects directory"
             exit 0
           fi
 
-          PROJECT_COUNT=$(find projects -maxdepth 1 -type d -not -name 'projects' | wc -l)
-          if [ "$PROJECT_COUNT" -eq 0 ]; then
-            echo "⚠️  No projects found in projects/ directory"
-            exit 0
-          fi
-
-          FAILED_PROJECTS=()
-          SUCCESSFUL_PROJECTS=()
+          FAILED=()
+          SUCCESS=()
 
           for project in projects/*/; do
             name=$(basename "$project")
 
-            echo ""
-            echo "================================="
-            echo "📤 Deploying project: $name"
-            echo "================================="
+            echo "📤 Deploying $name"
 
-            if LINUX_GATEWAY_URL="$LINUX_GATEWAY_URL" \
-               LINUX_GATEWAY_API_KEY="$LINUX_GATEWAY_API_KEY" \
-               ./scripts/deploy-project.sh linux "$project"; then
-              echo "✅ Successfully deployed: $name"
-              SUCCESSFUL_PROJECTS+=("$name")
+            if ./scripts/deploy-project.sh linux "$project"; then
+              SUCCESS+=("$name")
             else
-              echo "❌ Failed to deploy: $name"
-              FAILED_PROJECTS+=("$name")
+              FAILED+=("$name")
             fi
           done
 
-          echo ""
-          echo "================================="
-          echo "Project Deployment Summary"
-          echo "================================="
-          echo "✅ Successful: ${#SUCCESSFUL_PROJECTS[@]}"
-          for proj in "${SUCCESSFUL_PROJECTS[@]}"; do
-            echo "   ✓ $proj"
-          done
-          echo "❌ Failed: ${#FAILED_PROJECTS[@]}"
-          for proj in "${FAILED_PROJECTS[@]}"; do
-            echo "   ✗ $proj"
-          done
+          echo " Success: ${#SUCCESS[@]}"
+          echo " Failed: ${#FAILED[@]}"
 
-          if [ ${#FAILED_PROJECTS[@]} -gt 0 ]; then
-            echo ""
-            echo "❌ Deployment failed - some projects could not be deployed"
+          if [ ${#FAILED[@]} -gt 0 ]; then
             exit 1
           fi
 
-      # ✅ Deploy Modules
+      # ---------------------------
+      # Deploy Modules
+      # ---------------------------
       - name: Deploy Modules
         env:
-          LINUX_GATEWAY_URL:     ${{ secrets.LINUX_GATEWAY_URL }}
+          LINUX_GATEWAY_URL: ${{ secrets.LINUX_GATEWAY_URL }}
           LINUX_GATEWAY_API_KEY: ${{ secrets.LINUX_GATEWAY_API_KEY }}
         run: |
           chmod +x ./scripts/deploy-modules.sh
 
-          echo ""
-          echo "================================="
-          echo "📦 Deploying Ignition Modules"
-          echo "================================="
-
           if [ ! -d "third-party-modules" ]; then
-            echo "⚠️  No third-party-modules directory found"
+            echo " No modules directory"
             exit 0
           fi
 
-          MODULE_COUNT=$(find third-party-modules -maxdepth 1 \( -name "*.modl" -o -name "*.jar" \) | wc -l)
-          if [ "$MODULE_COUNT" -eq 0 ]; then
-            echo "⏭️  No modules found (.modl/.jar files)"
+          COUNT=$(find third-party-modules -maxdepth 1 \( -name "*.modl" -o -name "*.jar" \) | wc -l)
+
+          if [ "$COUNT" -eq 0 ]; then
+            echo " No modules to deploy"
             exit 0
           fi
 
-          LINUX_GATEWAY_URL="$LINUX_GATEWAY_URL" \
-          LINUX_GATEWAY_API_KEY="$LINUX_GATEWAY_API_KEY" \
           ./scripts/deploy-modules.sh linux
 
-          echo "✅ Modules deployment completed"
-
-      # ✅ Deployment Summary
+      # ---------------------------
+      # Summary
+      # ---------------------------
       - name: Deployment Summary
         if: always()
         run: |
-          echo ""
-          echo "╔════════════════════════════════════════╗"
-          echo "║   🎉 Deployment Pipeline Complete     ║"
-          echo "╚════════════════════════════════════════╝"
-          echo ""
+          echo "---------------------------------"
+          echo " Deployment Completed"
           echo "Status: ${{ job.status }}"
-          echo "Timestamp: $(date -u +'%Y-%m-%d %H:%M:%S UTC')"
+          echo "Time: $(date -u)"
