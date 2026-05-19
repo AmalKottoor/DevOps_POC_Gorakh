@@ -1,3 +1,5 @@
+# GitHub Actions CI/CD Pipeline for Ignition 8.3
+# Local Pipeline - triggers on local branch
 name: Ignition Linux CI/CD Pipeline
 
 permissions:
