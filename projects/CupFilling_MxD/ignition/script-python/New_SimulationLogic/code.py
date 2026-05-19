@@ -23,9 +23,9 @@ def simulationLogic(parm_id,path): # def simulationLogic(parm_id,path,reset_bit)
 
 	WOData = system.tag.readBlocking("[Tulip_Test]TableData")[0].value
 	WOCount = WOData.getRowCount()
-	#print WOCount
+	
 	WOID = WOData.getValueAt(0,0)
-	#print WOID
+
 	
 	system.tag.writeBlocking(["[MxD_Cupfiller]VirtualMachine/KPIs/TotalWO"], [WOCount])
 	system.tag.writeBlocking(["[MxD_Cupfiller]VirtualMachine/Operation/Idle"], [False])
