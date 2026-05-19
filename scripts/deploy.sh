@@ -12,7 +12,7 @@ ENVIRONMENT_INPUT=$1
 if [ -z "$ENVIRONMENT_INPUT" ]; then
   echo "Error: Environment not specified"
   echo "Usage: ./scripts/deploy.sh <environment>"
-  echo "Available environments: local, dev, staging, prod"
+  echo "Available environments: local, dev, staging, prod, linux"
   exit 1
 fi
 
@@ -33,9 +33,13 @@ case "$ENVIRONMENT_INPUT" in
     ENVIRONMENT="prod"
     ENV_VAR_PREFIX="PROD"
     ;;
+  linux)
+    ENVIRONMENT="linux"
+    ENV_VAR_PREFIX="LINUX"
+    ;;
   *)
     echo "Error: Unknown environment: $ENVIRONMENT_INPUT"
-    echo "Available environments: local, dev, staging, prod"
+    echo "Available environments: local, dev, staging, prod, linux"
     exit 1
     ;;
 esac
@@ -134,6 +138,9 @@ if [ -d "$CONFIG_SOURCE" ]; then
       ;;
     prod|production)
       ENV_DIR="ignition-prod"
+      ;;
+    linux)
+      ENV_DIR="ignition-linux"
       ;;
     *)
       echo "Error: Unknown environment: $ENVIRONMENT"
