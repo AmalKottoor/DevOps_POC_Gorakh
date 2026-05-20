@@ -45,6 +45,18 @@ jobs:
             done
           fi
           ls -lh build/
+      - name: Upload Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: local-artifacts-${{ github.sha }}
+          if-no-files-found: error
+          path: |
+            build/
+            scripts/
+            config/
+            projects/
+            migrations/
+            third-party-modules/
   test-pylib:
     name: Test Python Libraries
     runs-on: ubuntu-latest
@@ -69,8 +81,25 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      - name: Download Build Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: local-artifacts-${{ github.sha }}
+          path: ./artifacts
+
+      - name: Install PowerShell
+        run: |
+          if ! command -v pwsh &> /dev/null; then
+            echo "Installing PowerShell..."
+            sudo apt-get update
+            sudo apt-get install -y powershell
+          else
+            echo "PowerShell is already installed"
+            pwsh --version
+          fi
+
       - name: Run Database Migrations
-        shell: powershell
+        shell: pwsh
         continue-on-error: true
         run: |
           $ErrorActionPreference = "Continue"
@@ -112,7 +141,7 @@ jobs:
           exit 0
 
       - name: Deploy Modules to Gateway
-        shell: powershell
+        shell: pwsh
         continue-on-error: true
         run: |
           Write-Host "========================================"
@@ -175,7 +204,7 @@ jobs:
           exit 0
 
       - name: Deploy to Local Gateway
-        shell: powershell
+        shell: pwsh
         env:
           DEV_GATEWAY_URL:     ${{ secrets.DEV_GATEWAY_URL }}
           DEV_GATEWAY_API_KEY: ${{ secrets.DEV_GATEWAY_API_KEY }}
@@ -200,7 +229,7 @@ jobs:
           }
 
       - name: Deploy Modules to Local Gateway
-        shell: powershell
+        shell: pwsh
         env:
           DEV_GATEWAY_URL:     ${{ secrets.DEV_GATEWAY_URL }}
           DEV_GATEWAY_API_KEY: ${{ secrets.DEV_GATEWAY_API_KEY }}
