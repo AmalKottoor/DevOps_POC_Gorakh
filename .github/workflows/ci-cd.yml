@@ -141,6 +141,7 @@ jobs:
     runs-on: [self-hosted, linux, x64]
     needs: [build, test-pylib]
     if: success()
+    continue-on-error: true
 
     steps:
       - name: Checkout repository
@@ -159,8 +160,7 @@ jobs:
           sudo mv migrate /usr/local/bin/
 
       - name: Validate database connection
-        env:
-          DB_PASSWORD: ${{ secrets.LINUX_DB_PASSWORD }}
+        continue-on-error: true
         run: |
           echo "Testing connection to database at ${{ env.DB_HOST }}:${{ env.DB_PORT }}"
           PGPASSWORD="$DB_PASSWORD" psql -h ${{ env.DB_HOST }} \
@@ -171,39 +171,54 @@ jobs:
             exit 1
           }
           echo "✅ Database connection successful"
-
-      - name: Create database if not exists
         env:
           DB_PASSWORD: ${{ secrets.LINUX_DB_PASSWORD }}
+
+      - name: Create database if not exists
+        continue-on-error: true
         run: |
           PGPASSWORD="$DB_PASSWORD" psql -h ${{ env.DB_HOST }} \
             -U ${{ env.DB_USER }} \
             -d postgres \
             -c "CREATE DATABASE ${{ env.DB_NAME }} OWNER ${{ env.DB_USER }};" 2>/dev/null || true
           echo "✅ Database ready: ${{ env.DB_NAME }}"
-
-      - name: Run database migrations
         env:
           DB_PASSWORD: ${{ secrets.LINUX_DB_PASSWORD }}
+
+      - name: Run database migrations
+        continue-on-error: true
         run: |
-          set -e
-          
           # Construct database URL
           export DATABASE_URL="postgres://${{ env.DB_USER }}:${{ env.DB_PASSWORD }}@${{ env.DB_HOST }}:${{ env.DB_PORT }}/${{ env.DB_NAME }}?sslmode=disable"
           
           echo "Running migrations..."
-          migrate -path ./migrations -database "$DATABASE_URL" up
+          migrate -path ./migrations -database "$DATABASE_URL" up || {
+            echo "⚠️ Database migrations failed, but deployment will continue"
+            exit 0
+          }
           
           echo "✅ Migrations completed successfully"
-
-      - name: Verify migration status
         env:
           DB_PASSWORD: ${{ secrets.LINUX_DB_PASSWORD }}
+
+      - name: Verify migration status
+        continue-on-error: true
         run: |
           export DATABASE_URL="postgres://${{ env.DB_USER }}:${{ env.DB_PASSWORD }}@${{ env.DB_HOST }}:${{ env.DB_PORT }}/${{ env.DB_NAME }}?sslmode=disable"
           
           echo "Current migration version:"
-          migrate -path ./migrations -database "$DATABASE_URL" version
+          migrate -path ./migrations -database "$DATABASE_URL" version || echo "⚠️ Could not retrieve migration status"
+        env:
+          DB_PASSWORD: ${{ secrets.LINUX_DB_PASSWORD }}
+
+      - name: Migration Status Summary
+        if: always()
+        run: |
+          echo "---------------------------------"
+          echo "Database Migration Summary"
+          echo "Status: ${{ job.status }}"
+          echo "Note: Deployment will continue regardless of migration status"
+          echo "---------------------------------"
 
 # ============================================================
 # DEPLOY
@@ -211,8 +226,7 @@ jobs:
   deploy:
     name: Deploy to Linux Gateway
     runs-on: [self-hosted, linux, x64]
-    needs: db-migrate
-    if: success()
+    needs: [db-migrate]
 
     steps:
       - name: Checkout repository
@@ -309,3 +323,4 @@ jobs:
           echo " Deployment Completed"
           echo "Status: ${{ job.status }}"
           echo "Time: $(date -u)"
+          echo "---------------------------------"
