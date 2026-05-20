@@ -1,11 +1,14 @@
-# GitHub Actions CI/CD Pipeline for Ignition 8.3
-# Local Pipeline - triggers on local branch
+## GitHub Actions CI/CD Pipeline for Ignition 8.3
+# # Local Pipeline - triggers on local branch
 name: Local Pipeline
+
 permissions:
   contents: read
+
 concurrency:
   group: ci-cd-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
+
 on:
   push:
     branches:
@@ -14,8 +17,10 @@ on:
     branches:
       - local
   workflow_dispatch:
+
 env:
   BUILD_CONFIGURATION: Release
+
 jobs:
   build:
     name: Build and Validate
@@ -23,10 +28,12 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+
       - name: Validate Project Names and Structure
         run: |
           chmod +x ./scripts/validate-names.sh
           ./scripts/validate-names.sh ./projects
+
       - name: Package All Projects
         run: |
           set -e
@@ -45,32 +52,27 @@ jobs:
             done
           fi
           ls -lh build/
-      - name: Upload Build Artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: local-artifacts-${{ github.sha }}
-          if-no-files-found: error
-          path: |
-            build/
-            scripts/
-            config/
-            projects/
-            migrations/
-            third-party-modules/
+
+      # Artifact upload REMOVED — deploy job uses checkout directly
+      # This permanently prevents storage quota issues
+
   test-pylib:
     name: Test Python Libraries
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+
       - name: Run pylib tests
         run: |
           chmod +x ./scripts/test-pylib.sh
           ./scripts/test-pylib.sh pylib/Mustry/Tests
+
   deploy-local:
     name: Deploy to Local
     runs-on: self-hosted
@@ -80,26 +82,49 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
-
-      - name: Download Build Artifacts
-        uses: actions/download-artifact@v4
         with:
-          name: local-artifacts-${{ github.sha }}
-          path: ./artifacts
+          lfs: true
+          fetch-depth: 0
 
-      - name: Install PowerShell
+      - name: Pull LFS files
+        run: git lfs pull
+
+      # Artifact download REMOVED — code already available via checkout above
+
+      - name: Debug Tags and Paths
+        shell: powershell
         run: |
-          if ! command -v pwsh &> /dev/null; then
-            echo "Installing PowerShell..."
-            sudo apt-get update
-            sudo apt-get install -y powershell
-          else
-            echo "PowerShell is already installed"
-            pwsh --version
-          fi
+          Write-Host "=== CHECKING TAGS SOURCE ==="
+          $t2 = '.\projects\TestProject\ignition\tags\tags.json'
+          Write-Host "tags.json in projects: $(Test-Path $t2)"
 
+          Write-Host ""
+          Write-Host "=== PROJECTS FOLDER ==="
+          if (Test-Path '.\projects') {
+            Get-ChildItem '.\projects' -Directory | Select-Object Name
+          } else {
+            Write-Host "projects NOT FOUND"
+          }
+
+          Write-Host ""
+          Write-Host "=== SERVER TAGS ROOT ==="
+          $tagsRoot = 'C:/Program Files/Inductive Automation/Ignition/data/config/resources/core/ignition/tag-definition/default'
+          Write-Host "tags_root exists: $(Test-Path $tagsRoot)"
+          if (Test-Path $tagsRoot) {
+            Get-ChildItem $tagsRoot | Select-Object Name
+          }
+
+          Write-Host ""
+          Write-Host "=== SERVER DEPLOY ROOT ==="
+          $deployRoot = 'C:\Program Files\Inductive Automation\Ignition\data\projects'
+          Write-Host "deploy_root exists: $(Test-Path $deployRoot)"
+          if (Test-Path $deployRoot) {
+            Get-ChildItem $deployRoot -Directory | Select-Object Name
+          }
+
+      # ── EXTRA: DB Migrations (local only — not in staging) ──────────────────
       - name: Run Database Migrations
-        shell: pwsh
+        shell: powershell
         continue-on-error: true
         run: |
           $ErrorActionPreference = "Continue"
@@ -140,71 +165,8 @@ jobs:
           Write-Host "Migrations Done!"
           exit 0
 
-      - name: Deploy Modules to Gateway
-        shell: pwsh
-        continue-on-error: true
-        run: |
-          Write-Host "========================================"
-          Write-Host "Deploying Modules..."
-          Write-Host "========================================"
-
-          $modulesDir = "C:\Program Files\Inductive Automation\Ignition\user-lib\modules"
-          $ignitionData = "C:\Program Files\Inductive Automation\Ignition\data"
-
-          # Find source folder
-          $sourceDir = $null
-          foreach ($path in @("third-party-modules", "artifacts/third-party-modules")) {
-            if (Test-Path $path) { $sourceDir = $path; break }
-          }
-
-          if ($null -eq $sourceDir) {
-            Write-Host "No modules folder - skipping"
-            exit 0
-          }
-
-          Write-Host "Source: $sourceDir"
-
-          # Step 1 - Copy modules.json to pre-trust certificates
-          $repoModulesJson = "$sourceDir/ignition-modules.json"
-          if (Test-Path $repoModulesJson) {
-            Write-Host "Copying ignition-modules.json..."
-            Copy-Item $repoModulesJson "$ignitionData\modules.json" -Force
-            Write-Host "Certificate trust applied!"
-          }
-
-          # Step 2 - Copy all .modl files
-          New-Item -ItemType Directory -Force -Path $modulesDir | Out-Null
-          $newModules = $false
-
-          Get-ChildItem "$sourceDir" -Filter "*.modl" | ForEach-Object {
-            $dest = Join-Path $modulesDir $_.Name
-            if (-not (Test-Path $dest)) {
-              Copy-Item $_.FullName $dest -Force
-              Write-Host "Copied: $($_.Name)"
-              $newModules = $true
-            } else {
-              Write-Host "Already exists: $($_.Name)"
-            }
-          }
-
-          # Step 3 - Restart if new modules copied
-          if ($newModules) {
-            Write-Host "Restarting Ignition..."
-            Restart-Service -Name "Ignition*" -Force -ErrorAction SilentlyContinue
-            Write-Host "Waiting 60 seconds..."
-            Start-Sleep -Seconds 60
-            Write-Host "Done!"
-          } else {
-            Write-Host "No new modules - skipping restart"
-          }
-
-          Write-Host "========================================"
-          Write-Host "Module deployment done!"
-          Write-Host "========================================"
-          exit 0
-
       - name: Deploy to Local Gateway
-        shell: pwsh
+        shell: powershell
         env:
           DEV_GATEWAY_URL:     ${{ secrets.DEV_GATEWAY_URL }}
           DEV_GATEWAY_API_KEY: ${{ secrets.DEV_GATEWAY_API_KEY }}
@@ -229,7 +191,7 @@ jobs:
           }
 
       - name: Deploy Modules to Local Gateway
-        shell: pwsh
+        shell: powershell
         env:
           DEV_GATEWAY_URL:     ${{ secrets.DEV_GATEWAY_URL }}
           DEV_GATEWAY_API_KEY: ${{ secrets.DEV_GATEWAY_API_KEY }}
