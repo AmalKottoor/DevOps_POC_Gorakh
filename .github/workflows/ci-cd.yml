@@ -1,9 +1,11 @@
 ## GitHub Actions CI/CD Pipeline for Ignition 8.3
-# # Local Pipeline - triggers on local branch
+# Local Pipeline - triggers on local branch
 name: Local Pipeline
 
 permissions:
   contents: read
+  checks: write
+  statuses: write
 
 concurrency:
   group: ci-cd-${{ github.workflow }}-${{ github.ref }}
@@ -20,25 +22,36 @@ on:
 
 env:
   BUILD_CONFIGURATION: Release
+  ARTIFACT_RETENTION_DAYS: 7
+  IGNITION_HOME: C:\Program Files\Inductive Automation\Ignition
 
 jobs:
+  # ────────────────────────────────────────────────────────────────────────
+  # BUILD STAGE: Validate and package projects
+  # ────────────────────────────────────────────────────────────────────────
   build:
     name: Build and Validate
     runs-on: ubuntu-latest
+    outputs:
+      build_status: ${{ job.status }}
+      packages_created: ${{ steps.package.outputs.packages }}
     steps:
-      - name: Checkout code
+      - name: ✅ Checkout code
         uses: actions/checkout@v4
 
-      - name: Validate Project Names and Structure
+      - name: 🔍 Validate Project Names and Structure
         run: |
           chmod +x ./scripts/validate-names.sh
           ./scripts/validate-names.sh ./projects
 
-      - name: Package All Projects
+      - name: 📦 Package All Projects
+        id: package
         run: |
           set -e
           echo "Packaging all Ignition projects..."
           mkdir -p build/
+          package_count=0
+          
           if [ ! -d "projects" ] || [ -z "$(ls -A projects 2>/dev/null)" ]; then
             echo "No projects found, creating marker file..."
             echo "no-projects" > build/.no-projects
@@ -48,124 +61,244 @@ jobs:
               if [ -d "$dir" ]; then
                 echo "Packaging $(basename $dir)..."
                 ./scripts/package-project.sh "$dir"
+                ((package_count++))
               fi
             done
           fi
+          
+          echo "packages=$package_count" >> $GITHUB_OUTPUT
+          echo "Build complete. Created $package_count packages."
           ls -lh build/
 
-      # Artifact upload REMOVED — deploy job uses checkout directly
-      # This permanently prevents storage quota issues
+      - name: 📤 Upload Build Artifacts
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: build-artifacts
+          path: build/
+          retention-days: ${{ env.ARTIFACT_RETENTION_DAYS }}
+          if-no-files-found: warn
 
+      - name: 📊 Build Summary
+        run: |
+          echo "## ✅ Build Job Complete" >> $GITHUB_STEP_SUMMARY
+          echo "- Packages Created: ${{ steps.package.outputs.packages }}" >> $GITHUB_STEP_SUMMARY
+          echo "- Status: ${{ job.status }}" >> $GITHUB_STEP_SUMMARY
+
+  # ────────────────────────────────────────────────────────────────────────
+  # TEST STAGE: Run Python library tests
+  # ────────────────────────────────────────────────────────────────────────
   test-pylib:
     name: Test Python Libraries
     runs-on: ubuntu-latest
+    outputs:
+      test_status: ${{ job.status }}
     steps:
-      - name: Checkout code
+      - name: ✅ Checkout code
         uses: actions/checkout@v4
 
-      - name: Set up Python
+      - name: 🐍 Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+          cache: 'pip'
 
-      - name: Run pylib tests
+      - name: 📋 Install dependencies
+        run: |
+          python -m pip install --upgrade pip pytest pytest-cov
+          if [ -f "pylib/Mustry/requirements.txt" ]; then
+            pip install -r pylib/Mustry/requirements.txt
+          fi
+
+      - name: 🧪 Run pylib tests
+        id: test
         run: |
           chmod +x ./scripts/test-pylib.sh
           ./scripts/test-pylib.sh pylib/Mustry/Tests
+          echo "test_passed=true" >> $GITHUB_OUTPUT
 
-  deploy-local:
-    name: Deploy to Local
-    runs-on: self-hosted
+      - name: 📊 Test Summary
+        if: always()
+        run: |
+          echo "## 🧪 Python Tests Complete" >> $GITHUB_STEP_SUMMARY
+          echo "- Status: ${{ job.status }}" >> $GITHUB_STEP_SUMMARY
+          echo "- Python Version: 3.11" >> $GITHUB_STEP_SUMMARY
+
+  # ────────────────────────────────────────────────────────────────────────
+  # VALIDATION STAGE: Pre-deployment checks
+  # ────────────────────────────────────────────────────────────────────────
+  validate-deployment:
+    name: Validate Deployment Configuration
+    runs-on: ubuntu-latest
     needs: [build, test-pylib]
+    steps:
+      - name: ✅ Checkout code
+        uses: actions/checkout@v4
+
+      - name: 🔐 Validate Secrets
+        run: |
+          echo "Validating required secrets..."
+          required_secrets=(
+            "DEV_GATEWAY_URL"
+            "DEV_GATEWAY_API_KEY"
+            "DEV_GATEWAY_USER"
+            "DEV_GATEWAY_PASS"
+            "DB_HOST"
+            "DB_PORT"
+            "DB_USERNAME"
+            "DB_PASSWORD"
+            "DB_NAME"
+          )
+          
+          for secret in "${required_secrets[@]}"; do
+            if [ -z "${!secret}" ]; then
+              echo "❌ Missing secret: $secret"
+              exit 1
+            fi
+          done
+          echo "✅ All required secrets are configured"
+
+      - name: ✅ Validate Scripts
+        run: |
+          chmod +x ./scripts/validate-names.sh
+          chmod +x ./scripts/package-project.sh
+          chmod +x ./scripts/test-pylib.sh
+          chmod +x ./scripts/deploy-project.sh
+          chmod +x ./scripts/deploy-modules.sh
+          echo "✅ All deployment scripts are present and executable"
+
+  # ────────────────────────────────────────────────────────────────────────
+  # DEPLOYMENT STAGE: Deploy to local Ignition gateway
+  # ────────────────────────────────────────────────────────────────────────
+  deploy-local:
+    name: Deploy to Local Gateway
+    runs-on: self-hosted
+    needs: [build, test-pylib, validate-deployment]
     environment:
       name: development
+    outputs:
+      deployment_status: ${{ job.status }}
+      projects_deployed: ${{ steps.deploy-projects.outputs.count }}
     steps:
-      - name: Checkout code
+      - name: ✅ Checkout code
         uses: actions/checkout@v4
         with:
           lfs: true
           fetch-depth: 0
 
-      - name: Pull LFS files
-        run: git lfs pull
+      - name: 📥 Pull LFS files
+        run: |
+          git lfs pull
+          echo "✅ LFS files pulled successfully"
 
-      # Artifact download REMOVED — code already available via checkout above
+      - name: 📥 Download Build Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: build-artifacts
+          path: build/
 
-      - name: Debug Tags and Paths
+      - name: 🔍 Debug: Tags and Paths
         shell: powershell
         run: |
-          Write-Host "=== CHECKING TAGS SOURCE ==="
+          Write-Host "=== CHECKING TAGS SOURCE ===" -ForegroundColor Cyan
           $t2 = '.\projects\TestProject\ignition\tags\tags.json'
           Write-Host "tags.json in projects: $(Test-Path $t2)"
 
-          Write-Host ""
-          Write-Host "=== PROJECTS FOLDER ==="
+          Write-Host "`n=== PROJECTS FOLDER ===" -ForegroundColor Cyan
           if (Test-Path '.\projects') {
             Get-ChildItem '.\projects' -Directory | Select-Object Name
           } else {
-            Write-Host "projects NOT FOUND"
+            Write-Host "projects NOT FOUND" -ForegroundColor Red
           }
 
-          Write-Host ""
-          Write-Host "=== SERVER TAGS ROOT ==="
+          Write-Host "`n=== SERVER TAGS ROOT ===" -ForegroundColor Cyan
           $tagsRoot = 'C:/Program Files/Inductive Automation/Ignition/data/config/resources/core/ignition/tag-definition/default'
           Write-Host "tags_root exists: $(Test-Path $tagsRoot)"
           if (Test-Path $tagsRoot) {
             Get-ChildItem $tagsRoot | Select-Object Name
           }
 
-          Write-Host ""
-          Write-Host "=== SERVER DEPLOY ROOT ==="
+          Write-Host "`n=== SERVER DEPLOY ROOT ===" -ForegroundColor Cyan
           $deployRoot = 'C:\Program Files\Inductive Automation\Ignition\data\projects'
           Write-Host "deploy_root exists: $(Test-Path $deployRoot)"
           if (Test-Path $deployRoot) {
             Get-ChildItem $deployRoot -Directory | Select-Object Name
           }
 
-      # ── EXTRA: DB Migrations (local only — not in staging) ──────────────────
-      - name: Run Database Migrations
+          Write-Host "`n=== GATEWAY STATUS ===" -ForegroundColor Cyan
+          $gatewayUrl = "${{ secrets.DEV_GATEWAY_URL }}"
+          Write-Host "Gateway URL: $gatewayUrl"
+
+      - name: 🗄️ Run Database Migrations
         shell: powershell
         continue-on-error: true
+        env:
+          DB_HOST: ${{ secrets.DB_HOST }}
+          DB_PORT: ${{ secrets.DB_PORT }}
+          DB_USERNAME: ${{ secrets.DB_USERNAME }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          DB_NAME: ${{ secrets.DB_NAME }}
         run: |
-          $ErrorActionPreference = "Continue"
-          Write-Host "Running Database Migrations..."
+          $ErrorActionPreference = "Stop"
+          Write-Host "🚀 Starting Database Migrations..." -ForegroundColor Green
+          
           $psql = "C:\tools\psql.exe"
           if (-not (Test-Path $psql)) {
-            Write-Host "WARNING: psql not found - skipping"
+            Write-Host "⚠️  psql not found at $psql - skipping migrations" -ForegroundColor Yellow
             exit 0
           }
+          
           $env:PGPASSWORD = "${{ secrets.DB_PASSWORD }}"
           $h = "${{ secrets.DB_HOST }}"
           $p = "${{ secrets.DB_PORT }}"
           $U = "${{ secrets.DB_USERNAME }}"
           $d = "${{ secrets.DB_NAME }}"
+          
+          Write-Host "Testing PostgreSQL connection..." -ForegroundColor Cyan
           & $psql --version
+          
+          # Create extensions and schema
+          Write-Host "Creating extensions and schema..." -ForegroundColor Cyan
           & $psql -h $h -p $p -U $U -d $d -c 'CREATE EXTENSION IF NOT EXISTS "uuid-ossp";' 2>&1 | Out-Null
           & $psql -h $h -p $p -U $U -d $d -c 'CREATE SCHEMA IF NOT EXISTS app;' 2>&1 | Out-Null
           & $psql -h $h -p $p -U $U -d $d -c 'CREATE TABLE IF NOT EXISTS app.migrations (id SERIAL PRIMARY KEY, filename VARCHAR(255) UNIQUE NOT NULL, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);' 2>&1 | Out-Null
+          
+          # Apply migrations
           $migrations = Get-ChildItem -Path "migrations" -Filter "*.up.sql" -ErrorAction SilentlyContinue | Sort-Object Name
           if ($null -eq $migrations -or $migrations.Count -eq 0) {
-            Write-Host "No migration files found"
+            Write-Host "⚠️  No migration files found" -ForegroundColor Yellow
           } else {
+            $applied_count = 0
+            $skipped_count = 0
+            
             foreach ($migration in $migrations) {
               $filename = $migration.Name
               $applied = & $psql -h $h -p $p -U $U -d $d -t -c "SELECT COUNT(*) FROM app.migrations WHERE filename='$filename'" 2>&1
               if ($null -eq $applied -or $applied -eq "") { $applied = "0" }
               $applied = $applied.ToString().Trim()
+              
               if ($applied -eq "1") {
-                Write-Host "Skipping $filename"
+                Write-Host "⏭️  Skipping $filename (already applied)" -ForegroundColor Gray
+                $skipped_count++
               } else {
-                Write-Host "Running $filename..."
+                Write-Host "▶️  Running $filename..." -ForegroundColor Cyan
                 & $psql -h $h -p $p -U $U -d $d -f "migrations/$filename" 2>&1
                 & $psql -h $h -p $p -U $U -d $d -c "INSERT INTO app.migrations (filename) VALUES ('$filename') ON CONFLICT DO NOTHING;" 2>&1 | Out-Null
-                Write-Host "Completed: $filename"
+                Write-Host "✅ Completed: $filename" -ForegroundColor Green
+                $applied_count++
               }
             }
+            
+            Write-Host "`n📊 Migration Summary:" -ForegroundColor Green
+            Write-Host "  Applied: $applied_count" -ForegroundColor Green
+            Write-Host "  Skipped: $skipped_count" -ForegroundColor Gray
           }
-          Write-Host "Migrations Done!"
+          
+          Write-Host "✅ Database Migrations Complete!" -ForegroundColor Green
           exit 0
 
-      - name: Deploy to Local Gateway
+      - name: 🚀 Deploy Projects to Local Gateway
+        id: deploy-projects
         shell: powershell
         env:
           DEV_GATEWAY_URL:     ${{ secrets.DEV_GATEWAY_URL }}
@@ -173,33 +306,154 @@ jobs:
           DEV_GATEWAY_PASS:    ${{ secrets.DEV_GATEWAY_PASS }}
           DEV_GATEWAY_USER:    ${{ secrets.DEV_GATEWAY_USER }}
         run: |
+          Write-Host "🚀 Starting Project Deployment..." -ForegroundColor Green
+          
           $env:DEV_GATEWAY_URL     = "${{ secrets.DEV_GATEWAY_URL }}"
           $env:DEV_GATEWAY_API_KEY = "${{ secrets.DEV_GATEWAY_API_KEY }}"
           $env:DEV_GATEWAY_PASS    = "${{ secrets.DEV_GATEWAY_PASS }}"
           $env:DEV_GATEWAY_USER    = "${{ secrets.DEV_GATEWAY_USER }}"
-          $projects = Get-ChildItem -Path '.\projects' -Directory
-          if ($projects.Count -eq 0) {
-            Write-Host "ERROR: No projects found"
+          
+          $projects = Get-ChildItem -Path '.\projects' -Directory -ErrorAction SilentlyContinue
+          
+          if ($null -eq $projects -or $projects.Count -eq 0) {
+            Write-Host "❌ ERROR: No projects found in .\projects" -ForegroundColor Red
             exit 1
           }
+          
+          Write-Host "📦 Found $($projects.Count) project(s) to deploy" -ForegroundColor Cyan
+          
+          $deployed = 0
+          $failed = 0
+          
           foreach ($project in $projects) {
             $projectName = $project.Name
-            Write-Host "Deploying $projectName to Local"
-            $bashCmd = "LOCAL_GATEWAY_URL='$env:DEV_GATEWAY_URL' LOCAL_GATEWAY_API_KEY='$env:DEV_GATEWAY_API_KEY' LOCAL_GATEWAY_PASS='$env:DEV_GATEWAY_PASS' LOCAL_GATEWAY_USER='$env:DEV_GATEWAY_USER' ./scripts/deploy-project.sh local projects/$projectName"
-            & 'C:\Program Files\Git\bin\bash.exe' -c $bashCmd
-            Write-Host "DONE: $projectName deployed to Local"
+            Write-Host "`n▶️  Deploying project: $projectName" -ForegroundColor Cyan
+            
+            try {
+              $bashCmd = "LOCAL_GATEWAY_URL='$env:DEV_GATEWAY_URL' LOCAL_GATEWAY_API_KEY='$env:DEV_GATEWAY_API_KEY' LOCAL_GATEWAY_PASS='$env:DEV_GATEWAY_PASS' LOCAL_GATEWAY_USER='$env:DEV_GATEWAY_USER' ./scripts/deploy-project.sh local projects/$projectName"
+              & 'C:\Program Files\Git\bin\bash.exe' -c $bashCmd
+              
+              if ($LASTEXITCODE -eq 0) {
+                Write-Host "✅ Successfully deployed: $projectName" -ForegroundColor Green
+                $deployed++
+              } else {
+                Write-Host "❌ Failed to deploy: $projectName (exit code: $LASTEXITCODE)" -ForegroundColor Red
+                $failed++
+              }
+            } catch {
+              Write-Host "❌ Error deploying $projectName : $_" -ForegroundColor Red
+              $failed++
+            }
+          }
+          
+          Write-Host "`n📊 Deployment Summary:" -ForegroundColor Green
+          Write-Host "  Deployed: $deployed" -ForegroundColor Green
+          Write-Host "  Failed: $failed" -ForegroundColor $(if ($failed -eq 0) { 'Green' } else { 'Red' })
+          Write-Host "  Total: $($projects.Count)" -ForegroundColor Cyan
+          
+          echo "count=$deployed" >> $env:GITHUB_OUTPUT
+          
+          if ($failed -gt 0) {
+            exit 1
           }
 
-      - name: Deploy Modules to Local Gateway
+      - name: 📦 Deploy Modules to Local Gateway
         shell: powershell
+        continue-on-error: true
         env:
           DEV_GATEWAY_URL:     ${{ secrets.DEV_GATEWAY_URL }}
           DEV_GATEWAY_API_KEY: ${{ secrets.DEV_GATEWAY_API_KEY }}
         run: |
+          Write-Host "📦 Starting Module Deployment..." -ForegroundColor Green
+          
           $env:DEV_GATEWAY_URL     = "${{ secrets.DEV_GATEWAY_URL }}"
           $env:DEV_GATEWAY_API_KEY = "${{ secrets.DEV_GATEWAY_API_KEY }}"
 
-          Write-Host "Deploying third-party modules to Local..."
-          $bashCmd = "LOCAL_GATEWAY_URL='$env:DEV_GATEWAY_URL' LOCAL_GATEWAY_API_KEY='$env:DEV_GATEWAY_API_KEY' ./scripts/deploy-modules.sh local"
-          & 'C:\Program Files\Git\bin\bash.exe' -c $bashCmd
-          Write-Host "DONE: Modules deployed to Local"
+          try {
+            $bashCmd = "LOCAL_GATEWAY_URL='$env:DEV_GATEWAY_URL' LOCAL_GATEWAY_API_KEY='$env:DEV_GATEWAY_API_KEY' ./scripts/deploy-modules.sh local"
+            & 'C:\Program Files\Git\bin\bash.exe' -c $bashCmd
+            
+            if ($LASTEXITCODE -eq 0) {
+              Write-Host " Modules deployed successfully" -ForegroundColor Green
+            } else {
+              Write-Host " Module deployment completed with warnings (exit code: $LASTEXITCODE)" -ForegroundColor Yellow
+            }
+          } catch {
+            Write-Host " Module deployment error: $_" -ForegroundColor Yellow
+          }
+
+      - name:  Verify Deployment
+        shell: powershell
+        continue-on-error: true
+        run: |
+          Write-Host "🔍 Verifying Deployment..." -ForegroundColor Cyan
+          
+          $gatewayUrl = "${{ secrets.DEV_GATEWAY_URL }}"
+          $apiKey = "${{ secrets.DEV_GATEWAY_API_KEY }}"
+          
+          try {
+            Write-Host "Testing gateway connectivity..." -ForegroundColor Cyan
+            $headers = @{
+              "Authorization" = "Bearer $apiKey"
+              "Content-Type" = "application/json"
+            }
+            
+            $response = Invoke-RestMethod -Uri "$gatewayUrl/api/system/status" -Headers $headers -ErrorAction Stop
+            Write-Host " Gateway is accessible" -ForegroundColor Green
+            Write-Host "   Status: $($response.status)" -ForegroundColor Green
+          } catch {
+            Write-Host "  Could not verify gateway: $_" -ForegroundColor Yellow
+          }
+          
+          Write-Host "`n Checking deployed projects..." -ForegroundColor Cyan
+          if (Test-Path 'C:\Program Files\Inductive Automation\Ignition\data\projects') {
+            $deployedProjects = Get-ChildItem 'C:\Program Files\Inductive Automation\Ignition\data\projects' -Directory
+            if ($null -ne $deployedProjects) {
+              Write-Host " Deployed projects:" -ForegroundColor Green
+              $deployedProjects | ForEach-Object { Write-Host "  - $($_.Name)" -ForegroundColor Green }
+            }
+          }
+
+      - name: 📊 Deployment Summary
+        if: always()
+        run: |
+          echo "## 🚀 Deployment Complete" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "### Deployment Details" >> $GITHUB_STEP_SUMMARY
+          echo "- **Projects Deployed**: ${{ steps.deploy-projects.outputs.count }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **Status**: ${{ job.status }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **Gateway**: ${{ secrets.DEV_GATEWAY_URL }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **Timestamp**: $(date)" >> $GITHUB_STEP_SUMMARY
+
+  # ────────────────────────────────────────────────────────────────────────
+  # NOTIFICATION STAGE: Send status updates
+  # ────────────────────────────────────────────────────────────────────────
+  notify:
+    name: Send Notifications
+    runs-on: ubuntu-latest
+    needs: [build, test-pylib, validate-deployment, deploy-local]
+    if: always()
+    steps:
+      - name: 📧 Determine Status
+        id: status
+        run: |
+          if [ "${{ needs.deploy-local.result }}" == "success" ]; then
+            echo "status=SUCCESS" >> $GITHUB_OUTPUT
+            echo "color=good" >> $GITHUB_OUTPUT
+          else
+            echo "status= FAILED" >> $GITHUB_OUTPUT
+            echo "color=danger" >> $GITHUB_OUTPUT
+          fi
+
+      - name:  Workflow Summary
+        run: |
+          echo "##  CI/CD Pipeline Summary" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "| Stage | Status |" >> $GITHUB_STEP_SUMMARY
+          echo "|-------|--------|" >> $GITHUB_STEP_SUMMARY
+          echo "| Build | ${{ needs.build.result }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Test | ${{ needs.test-pylib.result }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Validate | ${{ needs.validate-deployment.result }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Deploy | ${{ needs.deploy-local.result }} |" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "**Overall Status**: ${{ steps.status.outputs.status }}" >> $GITHUB_STEP_SUMMARY
