@@ -9,7 +9,7 @@ ENVIRONMENT_INPUT=$1
 if [ -z "$ENVIRONMENT_INPUT" ]; then
   echo "Error: Missing required argument"
   echo "Usage: ./scripts/deploy-modules.sh <environment>"
-  echo "       Environments: local | dev | staging | linux | prod"
+  echo "       Environments: local | dev | staging | prod"
   exit 1
 fi
 
@@ -18,11 +18,10 @@ case "$ENVIRONMENT_INPUT" in
   local)            ENVIRONMENT="local";   ENV_VAR_PREFIX="LOCAL"   ;;
   dev|development)  ENVIRONMENT="dev";     ENV_VAR_PREFIX="DEV"     ;;
   staging)          ENVIRONMENT="staging"; ENV_VAR_PREFIX="STAGING" ;;
-  linux)            ENVIRONMENT="linux";   ENV_VAR_PREFIX="LINUX"   ;;
   prod|production)  ENVIRONMENT="prod";    ENV_VAR_PREFIX="PROD"    ;;
   *)
     echo "Error: Unknown environment: $ENVIRONMENT_INPUT"
-    echo "       Valid: local | dev | staging | linux | prod"
+    echo "       Valid: local | dev | staging | prod"
     exit 1
     ;;
 esac
