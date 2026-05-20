@@ -157,7 +157,7 @@ def simulationLogic(parm_id,path): # def simulationLogic(parm_id,path,reset_bit)
 #						d1 = system.tag.readBlocking(["[MxD_Cupfiller]VirtualMachine/KPIs/DefectQty"])[0].value
 #						g1 = system.tag.readBlocking(["[MxD_Cupfiller]VirtualMachine/KPIs/GoodQty"])[0].value
 #						tt = g1 +d1  
-						system.perspective.print ("Defect Qty Indices 0:" + str(defect_qty))
+						
 #						system.tag.writeBlocking("[MxD_Cupfiller]VirtualMachine/KPIs/TotalQty",[tt])
 						
 				    else: # due to this loop issue 
@@ -169,7 +169,7 @@ def simulationLogic(parm_id,path): # def simulationLogic(parm_id,path,reset_bit)
 #						d1 = system.tag.readBlocking(["[MxD_Cupfiller]VirtualMachine/KPIs/DefectQty"])[0].value
 #						g1 = system.tag.readBlocking(["[MxD_Cupfiller]VirtualMachine/KPIs/GoodQty"])[0].value
 #						tt = g1 +d1  
-						system.perspective.print ("Good Qty Indices 1 :" + str(good_qty) )
+					
 #						system.tag.writeBlocking("[MxD_Cupfiller]VirtualMachine/KPIs/TotalQty",[tt])
 						
 				    RuntimeCalc = RuntimeCalc + StandardRate
