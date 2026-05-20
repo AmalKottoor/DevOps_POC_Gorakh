@@ -152,12 +152,34 @@ jobs:
 
       - name: Install PostgreSQL client and migrate tool
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq postgresql-client curl
-          
-          # Install golang-migrate
-          curl -L https://github.com/golang-migrate/migrate/releases/download/v4.16.2/migrate.linux-amd64.tar.gz | tar xvz
-          sudo mv migrate /usr/local/bin/
+          set -e
+
+          # Install PostgreSQL client only if missing
+          if ! command -v psql &> /dev/null; then
+            echo "Installing PostgreSQL client..."
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq postgresql-client
+          else
+            echo "✅ PostgreSQL client already exists"
+          fi
+
+          # Install curl only if missing
+          if ! command -v curl &> /dev/null; then
+            echo "Installing curl..."
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq curl
+          else
+            echo "✅ curl already exists"
+          fi
+
+          # Install migrate only if missing
+          if ! command -v migrate &> /dev/null; then
+            echo "Installing golang-migrate..."
+            curl -L https://github.com/golang-migrate/migrate/releases/download/v4.16.2/migrate.linux-amd64.tar.gz | tar xvz
+            sudo mv migrate /usr/local/bin/
+          else
+            echo "✅ migrate already exists"
+          fi
 
       - name: Validate database connection
         continue-on-error: true
@@ -188,7 +210,6 @@ jobs:
       - name: Run database migrations
         continue-on-error: true
         run: |
-          # Construct database URL
           export DATABASE_URL="postgres://${{ env.DB_USER }}:${{ env.DB_PASSWORD }}@${{ env.DB_HOST }}:${{ env.DB_PORT }}/${{ env.DB_NAME }}?sslmode=disable"
           
           echo "Running migrations..."
@@ -251,9 +272,6 @@ jobs:
             exit 1
           fi
 
-      # ---------------------------
-      # Deploy Projects
-      # ---------------------------
       - name: Deploy Projects
         env:
           LINUX_GATEWAY_URL: ${{ secrets.LINUX_GATEWAY_URL }}
@@ -289,9 +307,6 @@ jobs:
             exit 1
           fi
 
-      # ---------------------------
-      # Deploy Modules
-      # ---------------------------
       - name: Deploy Modules
         env:
           LINUX_GATEWAY_URL: ${{ secrets.LINUX_GATEWAY_URL }}
@@ -313,9 +328,6 @@ jobs:
 
           ./scripts/deploy-modules.sh linux
 
-      # ---------------------------
-      # Summary
-      # ---------------------------
       - name: Deployment Summary
         if: always()
         run: |
