@@ -130,7 +130,7 @@ def simulationLogic(parm_id,path):
 				        print "Machine Fault :",fault_reason
 				        
 				        print "⏸️ Triggering downtime:", random_downtime, "seconds"
-				        system.perspective.print("random_downtime:"+str(random_downtime))
+				      
 				        down_start = system.date.now()
 				        system.tag.writeBlocking(["[MxD_Cupfiller]VirtualMachine/Operation/Down"], [True])
 #				        system.tag.writeBlocking(["[MxD_Cupfiller]VirtualMachine/KPIs/Downtime"], [random_downtime])
@@ -150,13 +150,13 @@ def simulationLogic(parm_id,path):
 						defect_qty +=1
 						system.tag.writeBlocking(["[MxD_Cupfiller]VirtualMachine/KPIs/DefectQty"], [defect_qty])
 						print "update defect pcs "
-						system.perspective.print ("Defect Qty Indices 0:" + str(defect_qty))
+						)
 						
 				    else: # due to this loop issue 
 						good_qty +=1
 						system.tag.writeBlocking(["[MxD_Cupfiller]VirtualMachine/KPIs/GoodQty"], [good_qty])
 						print "update Good pcs " 
-						system.perspective.print ("Good Qty Indices 1 :" + str(good_qty) )
+						
 						
 				    RuntimeCalc = RuntimeCalc + StandardRate
 				    system.tag.writeBlocking(["[MxD_Cupfiller]VirtualMachine/KPIs/Runtime"], [RuntimeCalc])
