@@ -18,6 +18,10 @@ on:
 
 env:
   BUILD_CONFIGURATION: Release
+  DB_HOST: 172.16.3.173
+  DB_PORT: 5432
+  DB_USER: postgres
+  DB_NAME: ignition_linux
 
 jobs:
 
@@ -130,12 +134,84 @@ jobs:
         run: echo " Skipping Python tests"
 
 # ============================================================
+# DATABASE MIGRATION
+# ============================================================
+  db-migrate:
+    name: Run Database Migrations
+    runs-on: [self-hosted, linux, x64]
+    needs: [build, test-pylib]
+    if: success()
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          lfs: false
+          fetch-depth: 0
+
+      - name: Install PostgreSQL client and migrate tool
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client curl
+          
+          # Install golang-migrate
+          curl -L https://github.com/golang-migrate/migrate/releases/download/v4.16.2/migrate.linux-amd64.tar.gz | tar xvz
+          sudo mv migrate /usr/local/bin/
+
+      - name: Validate database connection
+        env:
+          DB_PASSWORD: ${{ secrets.LINUX_DB_PASSWORD }}
+        run: |
+          echo "Testing connection to database at ${{ env.DB_HOST }}:${{ env.DB_PORT }}"
+          PGPASSWORD="$DB_PASSWORD" psql -h ${{ env.DB_HOST }} \
+            -U ${{ env.DB_USER }} \
+            -d postgres \
+            -c "SELECT version();" || {
+            echo "❌ Failed to connect to database"
+            exit 1
+          }
+          echo "✅ Database connection successful"
+
+      - name: Create database if not exists
+        env:
+          DB_PASSWORD: ${{ secrets.LINUX_DB_PASSWORD }}
+        run: |
+          PGPASSWORD="$DB_PASSWORD" psql -h ${{ env.DB_HOST }} \
+            -U ${{ env.DB_USER }} \
+            -d postgres \
+            -c "CREATE DATABASE ${{ env.DB_NAME }} OWNER ${{ env.DB_USER }};" 2>/dev/null || true
+          echo "✅ Database ready: ${{ env.DB_NAME }}"
+
+      - name: Run database migrations
+        env:
+          DB_PASSWORD: ${{ secrets.LINUX_DB_PASSWORD }}
+        run: |
+          set -e
+          
+          # Construct database URL
+          export DATABASE_URL="postgres://${{ env.DB_USER }}:${{ env.DB_PASSWORD }}@${{ env.DB_HOST }}:${{ env.DB_PORT }}/${{ env.DB_NAME }}?sslmode=disable"
+          
+          echo "Running migrations..."
+          migrate -path ./migrations -database "$DATABASE_URL" up
+          
+          echo "✅ Migrations completed successfully"
+
+      - name: Verify migration status
+        env:
+          DB_PASSWORD: ${{ secrets.LINUX_DB_PASSWORD }}
+        run: |
+          export DATABASE_URL="postgres://${{ env.DB_USER }}:${{ env.DB_PASSWORD }}@${{ env.DB_HOST }}:${{ env.DB_PORT }}/${{ env.DB_NAME }}?sslmode=disable"
+          
+          echo "Current migration version:"
+          migrate -path ./migrations -database "$DATABASE_URL" version
+
+# ============================================================
 # DEPLOY
 # ============================================================
   deploy:
     name: Deploy to Linux Gateway
     runs-on: [self-hosted, linux, x64]
-    needs: [build, test-pylib]
+    needs: db-migrate
     if: success()
 
     steps:
