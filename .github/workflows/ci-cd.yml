@@ -2,15 +2,6 @@
 # Local Pipeline - triggers on local branch
 name: Local Pipeline
 
-permissions:
-  contents: read
-  checks: write
-  statuses: write
-
-concurrency:
-  group: ci-cd-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
 on:
   push:
     branches:
