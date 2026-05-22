@@ -1,18 +1,22 @@
-# Ignition Linux/Ubuntu Server Environment Config
-# Target: 172.16.3.173:8088 (Ignition standard 8.3.6)
-# Installation type: Native Ubuntu (not Docker)
+# Updated linux.yaml now mirrors staging.yaml structure:
 
-url: "http://172.16.3.173:8088/"           # Set via LINUX_GATEWAY_URL secret
-api_key: "Linux_Gateway_key:gjElU1KPca2jARl0lyuVFwFWzzHHq5V4KPe5d6YUMDI"       # Set via LINUX_GATEWAY_API_KEY secret
+environment: linux                                              # ✅ Added
+deploy_root: "/usr/local/bin/ignition/data/projects"          # ✅ Ubuntu path
+tags_root: "/usr/local/bin/ignition/data/config/resources/..." # ✅ Ubuntu path
+gateway_config_root: "/usr/local/bin/ignition/data/config"     # ✅ Added
 
-# Native Ubuntu install paths (from official Ignition docs)
-deploy_root:  /usr/local/bin/ignition/data/projects
-tags_root:    /usr/local/bin/ignition/data/config/resources/core/ignition/tag-definition/default
-ignition_lib: /usr/local/bin/ignition/user-lib/jdbc
+gateway:
+  url: http://172.16.3.173:8088                                 # ✅ Your Linux IP
+  username: admin                                               # ✅ Added
+  backup_path: ./backups/linux                                  # ✅ Added
 
-# Database fallbacks — override via GitHub secrets
-db_host: localhost
-db_port: 5432
-db_name: ignition
-db_user: ignition
-db_pass: ""
+database:
+  host: localhost
+  port: 5432
+  name: ignition_linux                                                # ✅ Changed from hardcoded
+  username: postgres
+
+deployment:
+  auto_backup: true
+  backup_retention_days: 1
+  require_approval: false                                        # ✅ Same as staging (changes reflect immediately)""
