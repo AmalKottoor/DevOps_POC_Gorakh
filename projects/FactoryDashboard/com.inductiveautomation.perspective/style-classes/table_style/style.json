@@ -1,0 +1,12 @@
+{
+  "base": {
+    "style": {
+      "borderStyle": "solid",
+      "borderWidth": "1px",
+      "fontFamily": "Arial",
+      "fontSize": "0.75em",
+      "outlineStyle": "solid",
+      "outlineWidth": "1px"
+    }
+  }
+}
