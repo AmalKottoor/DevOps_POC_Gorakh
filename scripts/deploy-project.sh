@@ -173,18 +173,15 @@ fi
 if [ "$PROJECT_CHANGED" = true ]; then
   echo ""
   echo "Copying project files..."
-  
-  # Use rsync to sync files instead of rm -rf (gracefully handles locked files on Windows)
-  if command -v rsync &> /dev/null; then
-    rsync -a --delete --ignore-errors "$SOURCE_DIR/" "$DEPLOY_DIR/" 2>/dev/null || {
-      echo "  ⚠ Some files were locked or inaccessible, deployed what we could"
-    }
-    echo "  ✓ Project files synced via rsync"
-  else
-    # Fallback to cp if rsync not available
-    cp -rf "$SOURCE_DIR/." "$DEPLOY_DIR/"
-    echo "  ✓ Project files updated via cp"
+  VIEWS_DIR="$DEPLOY_DIR/com.inductiveautomation.perspective/views"
+  if [ -d "$VIEWS_DIR" ]; then
+    echo "  Cleaning old views folder..."
+    rm -rf "$VIEWS_DIR"
+    echo "  ✓ Old views removed"
   fi
+
+  cp -rf "$SOURCE_DIR/." "$DEPLOY_DIR/"
+  echo "  ✓ Project files updated"
 fi
 
 if [ "$IS_ZIP" = true ]; then rm -rf "$TEMP_DIR"; fi
@@ -273,7 +270,7 @@ else
 
     if [ "$TAGS_CHANGED" = true ]; then
       [ "$CONFIG_CODE" = "200" ] && echo "    ✓ Config scan triggered (HTTP 200)" \
-                                  || echo "    ⚠ Config scan: HTTP $CONFIG_CODE"
+                                || echo "    ⚠ Config scan: HTTP $CONFIG_CODE"
     else
       echo "    ⊘ Config scan skipped (no tag changes)"
     fi
