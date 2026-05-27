@@ -1,4 +1,4 @@
-# linux deploy 
+## linux deploy 
 name: Ignition Linux CI/CD Pipeline
 
 permissions:
