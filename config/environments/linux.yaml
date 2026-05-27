@@ -12,7 +12,7 @@ gateway:
 
 database:
   host: localhost
-  port: 5432
+  port: 5433
   name: ignition_linux                                                # ✅ Changed from hardcoded
   username: postgres
 
