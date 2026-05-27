@@ -6,13 +6,13 @@ tags_root: "/usr/local/bin/ignition/data/config/resources/..." # ✅ Ubuntu path
 gateway_config_root: "/usr/local/bin/ignition/data/config"     # ✅ Added
 
 gateway:
-  url: http://172.31.32.27:8088                                 # ✅ Your Linux IP
+  url: http://172.31.32.27:8090                                 # ✅ Your Linux IP
   username: admin                                               # ✅ Added
   backup_path: ./backups/linux                                  # ✅ Added
 
 database:
   host: localhost
-  port: 5433
+  port: 5434
   name: ignition_linux                                                # ✅ Changed from hardcoded
   username: postgres
 
