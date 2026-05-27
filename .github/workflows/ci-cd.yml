@@ -1,4 +1,4 @@
-## linux deploy 
+# linux deploy 
 name: Ignition Linux CI/CD Pipeline
 
 permissions:
@@ -143,6 +143,7 @@ jobs:
     needs: [build, test-pylib]
     if: success()
     continue-on-error: true
+    timeout-minutes: 15
 
     steps:
       - name: Checkout repository
@@ -154,6 +155,12 @@ jobs:
       - name: Install PostgreSQL client and migrate tool
         run: |
           set -e
+
+          # Skip if already installed (cached on self-hosted)
+          if command -v psql &> /dev/null && command -v migrate &> /dev/null; then
+            echo "✅ All tools already exist"
+            exit 0
+          fi
 
           # Install PostgreSQL client only if missing
           if ! command -v psql &> /dev/null; then
@@ -182,11 +189,22 @@ jobs:
             echo "✅ migrate already exists"
           fi
 
+      - name: Verify migrations directory exists
+        run: |
+          if [ ! -d "./migrations" ]; then
+            echo "⚠️ Migrations directory not found, skipping migrations"
+            echo "SKIP_MIGRATIONS=true" >> $GITHUB_ENV
+          else
+            echo "✅ Migrations directory verified"
+          fi
+
       - name: Validate database connection
+        if: env.SKIP_MIGRATIONS != 'true'
         continue-on-error: true
+        timeout-minutes: 2
         run: |
           echo "Testing connection to database at ${{ env.DB_HOST }}:${{ env.DB_PORT }}"
-          PGPASSWORD="$DB_PASSWORD" psql -h ${{ env.DB_HOST }} \
+          PGPASSWORD="${{ secrets.LINUX_DB_PASSWORD }}" timeout 10 psql -h ${{ env.DB_HOST }} \
             -U ${{ env.DB_USER }} \
             -d postgres \
             -c "SELECT version();" || {
@@ -194,44 +212,42 @@ jobs:
             exit 1
           }
           echo "✅ Database connection successful"
-        env:
-          DB_PASSWORD: ${{ secrets.LINUX_DB_PASSWORD }}
 
       - name: Create database if not exists
+        if: env.SKIP_MIGRATIONS != 'true'
         continue-on-error: true
+        timeout-minutes: 2
         run: |
-          PGPASSWORD="$DB_PASSWORD" psql -h ${{ env.DB_HOST }} \
+          PGPASSWORD="${{ secrets.LINUX_DB_PASSWORD }}" timeout 10 psql -h ${{ env.DB_HOST }} \
             -U ${{ env.DB_USER }} \
             -d postgres \
             -c "CREATE DATABASE ${{ env.DB_NAME }} OWNER ${{ env.DB_USER }};" 2>/dev/null || true
           echo "✅ Database ready: ${{ env.DB_NAME }}"
-        env:
-          DB_PASSWORD: ${{ secrets.LINUX_DB_PASSWORD }}
 
       - name: Run database migrations
+        if: env.SKIP_MIGRATIONS != 'true'
         continue-on-error: true
+        timeout-minutes: 10
         run: |
-          export DATABASE_URL="postgres://${{ env.DB_USER }}:${{ env.DB_PASSWORD }}@${{ env.DB_HOST }}:${{ env.DB_PORT }}/${{ env.DB_NAME }}?sslmode=disable"
+          export DATABASE_URL="postgres://${{ env.DB_USER }}:${{ secrets.LINUX_DB_PASSWORD }}@${{ env.DB_HOST }}:${{ env.DB_PORT }}/${{ env.DB_NAME }}?sslmode=disable&connect_timeout=10"
           
           echo "Running migrations..."
-          migrate -path ./migrations -database "$DATABASE_URL" up || {
+          timeout 600 migrate -path ./migrations -database "$DATABASE_URL" up || {
             echo "⚠️ Database migrations failed, but deployment will continue"
             exit 0
           }
           
           echo "✅ Migrations completed successfully"
-        env:
-          DB_PASSWORD: ${{ secrets.LINUX_DB_PASSWORD }}
 
       - name: Verify migration status
+        if: env.SKIP_MIGRATIONS != 'true'
         continue-on-error: true
+        timeout-minutes: 2
         run: |
-          export DATABASE_URL="postgres://${{ env.DB_USER }}:${{ env.DB_PASSWORD }}@${{ env.DB_HOST }}:${{ env.DB_PORT }}/${{ env.DB_NAME }}?sslmode=disable"
+          export DATABASE_URL="postgres://${{ env.DB_USER }}:${{ secrets.LINUX_DB_PASSWORD }}@${{ env.DB_HOST }}:${{ env.DB_PORT }}/${{ env.DB_NAME }}?sslmode=disable&connect_timeout=10"
           
           echo "Current migration version:"
-          migrate -path ./migrations -database "$DATABASE_URL" version || echo "⚠️ Could not retrieve migration status"
-        env:
-          DB_PASSWORD: ${{ secrets.LINUX_DB_PASSWORD }}
+          timeout 10 migrate -path ./migrations -database "$DATABASE_URL" version || echo "⚠️ Could not retrieve migration status"
 
       - name: Migration Status Summary
         if: always()
@@ -249,6 +265,7 @@ jobs:
     name: Deploy to Linux Gateway
     runs-on: [self-hosted, linux, x64]
     needs: [db-migrate]
+    timeout-minutes: 45
 
     steps:
       - name: Checkout repository
