@@ -1,4 +1,4 @@
-# Updated linux.yaml now mirrors staging.yaml structure:
+# #Updated linux.yaml now mirrors staging.yaml structure:
 
 environment: linux                                              # ✅ Added
 deploy_root: "/usr/local/bin/ignition/data/projects"          # ✅ Ubuntu path
