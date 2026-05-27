@@ -1,0 +1,22 @@
+# #Updated linux.yaml now mirrors staging.yaml structure:
+
+environment: linux                                              # ✅ Added
+deploy_root: "/usr/local/bin/ignition/data/projects"          # ✅ Ubuntu path
+tags_root: "/usr/local/bin/ignition/data/config/resources/..." # ✅ Ubuntu path
+gateway_config_root: "/usr/local/bin/ignition/data/config"     # ✅ Added
+
+gateway:
+  url: http://172.31.32.27:8090                                 # ✅ Your Linux IP
+  username: admin                                               # ✅ Added
+  backup_path: ./backups/linux                                  # ✅ Added
+
+database:
+  host: localhost
+  port: 5434
+  name: ignition_linux                                                # ✅ Changed from hardcoded
+  username: postgres
+
+deployment:
+  auto_backup: true
+  backup_retention_days: 1
+  require_approval: false                                        # ✅ Same as staging (changes reflect immediately)""
