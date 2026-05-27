@@ -18,7 +18,7 @@ on:
 
 env:
   BUILD_CONFIGURATION: Release
-  DB_HOST: 172.16.3.173
+  DB_HOST: 172.31.32.27
   DB_PORT: 5432
   DB_USER: postgres
   DB_NAME: ignition_linux
