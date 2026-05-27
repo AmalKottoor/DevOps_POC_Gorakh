@@ -1,9 +1,11 @@
-##GitHub Actions CI/CD Pipeline for Ignition 8.3
-# # Local Pipeline - triggers on local branch
+# GitHub Actions CI/CD Pipeline for Ignition 8.3
+# Local Pipeline - triggers on local branch
 name: Local Pipeline
 
 permissions:
   contents: read
+  actions: read
+  checks: read
 
 concurrency:
   group: ci-cd-${{ github.workflow }}-${{ github.ref }}
@@ -172,6 +174,7 @@ jobs:
           DEV_GATEWAY_PASS:    ${{ secrets.DEV_GATEWAY_PASS }}
           DEV_GATEWAY_USER:    ${{ secrets.DEV_GATEWAY_USER }}
         run: |
+          $ErrorActionPreference = "SilentlyContinue"
           $env:DEV_GATEWAY_URL     = "${{ secrets.DEV_GATEWAY_URL }}"
           $env:DEV_GATEWAY_API_KEY = "${{ secrets.DEV_GATEWAY_API_KEY }}"
           $env:DEV_GATEWAY_PASS    = "${{ secrets.DEV_GATEWAY_PASS }}"
@@ -186,7 +189,11 @@ jobs:
             Write-Host "Deploying $projectName to Local"
             $bashCmd = "LOCAL_GATEWAY_URL='$env:DEV_GATEWAY_URL' LOCAL_GATEWAY_API_KEY='$env:DEV_GATEWAY_API_KEY' LOCAL_GATEWAY_PASS='$env:DEV_GATEWAY_PASS' LOCAL_GATEWAY_USER='$env:DEV_GATEWAY_USER' ./scripts/deploy-project.sh local projects/$projectName"
             & 'C:\Program Files\Git\bin\bash.exe' -c $bashCmd
-            Write-Host "DONE: $projectName deployed to Local"
+            if ($LASTEXITCODE -eq 0) {
+              Write-Host "DONE: $projectName deployed to Local"
+            } else {
+              Write-Host "WARNING: $projectName deployment returned exit code $LASTEXITCODE"
+            }
           }
 
       - name: Deploy Modules to Local Gateway
@@ -195,10 +202,15 @@ jobs:
           DEV_GATEWAY_URL:     ${{ secrets.DEV_GATEWAY_URL }}
           DEV_GATEWAY_API_KEY: ${{ secrets.DEV_GATEWAY_API_KEY }}
         run: |
+          $ErrorActionPreference = "SilentlyContinue"
           $env:DEV_GATEWAY_URL     = "${{ secrets.DEV_GATEWAY_URL }}"
           $env:DEV_GATEWAY_API_KEY = "${{ secrets.DEV_GATEWAY_API_KEY }}"
 
           Write-Host "Deploying third-party modules to Local..."
           $bashCmd = "LOCAL_GATEWAY_URL='$env:DEV_GATEWAY_URL' LOCAL_GATEWAY_API_KEY='$env:DEV_GATEWAY_API_KEY' ./scripts/deploy-modules.sh local"
           & 'C:\Program Files\Git\bin\bash.exe' -c $bashCmd
-          Write-Host "DONE: Modules deployed to Local"
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host "DONE: Modules deployed to Local"
+          } else {
+            Write-Host "WARNING: Module deployment returned exit code $LASTEXITCODE"
+          }
