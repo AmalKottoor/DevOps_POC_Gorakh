@@ -20,6 +20,7 @@ env:
   BUILD_CONFIGURATION: Release
 
 jobs:
+
   build:
     name: Build and Validate
     runs-on: ubuntu-latest
@@ -38,21 +39,19 @@ jobs:
       - name: Package All Projects
         run: |
           set -e
-          echo "Packaging all Ignition projects..."
           mkdir -p build/
           if [ ! -d "projects" ] || [ -z "$(ls -A projects 2>/dev/null)" ]; then
-            echo "No projects found, creating marker file..."
             echo "no-projects" > build/.no-projects
           else
             chmod +x ./scripts/package-project.sh
             for dir in projects/*/; do
               if [ -d "$dir" ]; then
-                echo "Packaging $(basename $dir)..."
                 ./scripts/package-project.sh "$dir"
               fi
             done
           fi
           ls -lh build/
+
 
   test-pylib:
     name: Test Python Libraries
@@ -73,6 +72,7 @@ jobs:
           chmod +x ./scripts/test-pylib.sh
           ./scripts/test-pylib.sh pylib/Mustry/Tests
 
+
   deploy-local:
     name: Deploy to Local
     runs-on: self-hosted
@@ -88,46 +88,29 @@ jobs:
           lfs: true
           fetch-depth: 0
 
-      # ✅ Optional debug (keep for troubleshooting)
+      # ✅ CRITICAL FIX (your current error)
+      - name: Fix Git safe directory
+        shell: powershell
+        run: |
+          git config --global --add safe.directory "${{ github.workspace }}"
+
+      # ✅ Debug (safe to keep)
       - name: Debug repo state
         shell: powershell
         run: |
-          Write-Host "Current directory:"
+          Write-Host "Current Dir:"
           pwd
-
-          Write-Host "`nFiles:"
-          Get-ChildItem
-
-          Write-Host "`nGit status:"
+          Write-Host "`nGit Status:"
           git status
-
-      # ❌ REMOVED: git lfs pull (not needed and caused your error)
-
-      - name: Debug Tags and Paths
-        shell: powershell
-        run: |
-          Write-Host "=== CHECKING TAGS SOURCE ==="
-          $t2 = '.\projects\TestProject\ignition\tags\tags.json'
-          Write-Host "tags.json in projects: $(Test-Path $t2)"
-
-          Write-Host ""
-          Write-Host "=== PROJECTS FOLDER ==="
-          if (Test-Path '.\projects') {
-            Get-ChildItem '.\projects' -Directory | Select-Object Name
-          } else {
-            Write-Host "projects NOT FOUND"
-          }
 
       - name: Run Database Migrations
         shell: powershell
         continue-on-error: true
         run: |
-          $ErrorActionPreference = "Continue"
-          Write-Host "Running Database Migrations..."
           $psql = "C:\tools\psql.exe"
 
           if (-not (Test-Path $psql)) {
-            Write-Host "WARNING: psql not found - skipping"
+            Write-Host "Skipping migrations (psql missing)"
             exit 0
           }
 
@@ -136,10 +119,6 @@ jobs:
           $p = "${{ secrets.DB_PORT }}"
           $U = "${{ secrets.DB_USERNAME }}"
           $d = "${{ secrets.DB_NAME }}"
-
-          & $psql --version
-
-          & $psql -h $h -p $p -U $U -d $d -c 'CREATE SCHEMA IF NOT EXISTS app;' 2>&1 | Out-Null
 
           $migrations = Get-ChildItem -Path "migrations" -Filter "*.up.sql" -ErrorAction SilentlyContinue | Sort-Object Name
 
@@ -158,11 +137,16 @@ jobs:
         run: |
           $projects = Get-ChildItem -Path '.\projects' -Directory
 
+          if ($projects.Count -eq 0) {
+            Write-Host "No projects found"
+            exit 1
+          }
+
           foreach ($project in $projects) {
             $projectName = $project.Name
             Write-Host "Deploying $projectName"
 
-            $bashCmd = "LOCAL_GATEWAY_URL='$env:DEV_GATEWAY_URL' LOCAL_GATEWAY_API_KEY='$env:DEV_GATEWAY_API_KEY' ./scripts/deploy-project.sh local projects/$projectName"
+            $bashCmd = "LOCAL_GATEWAY_URL='$env:DEV_GATEWAY_URL' LOCAL_GATEWAY_API_KEY='$env:DEV_GATEWAY_API_KEY' LOCAL_GATEWAY_PASS='$env:DEV_GATEWAY_PASS' LOCAL_GATEWAY_USER='$env:DEV_GATEWAY_USER' ./scripts/deploy-project.sh local projects/$projectName"
 
             & 'C:\Program Files\Git\bin\bash.exe' -c $bashCmd
           }
@@ -178,3 +162,4 @@ jobs:
           $bashCmd = "LOCAL_GATEWAY_URL='$env:DEV_GATEWAY_URL' LOCAL_GATEWAY_API_KEY='$env:DEV_GATEWAY_API_KEY' ./scripts/deploy-modules.sh local"
 
           & 'C:\Program Files\Git\bin\bash.exe' -c $bashCmd
+``
