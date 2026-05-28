@@ -86,8 +86,7 @@ jobs:
         with:
           lfs: true
 
-      - name: Pull LFS
-        run: git lfs pull
+
 
 # =========================================================
 # ✅ DATABASE SETUP (SELF-HEALING)
