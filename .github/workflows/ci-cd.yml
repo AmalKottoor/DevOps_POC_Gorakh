@@ -30,6 +30,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          lfs: true
 
       - name: Validate Project Names and Structure
         run: |
@@ -64,6 +66,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          lfs: true
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -187,7 +191,7 @@ jobs:
           foreach ($project in $projects) {
             $projectName = $project.Name
             Write-Host "Deploying $projectName to Local"
-            $bashCmd = "LOCAL_GATEWAY_URL='$env:DEV_GATEWAY_URL' LOCAL_GATEWAY_API_KEY='$env:DEV_GATEWAY_API_KEY' LOCAL_GATEWAY_PASS='$env:DEV_GATEWAY_PASS' LOCAL_GATEWAY_USER='$env:DEV_GATEWAY_USER' ./scripts/deploy-project.sh local projects/$projectName"
+            $bashCmd = "LOCAL_GATEWAY_URL='$env:DEV_GATEWAY_URL' LOCAL_GATEWAY_API_KEY='$env:DEV_GATEWAY_API_KEY' LOCAL_GATEWAY_PASS='$env:DEV_GATEWAY_PASS' LOCAL_GATEWAY_USER='$env:DEV_GATEWAY_USER' ./scripts/deploy.sh $projectName local"
             & 'C:\Program Files\Git\bin\bash.exe' -c $bashCmd
             if ($LASTEXITCODE -eq 0) {
               Write-Host "DONE: $projectName deployed to Local"
