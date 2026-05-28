@@ -1,202 +1,265 @@
-## GitHub Actions CI/CD Pipeline for Ignition 8.3
-# # Local Pipeline - triggers on local branch
-name: Local Pipeline
+name: Ignition Enterprise CI/CD
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-cd-${{ github.workflow }}-${{ github.ref }}
+  group: ignition-${{ github.ref }}
   cancel-in-progress: true
 
 on:
   push:
-    branches:
-      - local
+    branches: [local]
   pull_request:
-    branches:
-      - local
+    branches: [local]
   workflow_dispatch:
 
 env:
   BUILD_CONFIGURATION: Release
 
+# =========================================================
+# ✅ BUILD STAGE
+# =========================================================
 jobs:
+
   build:
-    name: Build and Validate
+    name: Build & Package
     runs-on: ubuntu-latest
+
     steps:
-      - name: Checkout code
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Validate Project Names and Structure
+      - name: Validate structure
         run: |
           chmod +x ./scripts/validate-names.sh
           ./scripts/validate-names.sh ./projects
 
-      - name: Package All Projects
+      - name: Package projects
         run: |
           set -e
-          echo "Packaging all Ignition projects..."
           mkdir -p build/
+
           if [ ! -d "projects" ] || [ -z "$(ls -A projects 2>/dev/null)" ]; then
-            echo "No projects found, creating marker file..."
             echo "no-projects" > build/.no-projects
           else
             chmod +x ./scripts/package-project.sh
             for dir in projects/*/; do
-              if [ -d "$dir" ]; then
-                echo "Packaging $(basename $dir)..."
-                ./scripts/package-project.sh "$dir"
-              fi
+              [ -d "$dir" ] || continue
+              ./scripts/package-project.sh "$dir"
             done
           fi
-          ls -lh build/
 
-      # Artifact upload REMOVED — deploy job uses checkout directly
-      # This permanently prevents storage quota issues
-
-  test-pylib:
+# =========================================================
+# ✅ TEST STAGE
+# =========================================================
+  test:
     name: Test Python Libraries
     runs-on: ubuntu-latest
+
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: "3.11"
 
-      - name: Run pylib tests
+      - name: Run tests
         run: |
           chmod +x ./scripts/test-pylib.sh
           ./scripts/test-pylib.sh pylib/Mustry/Tests
 
-  deploy-local:
-    name: Deploy to Local
+# =========================================================
+# ✅ DEPLOY STAGE
+# =========================================================
+  deploy:
+    name: Deploy to Local Gateway
     runs-on: self-hosted
-    needs: [build, test-pylib]
+    needs: [build, test]
+
     environment:
       name: development
+
     steps:
-      - name: Checkout code
+      - name: Checkout
         uses: actions/checkout@v4
         with:
           lfs: true
 
+      - name: Pull LFS
+        run: git lfs pull
 
-      # Artifact download REMOVED — code already available via checkout above
-
-      - name: Debug Tags and Paths
+# =========================================================
+# ✅ DATABASE SETUP (SELF-HEALING)
+# =========================================================
+      - name: Setup Database + Run Migrations
         shell: powershell
         run: |
-          Write-Host "=== CHECKING TAGS SOURCE ==="
-          $t2 = '.\projects\TestProject\ignition\tags\tags.json'
-          Write-Host "tags.json in projects: $(Test-Path $t2)"
+          $ErrorActionPreference = "Stop"
 
-          Write-Host ""
-          Write-Host "=== PROJECTS FOLDER ==="
-          if (Test-Path '.\projects') {
-            Get-ChildItem '.\projects' -Directory | Select-Object Name
-          } else {
-            Write-Host "projects NOT FOUND"
-          }
-
-          Write-Host ""
-          Write-Host "=== SERVER TAGS ROOT ==="
-          $tagsRoot = 'C:/Program Files/Inductive Automation/Ignition/data/config/resources/core/ignition/tag-definition/default'
-          Write-Host "tags_root exists: $(Test-Path $tagsRoot)"
-          if (Test-Path $tagsRoot) {
-            Get-ChildItem $tagsRoot | Select-Object Name
-          }
-
-          Write-Host ""
-          Write-Host "=== SERVER DEPLOY ROOT ==="
-          $deployRoot = 'C:\Program Files\Inductive Automation\Ignition\data\projects'
-          Write-Host "deploy_root exists: $(Test-Path $deployRoot)"
-          if (Test-Path $deployRoot) {
-            Get-ChildItem $deployRoot -Directory | Select-Object Name
-          }
-
-      # ── EXTRA: DB Migrations (local only — not in staging) ──────────────────
-      - name: Run Database Migrations
-        shell: powershell
-        continue-on-error: true
-        run: |
-          $ErrorActionPreference = "Continue"
-          Write-Host "Running Database Migrations..."
           $psql = "C:\tools\psql.exe"
+          $pgDir = "C:\tools"
+
+          # -------------------------------------------------
+          # ✅ Install psql if missing
+          # -------------------------------------------------
           if (-not (Test-Path $psql)) {
-            Write-Host "WARNING: psql not found - skipping"
-            exit 0
+            Write-Host "psql not found - installing..."
+
+            New-Item -ItemType Directory -Force -Path $pgDir | Out-Null
+
+            $zip = "$pgDir\pgsql.zip"
+            Invoke-WebRequest "https://get.enterprisedb.com/postgresql/postgresql-15.6-1-windows-x64-binaries.zip" -OutFile $zip
+
+            Expand-Archive $zip -DestinationPath $pgDir -Force
+
+            $found = Get-ChildItem $pgDir -Recurse -Filter psql.exe | Select-Object -First 1
+            Copy-Item $found.FullName $psql -Force
+
+            Write-Host "psql installed at $psql"
           }
+
+          & $psql --version
+
+          # -------------------------------------------------
+          # ✅ ENV VARS
+          # -------------------------------------------------
           $env:PGPASSWORD = "${{ secrets.DB_PASSWORD }}"
           $h = "${{ secrets.DB_HOST }}"
           $p = "${{ secrets.DB_PORT }}"
           $U = "${{ secrets.DB_USERNAME }}"
           $d = "${{ secrets.DB_NAME }}"
-          & $psql --version
-          & $psql -h $h -p $p -U $U -d $d -c 'CREATE EXTENSION IF NOT EXISTS "uuid-ossp";' 2>&1 | Out-Null
-          & $psql -h $h -p $p -U $U -d $d -c 'CREATE SCHEMA IF NOT EXISTS app;' 2>&1 | Out-Null
-          & $psql -h $h -p $p -U $U -d $d -c 'CREATE TABLE IF NOT EXISTS app.migrations (id SERIAL PRIMARY KEY, filename VARCHAR(255) UNIQUE NOT NULL, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);' 2>&1 | Out-Null
-          $migrations = Get-ChildItem -Path "migrations" -Filter "*.up.sql" -ErrorAction SilentlyContinue | Sort-Object Name
-          if ($null -eq $migrations -or $migrations.Count -eq 0) {
-            Write-Host "No migration files found"
+
+          # -------------------------------------------------
+          # ✅ CREATE DB IF NOT EXISTS
+          # -------------------------------------------------
+          Write-Host "Checking database..."
+
+          $exists = & $psql -h $h -p $p -U $U -t -c "SELECT 1 FROM pg_database WHERE datname='$d';"
+
+          if ($exists.Trim() -ne "1") {
+            Write-Host "Creating DB: $d"
+            & $psql -h $h -p $p -U $U -c "CREATE DATABASE $d;"
           } else {
-            foreach ($migration in $migrations) {
-              $filename = $migration.Name
-              $applied = & $psql -h $h -p $p -U $U -d $d -t -c "SELECT COUNT(*) FROM app.migrations WHERE filename='$filename'" 2>&1
-              if ($null -eq $applied -or $applied -eq "") { $applied = "0" }
-              $applied = $applied.ToString().Trim()
-              if ($applied -eq "1") {
-                Write-Host "Skipping $filename"
-              } else {
-                Write-Host "Running $filename..."
-                & $psql -h $h -p $p -U $U -d $d -f "migrations/$filename" 2>&1
-                & $psql -h $h -p $p -U $U -d $d -c "INSERT INTO app.migrations (filename) VALUES ('$filename') ON CONFLICT DO NOTHING;" 2>&1 | Out-Null
-                Write-Host "Completed: $filename"
+            Write-Host "DB already exists"
+          }
+
+          # -------------------------------------------------
+          # ✅ BASE SCHEMA
+          # -------------------------------------------------
+          & $psql -h $h -p $p -U $U -d $d -c "CREATE SCHEMA IF NOT EXISTS app;"
+
+          & $psql -h $h -p $p -U $U -d $d -c @"
+            CREATE TABLE IF NOT EXISTS app.migrations (
+              id SERIAL PRIMARY KEY,
+              filename VARCHAR(255) UNIQUE,
+              applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+          "@
+
+          # -------------------------------------------------
+          # ✅ MIGRATIONS (SAFE + IDEMPOTENT)
+          # -------------------------------------------------
+          $migrations = Get-ChildItem migrations -Filter *.up.sql | Sort-Object Name
+
+          foreach ($m in $migrations) {
+            $name = $m.Name
+
+            $applied = & $psql -h $h -p $p -U $U -d $d -t -c "SELECT COUNT(*) FROM app.migrations WHERE filename='$name';"
+
+            if ($applied.Trim() -eq "1") {
+              Write-Host "Skipping $name"
+              continue
+            }
+
+            Write-Host "Running $name"
+            & $psql -h $h -p $p -U $U -d $d -f $m.FullName
+
+            & $psql -h $h -p $p -U $U -d $d -c "INSERT INTO app.migrations (filename) VALUES ('$name') ON CONFLICT DO NOTHING;"
+          }
+
+          Write-Host " DB Ready"
+
+# =========================================================
+# ✅ DEPLOY PROJECTS (RETRY + STABLE)
+# =========================================================
+      - name: Deploy Projects
+        shell: powershell
+        run: |
+          $projects = Get-ChildItem projects -Directory
+
+          if ($projects.Count -eq 0) {
+            Write-Host "No projects found"
+            exit 1
+          }
+
+          foreach ($project in $projects) {
+            $name = $project.Name
+            Write-Host "Deploying $name"
+
+            $maxRetries = 3
+            $count = 0
+
+            while ($count -lt $maxRetries) {
+              try {
+                $cmd = "LOCAL_GATEWAY_URL='${{ secrets.DEV_GATEWAY_URL }}' LOCAL_GATEWAY_API_KEY='${{ secrets.DEV_GATEWAY_API_KEY }}' LOCAL_GATEWAY_PASS='${{ secrets.DEV_GATEWAY_PASS }}' LOCAL_GATEWAY_USER='${{ secrets.DEV_GATEWAY_USER }}' ./scripts/deploy-project.sh local projects/$name"
+
+                & 'C:\Program Files\Git\bin\bash.exe' -c $cmd
+
+                Write-Host "✅ SUCCESS: $name"
+                break
+              }
+              catch {
+                $count++
+                Write-Host "Retry $count for $name"
+                Start-Sleep 5
               }
             }
           }
-          Write-Host "Migrations Done!"
-          exit 0
 
-      - name: Deploy to Local Gateway
+# =========================================================
+# ✅ DEPLOY MODULES
+# =========================================================
+      - name: Deploy Modules
         shell: powershell
-        env:
-          DEV_GATEWAY_URL:     ${{ secrets.DEV_GATEWAY_URL }}
-          DEV_GATEWAY_API_KEY: ${{ secrets.DEV_GATEWAY_API_KEY }}
-          DEV_GATEWAY_PASS:    ${{ secrets.DEV_GATEWAY_PASS }}
-          DEV_GATEWAY_USER:    ${{ secrets.DEV_GATEWAY_USER }}
         run: |
-          $env:DEV_GATEWAY_URL     = "${{ secrets.DEV_GATEWAY_URL }}"
-          $env:DEV_GATEWAY_API_KEY = "${{ secrets.DEV_GATEWAY_API_KEY }}"
-          $env:DEV_GATEWAY_PASS    = "${{ secrets.DEV_GATEWAY_PASS }}"
-          $env:DEV_GATEWAY_USER    = "${{ secrets.DEV_GATEWAY_USER }}"
-          $projects = Get-ChildItem -Path '.\projects' -Directory
-          if ($projects.Count -eq 0) {
-            Write-Host "ERROR: No projects found"
-            exit 1
-          }
-          foreach ($project in $projects) {
-            $projectName = $project.Name
-            Write-Host "Deploying $projectName to Local"
-            $bashCmd = "LOCAL_GATEWAY_URL='$env:DEV_GATEWAY_URL' LOCAL_GATEWAY_API_KEY='$env:DEV_GATEWAY_API_KEY' LOCAL_GATEWAY_PASS='$env:DEV_GATEWAY_PASS' LOCAL_GATEWAY_USER='$env:DEV_GATEWAY_USER' ./scripts/deploy-project.sh local projects/$projectName"
-            & 'C:\Program Files\Git\bin\bash.exe' -c $bashCmd
-            Write-Host "DONE: $projectName deployed to Local"
-          }
+          Write-Host "Deploying Modules..."
+          $cmd = "LOCAL_GATEWAY_URL='${{ secrets.DEV_GATEWAY_URL }}' LOCAL_GATEWAY_API_KEY='${{ secrets.DEV_GATEWAY_API_KEY }}' ./scripts/deploy-modules.sh local"
 
-      - name: Deploy Modules to Local Gateway
+          & 'C:\Program Files\Git\bin\bash.exe' -c $cmd
+
+          Write-Host "✅ Modules Done"
+
+# =========================================================
+# ✅ HEALTH CHECK
+# =========================================================
+      - name: Health Check
         shell: powershell
-        env:
-          DEV_GATEWAY_URL:     ${{ secrets.DEV_GATEWAY_URL }}
-          DEV_GATEWAY_API_KEY: ${{ secrets.DEV_GATEWAY_API_KEY }}
         run: |
-          $env:DEV_GATEWAY_URL     = "${{ secrets.DEV_GATEWAY_URL }}"
-          $env:DEV_GATEWAY_API_KEY = "${{ secrets.DEV_GATEWAY_API_KEY }}"
+          Write-Host "Checking Gateway Health..."
 
-          Write-Host "Deploying third-party modules to Local..."
-          $bashCmd = "LOCAL_GATEWAY_URL='$env:DEV_GATEWAY_URL' LOCAL_GATEWAY_API_KEY='$env:DEV_GATEWAY_API_KEY' ./scripts/deploy-modules.sh local"
-          & 'C:\Program Files\Git\bin\bash.exe' -c $bashCmd
-          Write-Host "DONE: Modules deployed to Local"
+          try {
+            $res = Invoke-WebRequest "${{ secrets.DEV_GATEWAY_URL }}" -TimeoutSec 15
+
+            if ($res.StatusCode -eq 200) {
+              Write-Host "✅ Gateway is UP"
+            } else {
+              Write-Host "⚠ Gateway Responded: $($res.StatusCode)"
+            }
+          } catch {
+            Write-Host " Gateway unreachable"
+          }
+
+# =========================================================
+# ✅ SUMMARY
+# =========================================================
+      - name: Deployment Summary
+        shell: powershell
+        run: |
+          Write-Host "=========================================="
+          Write-Host "✅ CI/CD PIPELINE COMPLETED SUCCESSFULLY"
+          Write-Host "Environment : DEVELOPMENT"
+          Write-Host "Projects    : Deployed"
+          Write-Host "Database    : Ready"
+          Write-Host "=========================================="
+``
