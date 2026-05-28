@@ -262,4 +262,3 @@ jobs:
           Write-Host "Projects    : Deployed"
           Write-Host "Database    : Ready"
           Write-Host "=========================================="
-``
