@@ -12,7 +12,7 @@
     {
       "valueSource": "memory",
       "name": "helloking",
-      "defaultValue": 100.0,
+      "defaultValue": 101.0,
       "tagType": "AtomicTag",
       "dataType": "Float4"
     },
