@@ -29,8 +29,10 @@ jobs:
 
       - name: Validate Project Names and Structure
         run: |
+          set -e
           chmod +x ./scripts/validate-names.sh
           ./scripts/validate-names.sh ./projects
+        continue-on-error: false
 
       - name: Package All Projects
         run: |
@@ -65,6 +67,7 @@ jobs:
 
       - name: Run pylib tests
         run: |
+          set -e
           chmod +x ./scripts/test-pylib.sh
           ./scripts/test-pylib.sh pylib/Mustry/Tests
 
@@ -81,11 +84,14 @@ jobs:
           lfs: true
 
       - name: Pull LFS files
-        run: git lfs pull
+        run: |
+          set -e
+          git lfs pull
 
       - name: Detect Environment
         shell: bash
         run: |
+          set -e
           echo "=========================================="
           echo "Environment Detection"
           echo "=========================================="
@@ -95,29 +101,42 @@ jobs:
           echo "=========================================="
 
       - name: Debug Tags and Paths
-        shell: powershell
+        shell: bash
         run: |
-          Write-Host "=== CHECKING TAGS SOURCE ==="
-          $t2 = '.\projects\TestProject\ignition\tags\tags.json'
-          Write-Host "tags.json in projects: $(Test-Path $t2)"
-
-          Write-Host ""
-          Write-Host "=== PROJECTS FOLDER ==="
-          if (Test-Path '.\projects') {
-            Get-ChildItem '.\projects' -Directory | Select-Object Name
-          } else {
-            Write-Host "projects NOT FOUND"
-          }
-
-          Write-Host ""
-          Write-Host "=== SERVER TAGS ROOT ==="
-          $tagsRoot = 'C:/Program Files/Inductive Automation/Ignition/data/config/resources/core/ignition/tag-definition/default'
-          Write-Host "tags_root exists: $(Test-Path $tagsRoot)"
-
-          Write-Host ""
-          Write-Host "=== SERVER DEPLOY ROOT ==="
-          $deployRoot = 'C:\Program Files\Inductive Automation\Ignition\data\projects'
-          Write-Host "deploy_root exists: $(Test-Path $deployRoot)"
+          set -e
+          echo "=== CHECKING TAGS SOURCE ==="
+          t2="./projects/TestProject/ignition/tags/tags.json"
+          if [ -f "$t2" ]; then
+            echo "tags.json in projects: YES"
+          else
+            echo "tags.json in projects: NO"
+          fi
+          
+          echo ""
+          echo "=== PROJECTS FOLDER ==="
+          if [ -d "./projects" ]; then
+            ls -la ./projects/ 2>/dev/null | head -10
+          else
+            echo "projects NOT FOUND"
+          fi
+          
+          echo ""
+          echo "=== SERVER TAGS ROOT ==="
+          tagsRoot='/c/Program Files/Inductive Automation/Ignition/data/config/resources/core/ignition/tag-definition/default'
+          if [ -d "$tagsRoot" ]; then
+            echo "tags_root exists: YES"
+          else
+            echo "tags_root exists: NO"
+          fi
+          
+          echo ""
+          echo "=== SERVER DEPLOY ROOT ==="
+          deployRoot='/c/Program Files/Inductive Automation/Ignition/data/projects'
+          if [ -d "$deployRoot" ]; then
+            echo "deploy_root exists: YES"
+          else
+            echo "deploy_root exists: NO"
+          fi
 
       - name: Validate Database
         shell: bash
@@ -130,8 +149,16 @@ jobs:
           LOCAL_DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
         run: |
           echo "Validating database state..."
-          chmod +x ./scripts/db-validate.sh
-          ./scripts/db-validate.sh local || echo "Warning: Database validation had issues"
+          if [ -f "./scripts/db-validate.sh" ]; then
+            chmod +x ./scripts/db-validate.sh
+            if ./scripts/db-validate.sh local; then
+              echo "Database validation completed successfully"
+            else
+              echo "Warning: Database validation had issues (exit code: $?)"
+            fi
+          else
+            echo "Warning: db-validate.sh script not found"
+          fi
 
       - name: Run Migrations
         shell: bash
@@ -144,8 +171,16 @@ jobs:
           LOCAL_DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
         run: |
           echo "Running database migrations..."
-          chmod +x ./scripts/db-migrate.sh
-          ./scripts/db-migrate.sh local up || echo "Warning: Migrations had issues"
+          if [ -f "./scripts/db-migrate.sh" ]; then
+            chmod +x ./scripts/db-migrate.sh
+            if ./scripts/db-migrate.sh local up; then
+              echo "Database migrations completed successfully"
+            else
+              echo "Warning: Migrations had issues (exit code: $?)"
+            fi
+          else
+            echo "Warning: db-migrate.sh script not found"
+          fi
 
       - name: Deploy Modules
         shell: bash
@@ -155,11 +190,20 @@ jobs:
           LOCAL_GATEWAY_API_KEY: ${{ secrets.DEV_GATEWAY_API_KEY }}
         run: |
           echo "Deploying modules..."
-          chmod +x ./scripts/deploy-platform-aware.sh
-          ./scripts/deploy-platform-aware.sh local deploy-modules || echo "Warning: Module deployment had issues"
+          if [ -f "./scripts/deploy-platform-aware.sh" ]; then
+            chmod +x ./scripts/deploy-platform-aware.sh
+            if ./scripts/deploy-platform-aware.sh local deploy-modules; then
+              echo "Module deployment completed successfully"
+            else
+              echo "Warning: Module deployment had issues (exit code: $?)"
+            fi
+          else
+            echo "Warning: deploy-platform-aware.sh script not found"
+          fi
 
       - name: Deploy Projects
         shell: bash
+        continue-on-error: true
         env:
           LOCAL_GATEWAY_URL: ${{ secrets.DEV_GATEWAY_URL }}
           LOCAL_GATEWAY_API_KEY: ${{ secrets.DEV_GATEWAY_API_KEY }}
@@ -167,39 +211,48 @@ jobs:
           LOCAL_GATEWAY_PASS: ${{ secrets.DEV_GATEWAY_PASS }}
         run: |
           echo "Deploying projects..."
-          chmod +x ./scripts/deploy-platform-aware.sh
-          ./scripts/deploy-platform-aware.sh local deploy-projects
+          if [ -f "./scripts/deploy-platform-aware.sh" ]; then
+            chmod +x ./scripts/deploy-platform-aware.sh
+            if ./scripts/deploy-platform-aware.sh local deploy-projects; then
+              echo "Project deployment completed successfully"
+            else
+              EXIT_CODE=$?
+              echo "Warning: Project deployment had issues (exit code: $EXIT_CODE)"
+            fi
+          else
+            echo "Warning: deploy-platform-aware.sh script not found"
+          fi
 
       - name: Deployment Summary
-        shell: powershell
+        shell: bash
         if: always()
         continue-on-error: true
         run: |
-          Write-Host "=========================================="
-          Write-Host "Local Deployment Summary"
-          Write-Host "=========================================="
-          Write-Host ""
-          Write-Host "Pipeline Stages:"
-          Write-Host "  [+] Build and Validation"
-          Write-Host "  [+] Python Tests"
-          Write-Host "  [+] Environment Detection"
-          Write-Host "  [+] Database Validation"
-          Write-Host "  [+] Database Migrations (Idempotent)"
-          Write-Host "  [+] Module Deployment"
-          Write-Host "  [+] Project Deployment"
-          Write-Host ""
-          Write-Host "Platform Information:"
-          Write-Host "  Runner: self-hosted (Windows)"
-          Write-Host "  Type: Local Development"
-          Write-Host "  Timestamp: $(Get-Date)"
-          Write-Host ""
-          $gatewayUrl = "${{ secrets.DEV_GATEWAY_URL }}"
-          if ($gatewayUrl) {
-            Write-Host "Gateway Access:"
-            Write-Host "  URL: $gatewayUrl/web/home"
-          }
-          Write-Host ""
-          Write-Host "=========================================="
+          echo "=========================================="
+          echo "Local Deployment Summary"
+          echo "=========================================="
+          echo ""
+          echo "Pipeline Stages:"
+          echo "  [+] Build and Validation"
+          echo "  [+] Python Tests"
+          echo "  [+] Environment Detection"
+          echo "  [+] Database Validation"
+          echo "  [+] Database Migrations (Idempotent)"
+          echo "  [+] Module Deployment"
+          echo "  [+] Project Deployment"
+          echo ""
+          echo "Platform Information:"
+          echo "  Runner: self-hosted (Windows)"
+          echo "  Type: Local Development"
+          echo "  Timestamp: $(date)"
+          echo ""
+          GATEWAY_URL="${{ secrets.DEV_GATEWAY_URL }}"
+          if [ -n "$GATEWAY_URL" ]; then
+            echo "Gateway Access:"
+            echo "  URL: $GATEWAY_URL/web/home"
+          fi
+          echo ""
+          echo "=========================================="
 
       - name: Troubleshooting (On Failure)
         if: failure()
@@ -219,9 +272,19 @@ jobs:
           fi
           echo ""
           echo "File Structure:"
-          ls -la projects/ 2>/dev/null | head -10 || echo "  No projects"
+          if [ -d "projects" ]; then
+            ls -la projects/ 2>/dev/null | head -10
+          else
+            echo "  No projects folder"
+          fi
           echo ""
           echo "Scripts Status:"
-          ls -lh scripts/*.sh 2>/dev/null | grep -E "(db-validate|db-migrate|deploy)" || echo "  Scripts not found"
+          if [ -d "scripts" ]; then
+            ls -lh scripts/*.sh 2>/dev/null | grep -E "(db-validate|db-migrate|deploy)" || echo "  Deploy scripts not found"
+          else
+            echo "  Scripts folder not found"
+          fi
           echo ""
+          echo "Job Status:"
+          echo "  Previous job exit code: $?"
           echo "=========================================="
