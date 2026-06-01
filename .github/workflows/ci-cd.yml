@@ -139,7 +139,7 @@ jobs:
         continue-on-error: true
         run: |
           $ErrorActionPreference = "Continue"
-          $cmd = "PGPASSWORD='${{ secrets.DB_PASSWORD }}' LOCAL_DB_HOST='${{ secrets.DB_HOST }}' LOCAL_DB_PORT='${{ secrets.DB_PORT }}' LOCAL_DB_USERNAME='${{ secrets.DB_USERNAME }}' LOCAL_DB_NAME='${{ secrets.DB_NAME }}' LOCAL_DB_PASSWORD='${{ secrets.DB_PASSWORD }}' LOCAL_DB_SSLMODE='disable' ./scripts/db-validate.sh local"
+          $cmd = "DB_HOST='${{ secrets.DB_HOST }}' DB_PORT='${{ secrets.DB_PORT }}' DB_USERNAME='${{ secrets.DB_USERNAME }}' DB_NAME='${{ secrets.DB_NAME }}' DB_PASSWORD='${{ secrets.DB_PASSWORD }}' PGPASSWORD='${{ secrets.DB_PASSWORD }}' DB_SSLMODE=disable ./scripts/db-validate.sh local"
           & 'C:\Program Files\Git\bin\bash.exe' -c $cmd
           if ($LASTEXITCODE -ne 0) { Write-Host "Warning: Database validation had issues" }
 
@@ -148,7 +148,7 @@ jobs:
         continue-on-error: true
         run: |
           $ErrorActionPreference = "Continue"
-          $cmd = "PGPASSWORD='${{ secrets.DB_PASSWORD }}' LOCAL_DB_HOST='${{ secrets.DB_HOST }}' LOCAL_DB_PORT='${{ secrets.DB_PORT }}' LOCAL_DB_USERNAME='${{ secrets.DB_USERNAME }}' LOCAL_DB_NAME='${{ secrets.DB_NAME }}' LOCAL_DB_PASSWORD='${{ secrets.DB_PASSWORD }}' LOCAL_DB_SSLMODE='disable' ./scripts/db-migrate.sh local up"
+          $cmd = "DB_HOST='${{ secrets.DB_HOST }}' DB_PORT='${{ secrets.DB_PORT }}' DB_USERNAME='${{ secrets.DB_USERNAME }}' DB_NAME='${{ secrets.DB_NAME }}' DB_PASSWORD='${{ secrets.DB_PASSWORD }}' PGPASSWORD='${{ secrets.DB_PASSWORD }}' DB_SSLMODE=disable ./scripts/db-migrate.sh local up"
           & 'C:\Program Files\Git\bin\bash.exe' -c $cmd
           if ($LASTEXITCODE -ne 0) { Write-Host "Warning: Migrations had issues" }
 
@@ -157,9 +157,25 @@ jobs:
         continue-on-error: true
         run: |
           $ErrorActionPreference = "Continue"
-          $cmd = "LOCAL_GATEWAY_URL='${{ secrets.DEV_GATEWAY_URL }}' LOCAL_GATEWAY_API_KEY='${{ secrets.DEV_GATEWAY_API_KEY }}' ./scripts/deploy-modules.sh local"
+          # Modules are in jar-files folder in this repo
+          # deploy-modules.sh looks for $PROJECT_ROOT/modules
+          # so we create a symlink or check jar-files exists
+          $jarDir = "jar-files"
+          if (-not (Test-Path $jarDir)) {
+            Write-Host "[INFO] No jar-files directory found - skipping module deploy"
+            exit 0
+          }
+          $jarFiles = Get-ChildItem $jarDir -Filter "*.modl" -ErrorAction SilentlyContinue
+          if ($null -eq $jarFiles -or $jarFiles.Count -eq 0) {
+            Write-Host "[INFO] No .modl files found in $jarDir - skipping"
+            exit 0
+          }
+          Write-Host "Found $($jarFiles.Count) module(s) in $jarDir"
+          # Pass the jar-files path as the modules directory via env var
+          $cmd = "LOCAL_GATEWAY_URL='${{ secrets.DEV_GATEWAY_URL }}' LOCAL_GATEWAY_API_KEY='${{ secrets.DEV_GATEWAY_API_KEY }}' LOCAL_GATEWAY_USER='${{ secrets.DEV_GATEWAY_USER }}' LOCAL_GATEWAY_PASS='${{ secrets.DEV_GATEWAY_PASS }}' MODULES_OVERRIDE_DIR='jar-files' ./scripts/deploy-modules.sh local"
           & 'C:\Program Files\Git\bin\bash.exe' -c $cmd
-          if ($LASTEXITCODE -ne 0) { Write-Host "Warning: Module deployment had issues" }
+          if ($LASTEXITCODE -ne 0) { Write-Host "[WARN] Module deployment had issues" }
+          else { Write-Host "[OK] Modules deployed" }
 
       - name: Deploy Projects
         shell: powershell
