@@ -1,5 +1,6 @@
 -- Initial database schema for Ignition
 -- This migration creates the basic tables needed for the application
+-- All DDL statements are idempotent (safe to run multiple times)
 
 -- Create extension for UUID support (if not exists)
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
@@ -29,12 +30,12 @@ CREATE TABLE IF NOT EXISTS app.sensor_data (
     quality VARCHAR(50) DEFAULT 'good'
 );
 
--- Create indexes for performance
+-- Create indexes for performance (idempotent)
 CREATE INDEX IF NOT EXISTS idx_equipment_status ON app.equipment(status);
 CREATE INDEX IF NOT EXISTS idx_sensor_data_timestamp ON app.sensor_data(timestamp);
 CREATE INDEX IF NOT EXISTS idx_sensor_data_equipment_id ON app.sensor_data(equipment_id);
 
--- Create function to update updated_at timestamp
+-- Create function to update updated_at timestamp (idempotent)
 CREATE OR REPLACE FUNCTION app.update_updated_at_column()
 RETURNS TRIGGER AS $$
 BEGIN
@@ -43,7 +44,10 @@ BEGIN
 END;
 $$ language 'plpgsql';
 
--- Create trigger for equipment table
+-- Drop existing trigger if it exists (ensures idempotency)
+DROP TRIGGER IF EXISTS update_equipment_updated_at ON app.equipment;
+
+-- Create trigger for equipment table (now safe to re-run)
 CREATE TRIGGER update_equipment_updated_at
     BEFORE UPDATE ON app.equipment
     FOR EACH ROW
