@@ -1,6 +1,9 @@
 #!/bin/bash
 set -e
 
+# Database Migration Script using golang-migrate
+# Usage: ./scripts/db-migrate.sh <environment> <command>
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
 ENVIRONMENT_INPUT=$1
@@ -14,10 +17,10 @@ if [ -z "$ENVIRONMENT_INPUT" ]; then
 fi
 
 case "$ENVIRONMENT_INPUT" in
-  dev|development)  ENVIRONMENT="dev"     ;;
-  staging)          ENVIRONMENT="staging" ;;
-  prod|production)  ENVIRONMENT="prod"    ;;
-  local)            ENVIRONMENT="local"   ;;
+  dev|development)  ENVIRONMENT="dev";     ;;
+  staging)          ENVIRONMENT="staging"; ;;
+  prod|production)  ENVIRONMENT="prod";    ;;
+  local)            ENVIRONMENT="local";   ;;
   *)
     echo "Error: Unknown environment: $ENVIRONMENT_INPUT"
     exit 1
@@ -30,7 +33,16 @@ if [ ! -f "$CONFIG_FILE" ]; then
   exit 1
 fi
 
-# Priority 1: Direct env vars matching GitHub secret names exactly
+# =============================================================================
+# RESOLVE CONNECTION DETAILS
+# Priority:
+#   1. Direct env vars : DB_HOST, DB_PORT, DB_USERNAME, DB_NAME, DB_PASSWORD
+#      (matches GitHub secret names exactly - no prefix needed)
+#   2. Config file     : config/environments/<env>.yaml
+#   3. Secrets file    : secrets/postgres_password.txt
+# =============================================================================
+
+# Priority 1: Direct env vars (DB_HOST, DB_PORT, DB_USERNAME, DB_NAME, DB_PASSWORD)
 DB_HOST="${DB_HOST:-}"
 DB_PORT="${DB_PORT:-}"
 DB_USER="${DB_USERNAME:-}"
@@ -47,7 +59,7 @@ if [ -z "$DB_HOST" ] || [ -z "$DB_NAME" ]; then
   DB_PASS=$(grep -A 10 "^database:" "$CONFIG_FILE" | grep "password:" | head -1 | awk '{print $2}')
 fi
 
-# Priority 3: Secrets file fallback
+# Priority 3: Secrets file fallback for password
 if [ -z "$DB_PASS" ] && [ -f "$PROJECT_ROOT/secrets/postgres_password.txt" ]; then
   DB_PASS=$(tr -d '\r\n' < "$PROJECT_ROOT/secrets/postgres_password.txt")
 fi
@@ -60,6 +72,7 @@ DB_SSLMODE="${DB_SSLMODE:-disable}"
 
 if [ -z "$DB_PASS" ]; then
   echo "Error: DB_PASSWORD not set"
+  echo "Set DB_PASSWORD environment variable or provide secrets/postgres_password.txt"
   exit 1
 fi
 
@@ -83,34 +96,48 @@ echo "SSLMode:  $DB_SSLMODE"
 echo "Command:  $COMMAND"
 echo ""
 
-if ! command -v migrate &> /dev/null; then
+# Resolve migrate binary
+# Priority: MIGRATE_BIN env var -> PATH -> /c/tools/migrate.exe
+if [ -n "$MIGRATE_BIN" ] && [ -f "$MIGRATE_BIN" ]; then
+  MIGRATE_CMD="$MIGRATE_BIN"
+  echo "Using migrate from: $MIGRATE_CMD"
+elif command -v migrate &> /dev/null; then
+  MIGRATE_CMD="migrate"
+  echo "Using migrate from PATH: $(which migrate)"
+elif [ -f "/c/tools/migrate.exe" ]; then
+  MIGRATE_CMD="/c/tools/migrate.exe"
+  echo "Using migrate from: $MIGRATE_CMD"
+else
   echo "Error: golang-migrate not found"
-  echo "Windows: download from https://github.com/golang-migrate/migrate/releases"
-  echo "         extract migrate.exe to C:\\tools\\ and add to PATH"
+  echo "Pipeline will auto-install on next run via Install golang-migrate step"
   exit 1
 fi
 
+# Execute migration
 case "$COMMAND" in
   up)
     echo "Running all pending migrations..."
-    migrate -path "$MIGRATIONS_PATH" -database "$DB_URL" up
+    "$MIGRATE_CMD" -path "$MIGRATIONS_PATH" -database "$DB_URL" up
     echo "[OK] Migrations completed"
     ;;
   down)
     echo "Rolling back last migration..."
-    migrate -path "$MIGRATIONS_PATH" -database "$DB_URL" down 1
+    "$MIGRATE_CMD" -path "$MIGRATIONS_PATH" -database "$DB_URL" down 1
     echo "[OK] Rollback completed"
     ;;
   goto)
     VERSION=$3
-    [ -z "$VERSION" ] && echo "Error: Version required for goto" && exit 1
+    if [ -z "$VERSION" ]; then
+      echo "Error: Version not specified for goto command"
+      exit 1
+    fi
     echo "Migrating to version $VERSION..."
-    migrate -path "$MIGRATIONS_PATH" -database "$DB_URL" goto "$VERSION"
-    echo "[OK] Done"
+    "$MIGRATE_CMD" -path "$MIGRATIONS_PATH" -database "$DB_URL" goto "$VERSION"
+    echo "[OK] Migration to version $VERSION completed"
     ;;
   version)
-    echo "Current version:"
-    migrate -path "$MIGRATIONS_PATH" -database "$DB_URL" version
+    echo "Current database version:"
+    "$MIGRATE_CMD" -path "$MIGRATIONS_PATH" -database "$DB_URL" version
     ;;
   *)
     echo "Error: Unknown command: $COMMAND"
