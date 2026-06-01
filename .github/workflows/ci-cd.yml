@@ -114,7 +114,7 @@ jobs:
       - name: Setup Database + Run Migrations
         run: |
           set -e
-          chmod +x ./scripts/db-migration.sh
+          chmod +x ./scripts/db-migrate.sh
 
           # ── Create DB if not exists ──────────────────────────────────────
           echo "Checking database..."
@@ -142,7 +142,7 @@ jobs:
             );"
 
           # ── Run pending migrations ────────────────────────────────────────
-          ./scripts/db-migration.sh
+          ./scripts/db-migrate.sh
 
 # =========================================================
 # ✅ DEPLOY PROJECTS
