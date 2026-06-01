@@ -18,7 +18,7 @@ env:
   BUILD_CONFIGURATION: Release
 
 # =========================================================
-# ✅ BUILD STAGE
+# BUILD STAGE  (Linux runner)
 # =========================================================
 jobs:
 
@@ -51,7 +51,7 @@ jobs:
           fi
 
 # =========================================================
-# ✅ TEST STAGE
+# TEST STAGE  (Linux runner)
 # =========================================================
   test:
     name: Test Python Libraries
@@ -70,11 +70,11 @@ jobs:
           ./scripts/test-pylib.sh pylib/Mustry/Tests
 
 # =========================================================
-# ✅ DEPLOY STAGE  (self-hosted Windows runner)
+# DEPLOY STAGE  (Windows self-hosted runner: EC2AMAZ-BOQHK26)
 # =========================================================
   deploy:
     name: Deploy to Local Gateway
-    runs-on: self-hosted
+    runs-on: [self-hosted, Windows, X64]
     needs: [build, test]
 
     environment:
@@ -87,193 +87,182 @@ jobs:
           lfs: false
 
 # =========================================================
-# ✅ DATABASE SETUP (SELF-HEALING)
+# DATABASE SETUP (SELF-HEALING)
 # =========================================================
       - name: Setup Database + Run Migrations
         shell: powershell
-        continue-on-error: true          # migration failure must NOT block project/tag deploy
+        continue-on-error: true
         run: |
-          $ErrorActionPreference = "Continue"   # keep going even if a step fails
+          $ErrorActionPreference = "Continue"
 
           $psql = "C:\tools\psql.exe"
           $pgDir = "C:\tools"
 
-          # -------------------------------------------------
-          # ✅ Install psql if missing
-          # -------------------------------------------------
+          # Install psql if missing
           if (-not (Test-Path $psql)) {
             Write-Host "psql not found - installing..."
-
             New-Item -ItemType Directory -Force -Path $pgDir | Out-Null
-
             $zip = "$pgDir\pgsql.zip"
             Invoke-WebRequest "https://get.enterprisedb.com/postgresql/postgresql-15.6-1-windows-x64-binaries.zip" -OutFile $zip
-
             Expand-Archive $zip -DestinationPath $pgDir -Force
-
             $found = Get-ChildItem $pgDir -Recurse -Filter psql.exe | Select-Object -First 1
             Copy-Item $found.FullName $psql -Force
-
-            Write-Host "psql installed at $psql"
+            Write-Host "[OK] psql installed at $psql"
           }
 
           & $psql --version
 
-          # -------------------------------------------------
-          # ✅ ENV VARS
-          # -------------------------------------------------
+          # ENV VARS
           $env:PGPASSWORD = "${{ secrets.DB_PASSWORD }}"
           $h = "${{ secrets.DB_HOST }}"
           $p = "${{ secrets.DB_PORT }}"
           $U = "${{ secrets.DB_USERNAME }}"
           $d = "${{ secrets.DB_NAME }}"
 
-          # -------------------------------------------------
-          # ✅ CREATE DB IF NOT EXISTS
-          # -------------------------------------------------
+          # Create DB if not exists
           Write-Host "Checking database..."
-
           $exists = & $psql -h $h -p $p -U $U -t -c "SELECT 1 FROM pg_database WHERE datname='$d';"
-
           if ($exists.Trim() -ne "1") {
             Write-Host "Creating DB: $d"
             & $psql -h $h -p $p -U $U -c "CREATE DATABASE $d;"
           } else {
-            Write-Host "DB already exists"
+            Write-Host "[OK] DB already exists"
           }
 
-          # -------------------------------------------------
-          # ✅ BASE SCHEMA
-          # -------------------------------------------------
+          # Base schema + migrations table
           & $psql -h $h -p $p -U $U -d $d -c "CREATE SCHEMA IF NOT EXISTS app;"
+          & $psql -h $h -p $p -U $U -d $d -c "CREATE TABLE IF NOT EXISTS app.migrations (id SERIAL PRIMARY KEY, filename VARCHAR(255) UNIQUE, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);"
 
-          & $psql -h $h -p $p -U $U -d $d -c @"
-            CREATE TABLE IF NOT EXISTS app.migrations (
-              id SERIAL PRIMARY KEY,
-              filename VARCHAR(255) UNIQUE,
-              applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            );
-          "@
-
-          # -------------------------------------------------
-          # ✅ MIGRATIONS — calls db-migrate.sh local up
-          # Constructs LOCAL_DB_URL from individual secrets so
-          # db-migrate.sh can find the connection config it expects
-          # -------------------------------------------------
+          # Run migrations via db-migrate.sh
           Write-Host "Running migrations..."
-
-          # Build postgres connection URL: postgresql://user:pass@host:port/dbname
           $dbUrl = "postgresql://${U}:${{ secrets.DB_PASSWORD }}@${h}:${p}/${d}"
-
           $cmd = "LOCAL_DB_URL='$dbUrl' ./scripts/db-migrate.sh local up"
-
           try {
             & 'C:\Program Files\Git\bin\bash.exe' -c $cmd
             Write-Host "[OK] Migrations complete"
           } catch {
-            Write-Host "[WARN] Migration failed  - continuing deployment: $_"
+            Write-Host "[WARN] Migration failed - deployment will continue"
           }
 
           Write-Host "[OK] DB Ready"
 
 # =========================================================
-# ✅ DEPLOY PROJECTS (RETRY + STABLE)
+# DEPLOY PROJECTS (RETRY + STABLE)
 # =========================================================
       - name: Deploy Projects
         shell: powershell
         run: |
-          $projects = Get-ChildItem projects -Directory
+          $ErrorActionPreference = "Continue"
 
+          $projects = Get-ChildItem projects -Directory
           if ($projects.Count -eq 0) {
             Write-Host "No projects found"
             exit 1
           }
 
+          $failed = 0
           foreach ($project in $projects) {
             $name = $project.Name
-            Write-Host "Deploying $name"
+            Write-Host "Deploying: $name"
 
             $maxRetries = 3
             $count = 0
+            $success = $false
 
             while ($count -lt $maxRetries) {
               try {
                 $cmd = "LOCAL_GATEWAY_URL='${{ secrets.DEV_GATEWAY_URL }}' LOCAL_GATEWAY_API_KEY='${{ secrets.DEV_GATEWAY_API_KEY }}' LOCAL_GATEWAY_PASS='${{ secrets.DEV_GATEWAY_PASS }}' LOCAL_GATEWAY_USER='${{ secrets.DEV_GATEWAY_USER }}' ./scripts/deploy-project.sh local projects/$name"
-
                 & 'C:\Program Files\Git\bin\bash.exe' -c $cmd
-
                 Write-Host "[OK] SUCCESS: $name"
+                $success = $true
                 break
-              }
-              catch {
+              } catch {
                 $count++
-                Write-Host "Retry $count for $name"
+                Write-Host "[WARN] Retry $count for $name"
                 Start-Sleep 5
               }
             }
+
+            if (-not $success) {
+              Write-Host "[FAIL] Failed after $maxRetries attempts: $name"
+              $failed++
+            }
+          }
+
+          if ($failed -gt 0) {
+            Write-Host "[FAIL] $failed project(s) failed"
+            exit 1
           }
 
 # =========================================================
-# ✅ DEPLOY TAGS  (enable/disable independently)
+# DEPLOY TAGS  (comment out this step to disable)
 # =========================================================
       - name: Deploy Tags
         shell: powershell
         run: |
-          $projects = Get-ChildItem projects -Directory
+          $ErrorActionPreference = "Continue"
 
+          $projects = Get-ChildItem projects -Directory
           if ($projects.Count -eq 0) {
-            Write-Host "No projects found  - skipping tag deploy"
+            Write-Host "No projects - skipping tag deploy"
             exit 0
           }
 
+          $failed = 0
           foreach ($project in $projects) {
             $name = $project.Name
             Write-Host "Deploying tags: $name"
+            try {
+              $cmd = "LOCAL_GATEWAY_URL='${{ secrets.DEV_GATEWAY_URL }}' LOCAL_GATEWAY_API_KEY='${{ secrets.DEV_GATEWAY_API_KEY }}' LOCAL_GATEWAY_PASS='${{ secrets.DEV_GATEWAY_PASS }}' LOCAL_GATEWAY_USER='${{ secrets.DEV_GATEWAY_USER }}' ./scripts/deploy-tags.sh local projects/$name"
+              & 'C:\Program Files\Git\bin\bash.exe' -c $cmd
+              Write-Host "[OK] Tags deployed: $name"
+            } catch {
+              Write-Host "[FAIL] Tags failed: $name"
+              $failed++
+            }
+          }
 
-            $cmd = "LOCAL_GATEWAY_URL='${{ secrets.DEV_GATEWAY_URL }}' LOCAL_GATEWAY_API_KEY='${{ secrets.DEV_GATEWAY_API_KEY }}' LOCAL_GATEWAY_PASS='${{ secrets.DEV_GATEWAY_PASS }}' LOCAL_GATEWAY_USER='${{ secrets.DEV_GATEWAY_USER }}' ./scripts/deploy-tags.sh local projects/$name"
-
-            & 'C:\Program Files\Git\bin\bash.exe' -c $cmd
-
-            Write-Host "[OK] Tags deployed: $name"
+          if ($failed -gt 0) {
+            Write-Host "[FAIL] $failed project(s) had tag failures"
+            exit 1
           }
 
 # =========================================================
-# ✅ DEPLOY MODULES
+# DEPLOY MODULES
 # =========================================================
       - name: Deploy Modules
         shell: powershell
         run: |
+          $ErrorActionPreference = "Continue"
           Write-Host "Deploying Modules..."
           $cmd = "LOCAL_GATEWAY_URL='${{ secrets.DEV_GATEWAY_URL }}' LOCAL_GATEWAY_API_KEY='${{ secrets.DEV_GATEWAY_API_KEY }}' ./scripts/deploy-modules.sh local"
-
           & 'C:\Program Files\Git\bin\bash.exe' -c $cmd
-
           Write-Host "[OK] Modules Done"
 
 # =========================================================
-# ✅ HEALTH CHECK
+# HEALTH CHECK
 # =========================================================
       - name: Health Check
         shell: powershell
         run: |
+          $ErrorActionPreference = "Continue"
           Write-Host "Checking Gateway Health..."
-
           try {
             $res = Invoke-WebRequest "${{ secrets.DEV_GATEWAY_URL }}" -TimeoutSec 15
-
             if ($res.StatusCode -eq 200) {
               Write-Host "[OK] Gateway is UP"
             } else {
-              Write-Host "[WARN] Gateway Responded: $($res.StatusCode)"
+              Write-Host "[WARN] Gateway responded: $($res.StatusCode)"
             }
           } catch {
             Write-Host "[FAIL] Gateway unreachable"
           }
 
 # =========================================================
-# ✅ SUMMARY
+# SUMMARY
 # =========================================================
       - name: Deployment Summary
+        if: always()
         shell: powershell
         run: |
           Write-Host "=========================================="
@@ -282,4 +271,5 @@ jobs:
           Write-Host "Projects    : Deployed"
           Write-Host "Tags        : Deployed"
           Write-Host "Database    : Ready"
+          Write-Host "Runner      : Windows (EC2AMAZ-BOQHK26)"
           Write-Host "=========================================="
