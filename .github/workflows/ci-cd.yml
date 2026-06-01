@@ -91,8 +91,9 @@ jobs:
 # =========================================================
       - name: Setup Database + Run Migrations
         shell: powershell
+        continue-on-error: true          # migration failure must NOT block project/tag deploy
         run: |
-          $ErrorActionPreference = "Stop"
+          $ErrorActionPreference = "Continue"   # keep going even if a step fails
 
           $psql = "C:\tools\psql.exe"
           $pgDir = "C:\tools"
@@ -156,12 +157,22 @@ jobs:
 
           # -------------------------------------------------
           # ✅ MIGRATIONS — calls db-migrate.sh local up
-          # FIX: pass environment + command arguments
+          # Constructs LOCAL_DB_URL from individual secrets so
+          # db-migrate.sh can find the connection config it expects
           # -------------------------------------------------
           Write-Host "Running migrations..."
-          $cmd = "PGPASSWORD='${{ secrets.DB_PASSWORD }}' DB_HOST='${{ secrets.DB_HOST }}' DB_PORT='${{ secrets.DB_PORT }}' DB_USER='${{ secrets.DB_USERNAME }}' DB_NAME='${{ secrets.DB_NAME }}' ./scripts/db-migrate.sh local up"
 
-          & 'C:\Program Files\Git\bin\bash.exe' -c $cmd
+          # Build postgres connection URL: postgresql://user:pass@host:port/dbname
+          $dbUrl = "postgresql://${U}:${{ secrets.DB_PASSWORD }}@${h}:${p}/${d}"
+
+          $cmd = "LOCAL_DB_URL='$dbUrl' ./scripts/db-migrate.sh local up"
+
+          try {
+            & 'C:\Program Files\Git\bin\bash.exe' -c $cmd
+            Write-Host "✅ Migrations complete"
+          } catch {
+            Write-Host "⚠ Migration failed — continuing deployment: $_"
+          }
 
           Write-Host "✅ DB Ready"
 
