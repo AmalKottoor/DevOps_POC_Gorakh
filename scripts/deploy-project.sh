@@ -90,7 +90,7 @@ echo "=========================================="
 DEPLOY_DIR="$DEPLOY_TARGET/$PROJECT_NAME"
 echo "Deploying to: $DEPLOY_DIR"
 
-# ─── Compute NEW project hash ─────────────────────────────────────────────────
+# Compute NEW project hash
 NEW_PROJECT_HASH=""
 if [ -d "$SOURCE_DIR" ]; then
   NEW_PROJECT_HASH=$(cd "$SOURCE_DIR" && find . -type f 2>/dev/null \
@@ -98,8 +98,18 @@ if [ -d "$SOURCE_DIR" ]; then
     | sha256sum | awk '{print $1}')
 fi
 
-# ─── Read OLD project hash ────────────────────────────────────────────────────
-PROJECT_HASH_FILE="$DEPLOY_DIR/.last-project-hash"
+# Hash file location
+# Store OUTSIDE Ignition folder to avoid permission denied on Windows
+# C:\Program Files\... is protected - only writable by SYSTEM/Ignition service
+if [ -n "$GITHUB_WORKSPACE" ]; then
+  CACHE_DIR="$GITHUB_WORKSPACE/.cache/project-hashes"
+else
+  CACHE_DIR="$PROJECT_ROOT/.cache/project-hashes"
+fi
+mkdir -p "$CACHE_DIR"
+PROJECT_HASH_FILE="$CACHE_DIR/${PROJECT_NAME}.hash"
+
+# Read OLD project hash
 OLD_PROJECT_HASH=""
 [ -f "$PROJECT_HASH_FILE" ] && OLD_PROJECT_HASH=$(tr -d '\r\n[:space:]' < "$PROJECT_HASH_FILE")
 
@@ -111,33 +121,43 @@ echo "DEBUG old project hash: '${OLD_PROJECT_HASH:0:16}${OLD_PROJECT_HASH:+...}'
 
 PROJECT_CHANGED=true
 if [ -z "$NEW_PROJECT_HASH" ]; then
-  echo "  ℹ Could not compute project hash — assuming changed"
+  echo "  [INFO] Could not compute project hash - assuming changed"
 elif [ -z "$OLD_PROJECT_HASH" ]; then
-  echo "  ℹ No previous project hash — first-time deploy"
+  echo "  [INFO] No previous project hash - first-time deploy"
 elif [ "$NEW_PROJECT_HASH" != "$OLD_PROJECT_HASH" ]; then
-  echo "  ℹ Project content changed — will copy files and scan projects"
+  echo "  [INFO] Project content changed - will copy files and scan projects"
 else
-  echo "  ✓ Project content unchanged — skipping"
+  echo "  [OK] Project content unchanged - skipping"
   PROJECT_CHANGED=false
 fi
 
-# ─── Copy project files ───────────────────────────────────────────────────────
+# Copy project files
 if [ "$PROJECT_CHANGED" = true ]; then
   echo ""
   echo "Copying project files..."
+
   VIEWS_DIR="$DEPLOY_DIR/com.inductiveautomation.perspective/views"
   if [ -d "$VIEWS_DIR" ]; then
     echo "  Cleaning old views folder..."
-    rm -rf "$VIEWS_DIR"
-    echo "  ✓ Old views removed"
+    # Permissions reset by pipeline icacls step before this script runs.
+    # Try direct remove first, fall back to file-by-file if still locked.
+    if rm -rf "$VIEWS_DIR" 2>/dev/null; then
+      echo "  [OK] Old views removed"
+    else
+      echo "  [WARN] Direct remove failed - trying file by file..."
+      find "$VIEWS_DIR" -type f -exec rm -f {} \; 2>/dev/null || true
+      find "$VIEWS_DIR" -mindepth 1 -type d -empty -delete 2>/dev/null || true
+      echo "  [OK] Views cleaned"
+    fi
   fi
+
   cp -rf "$SOURCE_DIR/." "$DEPLOY_DIR/"
-  echo "  ✓ Project files updated"
+  echo "  [OK] Project files updated"
 fi
 
 if [ "$IS_ZIP" = true ]; then rm -rf "$TEMP_DIR"; fi
 
-# ─── Wait & health check ──────────────────────────────────────────────────────
+# Wait & health check
 echo ""
 echo "Waiting 10 seconds for Ignition..."
 sleep 10
@@ -145,12 +165,12 @@ sleep 10
 echo ""
 echo "Verifying gateway health..."
 if ! curl -s -f "${GATEWAY_URL}/StatusPing" > /dev/null 2>&1; then
-  echo "✗ Gateway not responding at ${GATEWAY_URL}"
+  echo "[FAIL] Gateway not responding at ${GATEWAY_URL}"
   exit 1
 fi
-echo "✓ Gateway is healthy"
+echo "[OK] Gateway is healthy"
 
-# ─── Project scan ─────────────────────────────────────────────────────────────
+# Project scan
 echo ""
 echo "Reloading project resources..."
 
@@ -160,21 +180,22 @@ if [ "$PROJECT_CHANGED" = true ]; then
       -H "X-Ignition-API-Token: $API_KEY" \
       -X POST "${GATEWAY_URL}/data/api/v1/scan/projects")
     [ "$PROJECTS_CODE" = "200" ] \
-      && echo "  ✓ Projects scan triggered (HTTP 200)" \
-      || echo "  ⚠ Projects scan: HTTP $PROJECTS_CODE"
+      && echo "  [OK] Projects scan triggered (HTTP 200)" \
+      || echo "  [WARN] Projects scan: HTTP $PROJECTS_CODE"
   else
-    echo "  ⚠ No API key — skipping scan"
+    echo "  [WARN] No API key - skipping scan"
   fi
 else
-  echo "  ⊘ No changes — skipping scan"
+  echo "  [SKIP] No changes - skipping scan"
 fi
 
-# ─── Persist project hash ─────────────────────────────────────────────────────
-[ "$PROJECT_CHANGED" = true ] && [ -n "$NEW_PROJECT_HASH" ] && echo "$NEW_PROJECT_HASH" > "$PROJECT_HASH_FILE"
+# Persist project hash
+[ "$PROJECT_CHANGED" = true ] && [ -n "$NEW_PROJECT_HASH" ] && \
+  echo "$NEW_PROJECT_HASH" > "$PROJECT_HASH_FILE"
 
 echo ""
 echo "=========================================="
-echo "✓ Project deploy complete!"
+echo "[OK] Project deploy complete!"
 echo "  Project:  $PROJECT_NAME"
 echo "  Files:    $([ "$PROJECT_CHANGED" = true ] && echo "updated" || echo "unchanged (skipped)")"
 echo "  Location: $DEPLOY_DIR"
