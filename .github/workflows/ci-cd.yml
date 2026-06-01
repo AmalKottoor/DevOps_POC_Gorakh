@@ -110,6 +110,13 @@ jobs:
           Write-Host "=== SERVER TAGS ROOT ==="
           $tagsRoot = 'C:\Program Files\Inductive Automation\Ignition\data\config\resources\core\ignition\tag-definition\default'
           Write-Host "tags_root exists: $(Test-Path $tagsRoot)"
+          Write-Host ""
+          Write-Host "=== THIRD PARTY MODULES ==="
+          if (Test-Path '.\third-party-modules') {
+            Get-ChildItem '.\third-party-modules' -Filter "*.modl" | Select-Object Name
+          } else {
+            Write-Host "third-party-modules NOT FOUND"
+          }
 
       - name: Test DB Network Connectivity
         shell: powershell
@@ -125,8 +132,6 @@ jobs:
             Write-Host "[FAIL] Cannot reach ${h}:${p} - check DB_HOST/DB_PORT secrets and firewall"
             Write-Host "Ping result: $($tcp.PingSucceeded)"
           }
-
-          # Also test psql directly
           $env:PGPASSWORD = "${{ secrets.DB_PASSWORD }}"
           $psql = "C:\tools\psql.exe"
           if (Test-Path $psql) {
@@ -152,31 +157,45 @@ jobs:
           & 'C:\Program Files\Git\bin\bash.exe' -c $cmd
           if ($LASTEXITCODE -ne 0) { Write-Host "Warning: Migrations had issues" }
 
+# =========================================================
+# DEPLOY MODULES
+# Looks in third-party-modules/ for .modl files
+# MODULES_OVERRIDE_DIR overrides the default modules/ path
+# in deploy-modules.sh line 22
+# =========================================================
       - name: Deploy Modules
         shell: powershell
         continue-on-error: true
         run: |
           $ErrorActionPreference = "Continue"
-          # Modules are in jar-files folder in this repo
-          # deploy-modules.sh looks for $PROJECT_ROOT/modules
-          # so we create a symlink or check jar-files exists
-          $jarDir = "jar-files"
-          if (-not (Test-Path $jarDir)) {
-            Write-Host "[INFO] No jar-files directory found - skipping module deploy"
+          $modulesDir = "third-party-modules"
+          if (-not (Test-Path $modulesDir)) {
+            Write-Host "[INFO] No third-party-modules directory found - skipping"
             exit 0
           }
-          $jarFiles = Get-ChildItem $jarDir -Filter "*.modl" -ErrorAction SilentlyContinue
-          if ($null -eq $jarFiles -or $jarFiles.Count -eq 0) {
-            Write-Host "[INFO] No .modl files found in $jarDir - skipping"
+          $modlFiles = Get-ChildItem $modulesDir -Filter "*.modl" -ErrorAction SilentlyContinue
+          if ($null -eq $modlFiles -or $modlFiles.Count -eq 0) {
+            Write-Host "[INFO] No .modl files in third-party-modules/ - skipping"
             exit 0
           }
-          Write-Host "Found $($jarFiles.Count) module(s) in $jarDir"
-          # Pass the jar-files path as the modules directory via env var
-          $cmd = "LOCAL_GATEWAY_URL='${{ secrets.DEV_GATEWAY_URL }}' LOCAL_GATEWAY_API_KEY='${{ secrets.DEV_GATEWAY_API_KEY }}' LOCAL_GATEWAY_USER='${{ secrets.DEV_GATEWAY_USER }}' LOCAL_GATEWAY_PASS='${{ secrets.DEV_GATEWAY_PASS }}' MODULES_OVERRIDE_DIR='jar-files' ./scripts/deploy-modules.sh local"
+          Write-Host "Found $($modlFiles.Count) module(s):"
+          $modlFiles | Select-Object Name | ForEach-Object { Write-Host "  - $($_.Name)" }
+          $cmd = "LOCAL_GATEWAY_URL='${{ secrets.DEV_GATEWAY_URL }}' " +
+                 "LOCAL_GATEWAY_API_KEY='${{ secrets.DEV_GATEWAY_API_KEY }}' " +
+                 "LOCAL_GATEWAY_USER='${{ secrets.DEV_GATEWAY_USER }}' " +
+                 "LOCAL_GATEWAY_PASS='${{ secrets.DEV_GATEWAY_PASS }}' " +
+                 "MODULES_OVERRIDE_DIR='third-party-modules' " +
+                 "./scripts/deploy-modules.sh local"
           & 'C:\Program Files\Git\bin\bash.exe' -c $cmd
-          if ($LASTEXITCODE -ne 0) { Write-Host "[WARN] Module deployment had issues" }
-          else { Write-Host "[OK] Modules deployed" }
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host "[OK] Modules deployed"
+          } else {
+            Write-Host "[WARN] Module deployment had issues"
+          }
 
+# =========================================================
+# DEPLOY PROJECTS
+# =========================================================
       - name: Deploy Projects
         shell: powershell
         run: |
@@ -190,7 +209,11 @@ jobs:
           foreach ($project in $projects) {
             $name = $project.Name
             Write-Host "Deploying: $name"
-            $cmd = "LOCAL_GATEWAY_URL='${{ secrets.DEV_GATEWAY_URL }}' LOCAL_GATEWAY_API_KEY='${{ secrets.DEV_GATEWAY_API_KEY }}' LOCAL_GATEWAY_PASS='${{ secrets.DEV_GATEWAY_PASS }}' LOCAL_GATEWAY_USER='${{ secrets.DEV_GATEWAY_USER }}' ./scripts/deploy-project.sh local 'projects/$name'"
+            $cmd = "LOCAL_GATEWAY_URL='${{ secrets.DEV_GATEWAY_URL }}' " +
+                   "LOCAL_GATEWAY_API_KEY='${{ secrets.DEV_GATEWAY_API_KEY }}' " +
+                   "LOCAL_GATEWAY_PASS='${{ secrets.DEV_GATEWAY_PASS }}' " +
+                   "LOCAL_GATEWAY_USER='${{ secrets.DEV_GATEWAY_USER }}' " +
+                   "./scripts/deploy-project.sh local 'projects/$name'"
             & 'C:\Program Files\Git\bin\bash.exe' -c $cmd
             if ($LASTEXITCODE -eq 0) {
               Write-Host "[OK] SUCCESS: $name"
@@ -201,6 +224,9 @@ jobs:
           }
           if ($failed -gt 0) { exit 1 }
 
+# =========================================================
+# DEPLOY TAGS
+# =========================================================
       - name: Deploy Tags
         shell: powershell
         run: |
@@ -214,7 +240,11 @@ jobs:
           foreach ($project in $projects) {
             $name = $project.Name
             Write-Host "Deploying tags: $name"
-            $cmd = "LOCAL_GATEWAY_URL='${{ secrets.DEV_GATEWAY_URL }}' LOCAL_GATEWAY_API_KEY='${{ secrets.DEV_GATEWAY_API_KEY }}' LOCAL_GATEWAY_PASS='${{ secrets.DEV_GATEWAY_PASS }}' LOCAL_GATEWAY_USER='${{ secrets.DEV_GATEWAY_USER }}' ./scripts/deploy-tags.sh local 'projects/$name'"
+            $cmd = "LOCAL_GATEWAY_URL='${{ secrets.DEV_GATEWAY_URL }}' " +
+                   "LOCAL_GATEWAY_API_KEY='${{ secrets.DEV_GATEWAY_API_KEY }}' " +
+                   "LOCAL_GATEWAY_PASS='${{ secrets.DEV_GATEWAY_PASS }}' " +
+                   "LOCAL_GATEWAY_USER='${{ secrets.DEV_GATEWAY_USER }}' " +
+                   "./scripts/deploy-tags.sh local 'projects/$name'"
             & 'C:\Program Files\Git\bin\bash.exe' -c $cmd
             if ($LASTEXITCODE -eq 0) {
               Write-Host "[OK] Tags deployed: $name"
@@ -225,6 +255,9 @@ jobs:
           }
           if ($failed -gt 0) { exit 1 }
 
+# =========================================================
+# SUMMARY
+# =========================================================
       - name: Deployment Summary
         if: always()
         shell: powershell
@@ -237,7 +270,7 @@ jobs:
           Write-Host "  [+] Python Tests"
           Write-Host "  [+] Database Validation"
           Write-Host "  [+] Database Migrations"
-          Write-Host "  [+] Module Deployment"
+          Write-Host "  [+] Module Deployment (third-party-modules/)"
           Write-Host "  [+] Project Deployment"
           Write-Host "  [+] Tag Deployment"
           Write-Host ""
@@ -254,9 +287,10 @@ jobs:
           Write-Host "=========================================="
           Write-Host "Troubleshooting Information"
           Write-Host "=========================================="
-          Write-Host "File Structure:"
+          Write-Host "Projects:"
           Get-ChildItem '.\projects' -Directory -ErrorAction SilentlyContinue | Select-Object Name
-          Write-Host ""
           Write-Host "Scripts:"
           Get-ChildItem '.\scripts' -Filter "*.sh" -ErrorAction SilentlyContinue | Select-Object Name
+          Write-Host "Modules:"
+          Get-ChildItem '.\third-party-modules' -Filter "*.modl" -ErrorAction SilentlyContinue | Select-Object Name
           Write-Host "=========================================="
