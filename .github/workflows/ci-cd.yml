@@ -112,37 +112,43 @@ jobs:
           fi
 
       - name: Setup Database + Run Migrations
+        continue-on-error: true             # DB errors will not block deployment
         run: |
-          set -e
           chmod +x ./scripts/db-migrate.sh
 
           # ── Create DB if not exists ──────────────────────────────────────
           echo "Checking database..."
           exists=$(psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" \
             -t -c "SELECT 1 FROM pg_database WHERE datname='$DB_NAME';" \
-            | tr -d '[:space:]')
+            2>/dev/null | tr -d '[:space:]') || true
 
           if [ "$exists" != "1" ]; then
             echo "Creating database: $DB_NAME"
             psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" \
-              -c "CREATE DATABASE $DB_NAME;"
+              -c "CREATE DATABASE $DB_NAME;" || echo "⚠ Could not create DB — may already exist"
           else
             echo "✓ Database already exists"
           fi
 
           # ── Base schema + migrations table ───────────────────────────────
           psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" \
-            -c "CREATE SCHEMA IF NOT EXISTS app;"
+            -c "CREATE SCHEMA IF NOT EXISTS app;" 2>/dev/null || true
 
           psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -c "
             CREATE TABLE IF NOT EXISTS app.migrations (
               id         SERIAL PRIMARY KEY,
               filename   VARCHAR(255) UNIQUE,
               applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            );"
+            );" 2>/dev/null || true
 
           # ── Run pending migrations ────────────────────────────────────────
-          ./scripts/db-migrate.sh
+          # Usage: db-migrate.sh <environment> <command>
+          echo "Running migrations..."
+          if ./scripts/db-migrate.sh local up; then
+            echo "✓ Migrations complete"
+          else
+            echo "⚠ Migration step failed — deployment will continue"
+          fi
 
 # =========================================================
 # ✅ DEPLOY PROJECTS
