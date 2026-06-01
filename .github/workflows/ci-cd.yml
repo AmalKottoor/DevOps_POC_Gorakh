@@ -88,12 +88,12 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Debug DB Variables
-        shell: bash
+        shell: powershell
         run: |
-          echo "DB_HOST=$DB_HOST"
-          echo "DB_PORT=$DB_PORT"
-          echo "DB_NAME=$DB_NAME"
-          echo "DB_USERNAME=$DB_USERNAME"
+          Write-Host "DB_HOST=$env:DB_HOST"
+          Write-Host "DB_PORT=$env:DB_PORT"
+          Write-Host "DB_NAME=$env:DB_NAME"
+          Write-Host "DB_USERNAME=$env:DB_USERNAME"
 
       - name: Install psql (if missing)
         shell: powershell
@@ -112,81 +112,66 @@ jobs:
           } else {
             Write-Host "[OK] psql already available"
           }
-          echo "C:\tools" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          Add-Content -Path $env:GITHUB_PATH -Value "C:\tools"
 
       - name: DB Setup
-        shell: bash
+        shell: powershell
         env:
           PGPASSWORD: ${{ secrets.DB_PASSWORD }}
         run: |
-          echo "Checking database..."
-
-          EXISTS=$(psql \
-            -h "$DB_HOST" -p "$DB_PORT" \
-            -U "$DB_USERNAME" -d postgres \
-            -tAc "SELECT 1 FROM pg_database WHERE datname='$DB_NAME'" \
-            | tr -d '[:space:]')
-
-          if [ -z "$EXISTS" ]; then
-            echo "DB connection failed"
+          Write-Host "Checking database..."
+          $exists = & psql -h $env:DB_HOST -p $env:DB_PORT -U $env:DB_USERNAME -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname='$($env:DB_NAME)'" 2>&1
+          $exists = $exists -replace '\s', ''
+          
+          if ([string]::IsNullOrEmpty($exists)) {
+            Write-Host "DB connection failed"
             exit 1
-          fi
-
-          if [ "$EXISTS" != "1" ]; then
-            echo "Creating DB: $DB_NAME"
-            psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USERNAME" -d postgres \
-              -c "CREATE DATABASE \"$DB_NAME\";"
-          else
-            echo "[OK] DB exists"
-          fi
-
-          # Schema
-          psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USERNAME" -d "$DB_NAME" \
-            -c "CREATE SCHEMA IF NOT EXISTS app;"
-
-          # Migration table
-          psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USERNAME" -d "$DB_NAME" -c "
-            CREATE TABLE IF NOT EXISTS app.migrations (
-              id         SERIAL PRIMARY KEY,
-              filename   VARCHAR(255) UNIQUE,
-              applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            );"
-
-          echo "[OK] DB setup complete"
+          }
+          
+          if ($exists -ne "1") {
+            Write-Host "Creating DB: $($env:DB_NAME)"
+            & psql -h $env:DB_HOST -p $env:DB_PORT -U $env:DB_USERNAME -d postgres -c "CREATE DATABASE `"$($env:DB_NAME)`";"
+          } else {
+            Write-Host "[OK] DB exists"
+          }
+          
+          & psql -h $env:DB_HOST -p $env:DB_PORT -U $env:DB_USERNAME -d $env:DB_NAME -c "CREATE SCHEMA IF NOT EXISTS app;"
+          & psql -h $env:DB_HOST -p $env:DB_PORT -U $env:DB_USERNAME -d $env:DB_NAME -c @"
+          CREATE TABLE IF NOT EXISTS app.migrations (
+            id         SERIAL PRIMARY KEY,
+            filename   VARCHAR(255) UNIQUE,
+            applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+          );
+          "@
+          
+          Write-Host "[OK] DB setup complete"
 
       - name: Run Migrations
-        shell: bash
+        shell: powershell
         env:
           PGPASSWORD: ${{ secrets.DB_PASSWORD }}
         run: |
-          if [ ! -d migrations ]; then
-            echo "No migrations folder found"
+          if (-not (Test-Path "migrations")) {
+            Write-Host "No migrations folder found"
             exit 0
-          fi
-
-          for f in migrations/*.up.sql; do
-            [ -f "$f" ] || continue
-            fname=$(basename "$f")
-
-            APPLIED=$(psql \
-              -h "$DB_HOST" -p "$DB_PORT" \
-              -U "$DB_USERNAME" -d "$DB_NAME" \
-              -tAc "SELECT COUNT(*) FROM app.migrations WHERE filename='$fname';" \
-              | tr -d '[:space:]')
-
-            if [ "$APPLIED" = "1" ]; then
-              echo "Skipping $fname"
-              continue
-            fi
-
-            echo "Running $fname"
-            psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USERNAME" -d "$DB_NAME" -f "$f"
-
-            psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USERNAME" -d "$DB_NAME" \
-              -c "INSERT INTO app.migrations (filename) VALUES ('$fname') ON CONFLICT DO NOTHING;"
-          done
-
-          echo "[OK] Migrations done"
+          }
+          
+          Get-ChildItem "migrations\*.up.sql" | ForEach-Object {
+            $fname = $_.Name
+            $applied = & psql -h $env:DB_HOST -p $env:DB_PORT -U $env:DB_USERNAME -d $env:DB_NAME -tAc "SELECT COUNT(*) FROM app.migrations WHERE filename='$fname';" 2>&1
+            $applied = $applied -replace '\s', ''
+            
+            if ($applied -eq "1") {
+              Write-Host "Skipping $fname"
+              return
+            }
+            
+            Write-Host "Running $fname"
+            & psql -h $env:DB_HOST -p $env:DB_PORT -U $env:DB_USERNAME -d $env:DB_NAME -f $_.FullName
+            & psql -h $env:DB_HOST -p $env:DB_PORT -U $env:DB_USERNAME -d $env:DB_NAME -c "INSERT INTO app.migrations (filename) VALUES ('$fname') ON CONFLICT DO NOTHING;"
+          }
+          
+          Write-Host "[OK] Migrations done"
 
 # ============================================================
 # DEPLOY
@@ -206,103 +191,108 @@ jobs:
           Write-Host "[OK] Cache dirs ready"
 
       - name: Load Gateway Secrets
-        shell: bash
+        shell: powershell
         run: |
-          echo "LOCAL_GATEWAY_URL=${{ secrets.DEV_GATEWAY_URL }}"         >> $GITHUB_ENV
-          echo "LOCAL_GATEWAY_API_KEY=${{ secrets.DEV_GATEWAY_API_KEY }}" >> $GITHUB_ENV
-          echo "LOCAL_GATEWAY_USER=${{ secrets.DEV_GATEWAY_USER }}"       >> $GITHUB_ENV
-          echo "LOCAL_GATEWAY_PASS=${{ secrets.DEV_GATEWAY_PASS }}"       >> $GITHUB_ENV
+          Add-Content -Path $env:GITHUB_ENV -Value "LOCAL_GATEWAY_URL=${{ secrets.DEV_GATEWAY_URL }}"
+          Add-Content -Path $env:GITHUB_ENV -Value "LOCAL_GATEWAY_API_KEY=${{ secrets.DEV_GATEWAY_API_KEY }}"
+          Add-Content -Path $env:GITHUB_ENV -Value "LOCAL_GATEWAY_USER=${{ secrets.DEV_GATEWAY_USER }}"
+          Add-Content -Path $env:GITHUB_ENV -Value "LOCAL_GATEWAY_PASS=${{ secrets.DEV_GATEWAY_PASS }}"
 
       - name: Check Gateway
-        shell: bash
+        shell: powershell
         run: |
-          curl -sf "$LOCAL_GATEWAY_URL/StatusPing" > /dev/null || {
-            echo "[WARN] Gateway not reachable at $LOCAL_GATEWAY_URL/StatusPing"
-            echo "[WARN] Check DEV_GATEWAY_URL secret and firewall rules"
+          try {
+            $response = Invoke-WebRequest -Uri "$env:LOCAL_GATEWAY_URL/StatusPing" -TimeoutSec 10 -ErrorAction Stop
+            Write-Host "[OK] Gateway is UP"
+          } catch {
+            Write-Host "[WARN] Gateway not reachable at $env:LOCAL_GATEWAY_URL/StatusPing"
+            Write-Host "[WARN] Check DEV_GATEWAY_URL secret and firewall rules"
             exit 1
           }
-          echo "[OK] Gateway is UP"
 
       - name: Deploy Projects
-        shell: bash
+        shell: powershell
         run: |
-          chmod +x ./scripts/deploy-project.sh
-
-          if [ ! -d "projects" ] || [ -z "$(ls -A projects 2>/dev/null)" ]; then
-            echo "No projects found"
+          if (-not (Test-Path "projects") -or -not (Get-ChildItem "projects" -Recurse)) {
+            Write-Host "No projects found"
             exit 1
-          fi
-
-          deploy_with_retry() {
-            local name="$1"
-            local max=3
-            local attempt=0
-            while [ $attempt -lt $max ]; do
-              echo "Deploying: $name (attempt $((attempt+1)))"
-              if ./scripts/deploy-project.sh local "projects/$name"; then
-                echo "[OK] SUCCESS: $name"
-                return 0
-              fi
-              attempt=$((attempt+1))
-              [ $attempt -lt $max ] && echo "Retry in 5s..." && sleep 5
-            done
-            echo "[FAIL] Failed after $max attempts: $name"
-            return 1
           }
-
-          FAILED=0
-          for project_dir in projects/*/; do
-            [ -d "$project_dir" ] || continue
-            deploy_with_retry "$(basename "$project_dir")" || FAILED=$((FAILED+1))
-          done
-
-          [ $FAILED -gt 0 ] && exit 1
+          
+          function Deploy-WithRetry {
+            param(
+              [string]$ProjectName,
+              [int]$MaxAttempts = 3
+            )
+            $attempt = 0
+            while ($attempt -lt $MaxAttempts) {
+              Write-Host "Deploying: $ProjectName (attempt $($attempt+1))"
+              if (& .\scripts\deploy-project.ps1 local "projects\$ProjectName") {
+                Write-Host "[OK] SUCCESS: $ProjectName"
+                return $true
+              }
+              $attempt++
+              if ($attempt -lt $MaxAttempts) {
+                Write-Host "Retry in 5s..."
+                Start-Sleep -Seconds 5
+              }
+            }
+            Write-Host "[FAIL] Failed after $MaxAttempts attempts: $ProjectName"
+            return $false
+          }
+          
+          $failed = 0
+          Get-ChildItem "projects" -Directory | ForEach-Object {
+            if (-not (Deploy-WithRetry $_.Name)) {
+              $failed++
+            }
+          }
+          
+          if ($failed -gt 0) {
+            exit 1
+          }
           exit 0
 
       - name: Deploy Tags
-        shell: bash
+        shell: powershell
         run: |
-          chmod +x ./scripts/deploy-tags.sh
-
-          if [ ! -d "projects" ] || [ -z "$(ls -A projects 2>/dev/null)" ]; then
-            echo "No projects - skipping tag deploy"
+          if (-not (Test-Path "projects") -or -not (Get-ChildItem "projects" -Recurse)) {
+            Write-Host "No projects - skipping tag deploy"
             exit 0
-          fi
-
-          FAILED=0
-          for project_dir in projects/*/; do
-            [ -d "$project_dir" ] || continue
-            name=$(basename "$project_dir")
-            echo "Deploying tags: $name"
-            if ./scripts/deploy-tags.sh local "projects/$name"; then
-              echo "[OK] Tags deployed: $name"
-            else
-              echo "[FAIL] Tags failed: $name"
-              FAILED=$((FAILED+1))
-            fi
-          done
-
-          [ $FAILED -gt 0 ] && exit 1
+          }
+          
+          $failed = 0
+          Get-ChildItem "projects" -Directory | ForEach-Object {
+            $name = $_.Name
+            Write-Host "Deploying tags: $name"
+            if (& .\scripts\deploy-tags.ps1 local "projects\$name") {
+              Write-Host "[OK] Tags deployed: $name"
+            } else {
+              Write-Host "[FAIL] Tags failed: $name"
+              $failed++
+            }
+          }
+          
+          if ($failed -gt 0) {
+            exit 1
+          }
           exit 0
 
       - name: Deploy Modules
-        shell: bash
+        shell: powershell
         run: |
-          chmod +x ./scripts/deploy-modules.sh
-
-          if [ -d "third-party-modules" ]; then
-            ./scripts/deploy-modules.sh local
-          else
-            echo "No modules found"
-          fi
+          if (Test-Path "third-party-modules") {
+            & .\scripts\deploy-modules.ps1 local
+          } else {
+            Write-Host "No modules found"
+          }
 
       - name: Summary
         if: always()
-        shell: bash
+        shell: powershell
         run: |
-          echo "=========================================="
-          echo "[OK] Local Deployment Completed"
-          echo "  Status:  ${{ job.status }}"
-          echo "  Runner:  Windows (EC2AMAZ-BOQHK26)"
-          echo "  Gateway: ${{ secrets.DEV_GATEWAY_URL }}/web/home"
-          echo "=========================================="
+          Write-Host "=========================================="
+          Write-Host "[OK] Local Deployment Completed"
+          Write-Host "  Status:  ${{ job.status }}"
+          Write-Host "  Runner:  Windows (EC2AMAZ-BOQHK26)"
+          Write-Host "  Gateway: ${{ secrets.DEV_GATEWAY_URL }}/web/home"
+          Write-Host "=========================================="
