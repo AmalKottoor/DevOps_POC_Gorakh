@@ -35,21 +35,15 @@ jobs:
       - name: Package All Projects
         run: |
           set -e
-          echo "Packaging all Ignition projects..."
           mkdir -p build/
           if [ ! -d "projects" ] || [ -z "$(ls -A projects 2>/dev/null)" ]; then
-            echo "No projects found, creating marker file..."
             echo "no-projects" > build/.no-projects
           else
             chmod +x ./scripts/package-project.sh
             for dir in projects/*/; do
-              if [ -d "$dir" ]; then
-                echo "Packaging $(basename $dir)..."
-                ./scripts/package-project.sh "$dir"
-              fi
+              [ -d "$dir" ] && ./scripts/package-project.sh "$dir"
             done
           fi
-          ls -lh build/
 
   test-pylib:
     name: Test Python Libraries
@@ -75,11 +69,6 @@ jobs:
     environment:
       name: development
 
-    # Git bash path on Windows runner
-    defaults:
-      run:
-        shell: '"C:\Program Files\Git\bin\bash.exe" -c "{0}"'
-
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -91,136 +80,111 @@ jobs:
         run: git lfs pull
 
       - name: Detect Environment
+        shell: powershell
         run: |
-          echo "=========================================="
-          echo "Environment Detection"
-          echo "=========================================="
-          echo "Projects Found: $(find projects -maxdepth 1 -type d -not -name projects 2>/dev/null | wc -l)"
-          echo "Platform: Local (Windows + Git Bash)"
-          echo "=========================================="
+          Write-Host "=========================================="
+          Write-Host "Environment Detection"
+          Write-Host "=========================================="
+          $count = (Get-ChildItem -Path '.\projects' -Directory -ErrorAction SilentlyContinue).Count
+          Write-Host "Projects Found: $count"
+          Write-Host "Platform: Local (Windows + Git Bash)"
+          Write-Host "=========================================="
 
       - name: Debug Tags and Paths
         shell: powershell
         run: |
-          Write-Host "=== CHECKING TAGS SOURCE ==="
-          $t2 = '.\projects\TestProject\ignition\tags\tags.json'
-          Write-Host "tags.json in projects: $(Test-Path $t2)"
-
-          Write-Host ""
           Write-Host "=== PROJECTS FOLDER ==="
           if (Test-Path '.\projects') {
             Get-ChildItem '.\projects' -Directory | Select-Object Name
           } else {
             Write-Host "projects NOT FOUND"
           }
-
-          Write-Host ""
-          Write-Host "=== SERVER TAGS ROOT ==="
-          $tagsRoot = 'C:/Program Files/Inductive Automation/Ignition/data/config/resources/core/ignition/tag-definition/default'
-          Write-Host "tags_root exists: $(Test-Path $tagsRoot)"
-
           Write-Host ""
           Write-Host "=== SERVER DEPLOY ROOT ==="
           $deployRoot = 'C:\Program Files\Inductive Automation\Ignition\data\projects'
           Write-Host "deploy_root exists: $(Test-Path $deployRoot)"
+          if (Test-Path $deployRoot) {
+            Get-ChildItem $deployRoot -Directory | Select-Object Name
+          }
+          Write-Host ""
+          Write-Host "=== SERVER TAGS ROOT ==="
+          $tagsRoot = 'C:\Program Files\Inductive Automation\Ignition\data\config\resources\core\ignition\tag-definition\default'
+          Write-Host "tags_root exists: $(Test-Path $tagsRoot)"
 
       - name: Validate Database
+        shell: powershell
         continue-on-error: true
-        env:
-          LOCAL_DB_HOST: ${{ secrets.DB_HOST }}
-          LOCAL_DB_PORT: ${{ secrets.DB_PORT }}
-          LOCAL_DB_USERNAME: ${{ secrets.DB_USERNAME }}
-          LOCAL_DB_NAME: ${{ secrets.DB_NAME }}
-          LOCAL_DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
         run: |
-          echo "Validating database state..."
-          chmod +x ./scripts/db-validate.sh
-          ./scripts/db-validate.sh local || echo "Warning: Database validation had issues"
+          $ErrorActionPreference = "Continue"
+          $cmd = "LOCAL_DB_HOST='${{ secrets.DB_HOST }}' LOCAL_DB_PORT='${{ secrets.DB_PORT }}' LOCAL_DB_USERNAME='${{ secrets.DB_USERNAME }}' LOCAL_DB_NAME='${{ secrets.DB_NAME }}' LOCAL_DB_PASSWORD='${{ secrets.DB_PASSWORD }}' ./scripts/db-validate.sh local"
+          & 'C:\Program Files\Git\bin\bash.exe' -c $cmd
+          if ($LASTEXITCODE -ne 0) { Write-Host "Warning: Database validation had issues" }
 
       - name: Run Migrations
+        shell: powershell
         continue-on-error: true
-        env:
-          LOCAL_DB_HOST: ${{ secrets.DB_HOST }}
-          LOCAL_DB_PORT: ${{ secrets.DB_PORT }}
-          LOCAL_DB_USERNAME: ${{ secrets.DB_USERNAME }}
-          LOCAL_DB_NAME: ${{ secrets.DB_NAME }}
-          LOCAL_DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
         run: |
-          echo "Running database migrations..."
-          chmod +x ./scripts/db-migrate.sh
-          ./scripts/db-migrate.sh local up || echo "Warning: Migrations had issues"
+          $ErrorActionPreference = "Continue"
+          $cmd = "LOCAL_DB_HOST='${{ secrets.DB_HOST }}' LOCAL_DB_PORT='${{ secrets.DB_PORT }}' LOCAL_DB_USERNAME='${{ secrets.DB_USERNAME }}' LOCAL_DB_NAME='${{ secrets.DB_NAME }}' LOCAL_DB_PASSWORD='${{ secrets.DB_PASSWORD }}' ./scripts/db-migrate.sh local up"
+          & 'C:\Program Files\Git\bin\bash.exe' -c $cmd
+          if ($LASTEXITCODE -ne 0) { Write-Host "Warning: Migrations had issues" }
 
       - name: Deploy Modules
+        shell: powershell
         continue-on-error: true
-        env:
-          LOCAL_GATEWAY_URL: ${{ secrets.DEV_GATEWAY_URL }}
-          LOCAL_GATEWAY_API_KEY: ${{ secrets.DEV_GATEWAY_API_KEY }}
         run: |
-          echo "Deploying modules..."
-          chmod +x ./scripts/deploy-modules.sh
-          ./scripts/deploy-modules.sh local || echo "Warning: Module deployment had issues"
+          $ErrorActionPreference = "Continue"
+          $cmd = "LOCAL_GATEWAY_URL='${{ secrets.DEV_GATEWAY_URL }}' LOCAL_GATEWAY_API_KEY='${{ secrets.DEV_GATEWAY_API_KEY }}' ./scripts/deploy-modules.sh local"
+          & 'C:\Program Files\Git\bin\bash.exe' -c $cmd
+          if ($LASTEXITCODE -ne 0) { Write-Host "Warning: Module deployment had issues" }
 
       - name: Deploy Projects
-        env:
-          LOCAL_GATEWAY_URL: ${{ secrets.DEV_GATEWAY_URL }}
-          LOCAL_GATEWAY_API_KEY: ${{ secrets.DEV_GATEWAY_API_KEY }}
-          LOCAL_GATEWAY_USER: ${{ secrets.DEV_GATEWAY_USER }}
-          LOCAL_GATEWAY_PASS: ${{ secrets.DEV_GATEWAY_PASS }}
+        shell: powershell
         run: |
-          echo "Deploying projects..."
-          chmod +x ./scripts/deploy-project.sh
-
-          if [ ! -d "projects" ] || [ -z "$(ls -A projects 2>/dev/null)" ]; then
-            echo "No projects found"
+          $ErrorActionPreference = "Continue"
+          $projects = Get-ChildItem -Path '.\projects' -Directory -ErrorAction SilentlyContinue
+          if ($null -eq $projects -or $projects.Count -eq 0) {
+            Write-Host "No projects found"
             exit 1
-          fi
-
-          FAILED=0
-          for project_dir in projects/*/; do
-            [ -d "$project_dir" ] || continue
-            name=$(basename "$project_dir")
-            echo "Deploying: $name"
-            if ./scripts/deploy-project.sh local "projects/$name"; then
-              echo "[OK] SUCCESS: $name"
-            else
-              echo "[FAIL] FAILED: $name"
-              FAILED=$((FAILED+1))
-            fi
-          done
-
-          [ $FAILED -gt 0 ] && exit 1
-          exit 0
+          }
+          $failed = 0
+          foreach ($project in $projects) {
+            $name = $project.Name
+            Write-Host "Deploying: $name"
+            $cmd = "LOCAL_GATEWAY_URL='${{ secrets.DEV_GATEWAY_URL }}' LOCAL_GATEWAY_API_KEY='${{ secrets.DEV_GATEWAY_API_KEY }}' LOCAL_GATEWAY_PASS='${{ secrets.DEV_GATEWAY_PASS }}' LOCAL_GATEWAY_USER='${{ secrets.DEV_GATEWAY_USER }}' ./scripts/deploy-project.sh local 'projects/$name'"
+            & 'C:\Program Files\Git\bin\bash.exe' -c $cmd
+            if ($LASTEXITCODE -eq 0) {
+              Write-Host "[OK] SUCCESS: $name"
+            } else {
+              Write-Host "[FAIL] FAILED: $name"
+              $failed++
+            }
+          }
+          if ($failed -gt 0) { exit 1 }
 
       - name: Deploy Tags
-        env:
-          LOCAL_GATEWAY_URL: ${{ secrets.DEV_GATEWAY_URL }}
-          LOCAL_GATEWAY_API_KEY: ${{ secrets.DEV_GATEWAY_API_KEY }}
-          LOCAL_GATEWAY_USER: ${{ secrets.DEV_GATEWAY_USER }}
-          LOCAL_GATEWAY_PASS: ${{ secrets.DEV_GATEWAY_PASS }}
+        shell: powershell
         run: |
-          echo "Deploying tags..."
-          chmod +x ./scripts/deploy-tags.sh
-
-          if [ ! -d "projects" ] || [ -z "$(ls -A projects 2>/dev/null)" ]; then
-            echo "No projects found - skipping tag deploy"
+          $ErrorActionPreference = "Continue"
+          $projects = Get-ChildItem -Path '.\projects' -Directory -ErrorAction SilentlyContinue
+          if ($null -eq $projects -or $projects.Count -eq 0) {
+            Write-Host "No projects - skipping tag deploy"
             exit 0
-          fi
-
-          FAILED=0
-          for project_dir in projects/*/; do
-            [ -d "$project_dir" ] || continue
-            name=$(basename "$project_dir")
-            echo "Deploying tags: $name"
-            if ./scripts/deploy-tags.sh local "projects/$name"; then
-              echo "[OK] Tags deployed: $name"
-            else
-              echo "[FAIL] Tags failed: $name"
-              FAILED=$((FAILED+1))
-            fi
-          done
-
-          [ $FAILED -gt 0 ] && exit 1
-          exit 0
+          }
+          $failed = 0
+          foreach ($project in $projects) {
+            $name = $project.Name
+            Write-Host "Deploying tags: $name"
+            $cmd = "LOCAL_GATEWAY_URL='${{ secrets.DEV_GATEWAY_URL }}' LOCAL_GATEWAY_API_KEY='${{ secrets.DEV_GATEWAY_API_KEY }}' LOCAL_GATEWAY_PASS='${{ secrets.DEV_GATEWAY_PASS }}' LOCAL_GATEWAY_USER='${{ secrets.DEV_GATEWAY_USER }}' ./scripts/deploy-tags.sh local 'projects/$name'"
+            & 'C:\Program Files\Git\bin\bash.exe' -c $cmd
+            if ($LASTEXITCODE -eq 0) {
+              Write-Host "[OK] Tags deployed: $name"
+            } else {
+              Write-Host "[FAIL] Tags failed: $name"
+              $failed++
+            }
+          }
+          if ($failed -gt 0) { exit 1 }
 
       - name: Deployment Summary
         if: always()
@@ -229,43 +193,31 @@ jobs:
           Write-Host "=========================================="
           Write-Host "Local Deployment Summary"
           Write-Host "=========================================="
-          Write-Host ""
           Write-Host "Pipeline Stages:"
           Write-Host "  [+] Build and Validation"
           Write-Host "  [+] Python Tests"
-          Write-Host "  [+] Environment Detection"
           Write-Host "  [+] Database Validation"
           Write-Host "  [+] Database Migrations"
           Write-Host "  [+] Module Deployment"
           Write-Host "  [+] Project Deployment"
           Write-Host "  [+] Tag Deployment"
           Write-Host ""
-          Write-Host "Platform Information:"
-          Write-Host "  Runner: self-hosted (Windows)"
-          Write-Host "  Shell:  Git Bash"
-          Write-Host "  Type:   Local Development"
-          Write-Host "  Timestamp: $(Get-Date)"
-          Write-Host ""
-          $gatewayUrl = "${{ secrets.DEV_GATEWAY_URL }}"
-          if ($gatewayUrl) {
-            Write-Host "Gateway Access:"
-            Write-Host "  URL: $gatewayUrl/web/home"
-          }
+          Write-Host "Platform: self-hosted (Windows + Git Bash)"
+          Write-Host "Timestamp: $(Get-Date)"
+          Write-Host "Gateway: ${{ secrets.DEV_GATEWAY_URL }}/web/home"
           Write-Host "=========================================="
 
       - name: Troubleshooting (On Failure)
         if: failure()
+        shell: powershell
         continue-on-error: true
         run: |
-          echo ""
-          echo "=========================================="
-          echo "Troubleshooting Information"
-          echo "=========================================="
-          echo ""
-          echo "File Structure:"
-          ls -la projects/ 2>/dev/null | head -10 || echo "  No projects"
-          echo ""
-          echo "Scripts Status:"
-          ls -lh scripts/*.sh 2>/dev/null | grep -E "(db-validate|db-migrate|deploy)" || echo "  Scripts not found"
-          echo ""
-          echo "=========================================="
+          Write-Host "=========================================="
+          Write-Host "Troubleshooting Information"
+          Write-Host "=========================================="
+          Write-Host "File Structure:"
+          Get-ChildItem '.\projects' -Directory -ErrorAction SilentlyContinue | Select-Object Name
+          Write-Host ""
+          Write-Host "Scripts:"
+          Get-ChildItem '.\scripts' -Filter "*.sh" -ErrorAction SilentlyContinue | Select-Object Name
+          Write-Host "=========================================="
