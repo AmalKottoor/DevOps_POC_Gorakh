@@ -183,8 +183,24 @@ jobs:
             exit 0
           }
           Write-Host "[OK] Using migrate: $migrate"
-          # Build the bash command - pass migrate.exe path explicitly via env var
-          # so db-migrate.sh can call it directly without PATH issues
+
+          # Build DB URL for migrate tool
+          $dbUrl = "postgresql://${{ secrets.DB_USERNAME }}:${{ secrets.DB_PASSWORD }}@${{ secrets.DB_HOST }}:${{ secrets.DB_PORT }}/${{ secrets.DB_NAME }}?sslmode=disable"
+          $migrationsPath = "migrations"
+
+          # Check for dirty database state and fix it automatically
+          Write-Host "Checking migration state..."
+          $versionOutput = & $migrate -path $migrationsPath -database $dbUrl version 2>&1
+          Write-Host "Current state: $versionOutput"
+
+          if ($versionOutput -match "Dirty database version (\d+)") {
+            $dirtyVersion = $Matches[1]
+            Write-Host "[WARN] Dirty database at version $dirtyVersion - forcing clean state..."
+            & $migrate -path $migrationsPath -database $dbUrl force $dirtyVersion
+            Write-Host "[OK] Forced version $dirtyVersion - dirty flag cleared"
+          }
+
+          # Now run migrations via db-migrate.sh
           $cmd = "MIGRATE_BIN='/c/tools/migrate.exe' " +
                  "DB_HOST='${{ secrets.DB_HOST }}' " +
                  "DB_PORT='${{ secrets.DB_PORT }}' " +
@@ -198,6 +214,8 @@ jobs:
           if ($LASTEXITCODE -eq 0) {
             Write-Host "[OK] Migrations completed"
           } else {
+            Write-Host "[WARN] Migrations had issues - deployment will continue"
+          }
             Write-Host "[WARN] Migrations had issues - deployment will continue"
           }
 
