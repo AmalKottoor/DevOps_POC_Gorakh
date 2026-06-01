@@ -1,5 +1,5 @@
 ## GitHub Actions CI/CD Pipeline for Ignition 8.3
-# # Local Pipeline - triggers on local branch
+# Local Pipeline - triggers on local branch
 name: Local Pipeline
 
 permissions:
@@ -178,9 +178,36 @@ jobs:
           foreach ($project in $projects) {
             $projectName = $project.Name
             Write-Host "Deploying $projectName to Local"
-            $bashCmd = "LOCAL_GATEWAY_URL='$env:DEV_GATEWAY_URL' LOCAL_GATEWAY_API_KEY='$env:DEV_GATEWAY_API_KEY' LOCAL_GATEWAY_PASS='$env:DEV_GATEWAY_PASS' LOCAL_GATEWAY_USER='$env:DEV_GATEWAY_USER' ./scripts/deploy-project.sh local '$projectName'"
+            # FIX: pass full path projects/<name> not just <name>
+            $bashCmd = "LOCAL_GATEWAY_URL='$env:DEV_GATEWAY_URL' LOCAL_GATEWAY_API_KEY='$env:DEV_GATEWAY_API_KEY' LOCAL_GATEWAY_PASS='$env:DEV_GATEWAY_PASS' LOCAL_GATEWAY_USER='$env:DEV_GATEWAY_USER' ./scripts/deploy-project.sh local 'projects/$projectName'"
             & 'C:\Program Files\Git\bin\bash.exe' -c $bashCmd
             Write-Host "DONE: $projectName deployed to Local"
+          }
+
+      - name: Deploy Tags to Local Gateway
+        shell: powershell
+        env:
+          DEV_GATEWAY_URL:     ${{ secrets.DEV_GATEWAY_URL }}
+          DEV_GATEWAY_API_KEY: ${{ secrets.DEV_GATEWAY_API_KEY }}
+          DEV_GATEWAY_PASS:    ${{ secrets.DEV_GATEWAY_PASS }}
+          DEV_GATEWAY_USER:    ${{ secrets.DEV_GATEWAY_USER }}
+        run: |
+          $env:DEV_GATEWAY_URL     = "${{ secrets.DEV_GATEWAY_URL }}"
+          $env:DEV_GATEWAY_API_KEY = "${{ secrets.DEV_GATEWAY_API_KEY }}"
+          $env:DEV_GATEWAY_PASS    = "${{ secrets.DEV_GATEWAY_PASS }}"
+          $env:DEV_GATEWAY_USER    = "${{ secrets.DEV_GATEWAY_USER }}"
+          $projects = Get-ChildItem -Path '.\projects' -Directory -ErrorAction SilentlyContinue
+          if ($null -eq $projects -or $projects.Count -eq 0) {
+            Write-Host "INFO: No projects found - skipping tag deploy"
+            exit 0
+          }
+          foreach ($project in $projects) {
+            $projectName = $project.Name
+            Write-Host "Deploying tags: $projectName"
+            # FIX: pass full path projects/<name> not just <name>
+            $bashCmd = "LOCAL_GATEWAY_URL='$env:DEV_GATEWAY_URL' LOCAL_GATEWAY_API_KEY='$env:DEV_GATEWAY_API_KEY' LOCAL_GATEWAY_PASS='$env:DEV_GATEWAY_PASS' LOCAL_GATEWAY_USER='$env:DEV_GATEWAY_USER' ./scripts/deploy-tags.sh local 'projects/$projectName'"
+            & 'C:\Program Files\Git\bin\bash.exe' -c $bashCmd
+            Write-Host "DONE: Tags deployed for $projectName"
           }
 
       - name: Deploy Modules to Local Gateway
@@ -192,7 +219,6 @@ jobs:
         run: |
           $env:DEV_GATEWAY_URL     = "${{ secrets.DEV_GATEWAY_URL }}"
           $env:DEV_GATEWAY_API_KEY = "${{ secrets.DEV_GATEWAY_API_KEY }}"
-
           Write-Host "Deploying third-party modules to Local..."
           $bashCmd = "LOCAL_GATEWAY_URL='$env:DEV_GATEWAY_URL' LOCAL_GATEWAY_API_KEY='$env:DEV_GATEWAY_API_KEY' ./scripts/deploy-modules.sh local"
           & 'C:\Program Files\Git\bin\bash.exe' -c $bashCmd
