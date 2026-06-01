@@ -18,7 +18,7 @@ env:
   BUILD_CONFIGURATION: Release
 
 # =========================================================
-# BUILD STAGE  (Linux runner)
+## BUILD STAGE  (Linux runner)
 # =========================================================
 jobs:
 
