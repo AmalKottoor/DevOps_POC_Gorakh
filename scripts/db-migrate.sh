@@ -1,11 +1,6 @@
 #!/bin/bash
 set -e
 
-# Database Migration Script using golang-migrate
-# Usage: ./scripts/db-migrate.sh <environment> <command>
-# Example: ./scripts/db-migrate.sh dev up
-# Example: ./scripts/db-migrate.sh staging goto 5
-
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
 ENVIRONMENT_INPUT=$1
@@ -19,140 +14,107 @@ if [ -z "$ENVIRONMENT_INPUT" ]; then
 fi
 
 case "$ENVIRONMENT_INPUT" in
-  dev|development)
-    ENVIRONMENT="dev"
-    ENV_VAR_PREFIX="DEV"
-    ;;
-  staging)
-    ENVIRONMENT="staging"
-    ENV_VAR_PREFIX="STAGING"
-    ;;
-  prod|production)
-    ENVIRONMENT="prod"
-    ENV_VAR_PREFIX="PROD"
-    ;;
-  local)
-    ENVIRONMENT="local"
-    ENV_VAR_PREFIX="LOCAL"
-    ;;
+  dev|development)  ENVIRONMENT="dev"     ;;
+  staging)          ENVIRONMENT="staging" ;;
+  prod|production)  ENVIRONMENT="prod"    ;;
+  local)            ENVIRONMENT="local"   ;;
   *)
     echo "Error: Unknown environment: $ENVIRONMENT_INPUT"
-    echo "Available environments: local, dev, staging, prod"
     exit 1
     ;;
 esac
 
 CONFIG_FILE="$PROJECT_ROOT/config/environments/${ENVIRONMENT}.yaml"
-
 if [ ! -f "$CONFIG_FILE" ]; then
-  echo "Error: Configuration file not found: $CONFIG_FILE"
+  echo "Error: Config file not found: $CONFIG_FILE"
   exit 1
 fi
 
-# Check for environment-specific DB_URL variable (CI/CD)
-ENV_VAR_NAME="${ENV_VAR_PREFIX}_DB_URL"
-DB_URL_FROM_ENV="$(eval echo \$${ENV_VAR_NAME})"
+# Priority 1: Direct env vars matching GitHub secret names exactly
+DB_HOST="${DB_HOST:-}"
+DB_PORT="${DB_PORT:-}"
+DB_USER="${DB_USERNAME:-}"
+DB_NAME="${DB_NAME:-}"
+DB_PASS="${DB_PASSWORD:-}"
+DB_SSLMODE="${DB_SSLMODE:-disable}"
 
-if [ -n "$DB_URL_FROM_ENV" ]; then
-  # Use environment variable if set (preferred in CI/CD)
-  DB_URL="$DB_URL_FROM_ENV"
-  DB_NAME=$(echo "$DB_URL" | sed -n 's#.*/\([^?]*\).*#\1#p')
-else
-  # Fall back to parsing config file
-  DB_HOST=$(grep -A 5 "^database:" "$CONFIG_FILE" | grep "host:" | head -1 | awk '{print $2}')
-  DB_PORT=$(grep -A 5 "^database:" "$CONFIG_FILE" | grep "port:" | head -1 | awk '{print $2}')
-  DB_NAME=$(grep -A 5 "^database:" "$CONFIG_FILE" | grep "name:" | head -1 | awk '{print $2}')
-  DB_USER=$(grep -A 5 "^database:" "$CONFIG_FILE" | grep "username:" | head -1 | awk '{print $2}')
-  DB_PASS=$(grep -A 5 "^database:" "$CONFIG_FILE" | grep "password:" | head -1 | awk '{print $2}')
-
-  if [ -z "$DB_PASS" ] && [ -f "$PROJECT_ROOT/secrets/postgres_password.txt" ]; then
-    DB_PASS=$(tr -d '\r\n' < "$PROJECT_ROOT/secrets/postgres_password.txt")
-  fi
-
-  if [ -z "$DB_PASS" ]; then
-    echo "Error: Database password not found in config or secrets/postgres_password.txt"
-    echo "Set ${ENV_VAR_NAME} or provide secrets/postgres_password.txt"
-    exit 1
-  fi
-
-  # Construct database URL
-  DB_URL="postgres://${DB_USER}:${DB_PASS}@${DB_HOST}:${DB_PORT}/${DB_NAME}?sslmode=disable"
+# Priority 2: Config file fallback
+if [ -z "$DB_HOST" ] || [ -z "$DB_NAME" ]; then
+  DB_HOST=$(grep -A 10 "^database:" "$CONFIG_FILE" | grep "host:"     | head -1 | awk '{print $2}')
+  DB_PORT=$(grep -A 10 "^database:" "$CONFIG_FILE" | grep "port:"     | head -1 | awk '{print $2}')
+  DB_NAME=$(grep -A 10 "^database:" "$CONFIG_FILE" | grep "name:"     | head -1 | awk '{print $2}')
+  DB_USER=$(grep -A 10 "^database:" "$CONFIG_FILE" | grep "username:" | head -1 | awk '{print $2}')
+  DB_PASS=$(grep -A 10 "^database:" "$CONFIG_FILE" | grep "password:" | head -1 | awk '{print $2}')
 fi
+
+# Priority 3: Secrets file fallback
+if [ -z "$DB_PASS" ] && [ -f "$PROJECT_ROOT/secrets/postgres_password.txt" ]; then
+  DB_PASS=$(tr -d '\r\n' < "$PROJECT_ROOT/secrets/postgres_password.txt")
+fi
+
+# Defaults
+DB_HOST="${DB_HOST:-localhost}"
+DB_PORT="${DB_PORT:-5432}"
+DB_USER="${DB_USER:-postgres}"
+DB_SSLMODE="${DB_SSLMODE:-disable}"
+
+if [ -z "$DB_PASS" ]; then
+  echo "Error: DB_PASSWORD not set"
+  exit 1
+fi
+
+if [ -z "$DB_NAME" ]; then
+  echo "Error: DB_NAME not set"
+  exit 1
+fi
+
+# Build connection URL
+DB_URL="postgresql://${DB_USER}:${DB_PASS}@${DB_HOST}:${DB_PORT}/${DB_NAME}?sslmode=${DB_SSLMODE}"
 
 MIGRATIONS_PATH="$PROJECT_ROOT/migrations"
 
 echo "=========================================="
 echo "Database Migration - $ENVIRONMENT"
 echo "=========================================="
+echo "Host:     $DB_HOST:$DB_PORT"
 echo "Database: $DB_NAME"
-echo "Command: $COMMAND"
+echo "User:     $DB_USER"
+echo "SSLMode:  $DB_SSLMODE"
+echo "Command:  $COMMAND"
 echo ""
 
-# Check if migrate tool is installed
 if ! command -v migrate &> /dev/null; then
   echo "Error: golang-migrate not found"
-  echo ""
-  echo "Installing migrate tool using Docker..."
-
-  # Use migrate via Docker if not installed locally
-  MIGRATE_CMD="docker run --rm -v ${MIGRATIONS_PATH}:/migrations --network host migrate/migrate"
-else
-  MIGRATE_CMD="migrate"
+  echo "Windows: download from https://github.com/golang-migrate/migrate/releases"
+  echo "         extract migrate.exe to C:\\tools\\ and add to PATH"
+  exit 1
 fi
 
-# Execute migration based on command
 case "$COMMAND" in
   up)
     echo "Running all pending migrations..."
-    if [ "$MIGRATE_CMD" = "migrate" ]; then
-      migrate -path "$MIGRATIONS_PATH" -database "$DB_URL" up
-    else
-      docker run --rm -v "${MIGRATIONS_PATH}:/migrations" --network host migrate/migrate \
-        -path=/migrations -database "$DB_URL" up
-    fi
-    echo "✓ Migrations completed"
+    migrate -path "$MIGRATIONS_PATH" -database "$DB_URL" up
+    echo "[OK] Migrations completed"
     ;;
-
   down)
     echo "Rolling back last migration..."
-    if [ "$MIGRATE_CMD" = "migrate" ]; then
-      migrate -path "$MIGRATIONS_PATH" -database "$DB_URL" down 1
-    else
-      docker run --rm -v "${MIGRATIONS_PATH}:/migrations" --network host migrate/migrate \
-        -path=/migrations -database "$DB_URL" down 1
-    fi
-    echo "✓ Rollback completed"
+    migrate -path "$MIGRATIONS_PATH" -database "$DB_URL" down 1
+    echo "[OK] Rollback completed"
     ;;
-
   goto)
     VERSION=$3
-    if [ -z "$VERSION" ]; then
-      echo "Error: Version not specified for goto command"
-      exit 1
-    fi
+    [ -z "$VERSION" ] && echo "Error: Version required for goto" && exit 1
     echo "Migrating to version $VERSION..."
-    if [ "$MIGRATE_CMD" = "migrate" ]; then
-      migrate -path "$MIGRATIONS_PATH" -database "$DB_URL" goto "$VERSION"
-    else
-      docker run --rm -v "${MIGRATIONS_PATH}:/migrations" --network host migrate/migrate \
-        -path=/migrations -database "$DB_URL" goto "$VERSION"
-    fi
-    echo "✓ Migration to version $VERSION completed"
+    migrate -path "$MIGRATIONS_PATH" -database "$DB_URL" goto "$VERSION"
+    echo "[OK] Done"
     ;;
-
   version)
-    echo "Current database version:"
-    if [ "$MIGRATE_CMD" = "migrate" ]; then
-      migrate -path "$MIGRATIONS_PATH" -database "$DB_URL" version
-    else
-      docker run --rm -v "${MIGRATIONS_PATH}:/migrations" --network host migrate/migrate \
-        -path=/migrations -database "$DB_URL" version
-    fi
+    echo "Current version:"
+    migrate -path "$MIGRATIONS_PATH" -database "$DB_URL" version
     ;;
-
   *)
     echo "Error: Unknown command: $COMMAND"
-    echo "Available commands: up, down, goto <version>, version"
+    echo "Commands: up, down, goto <version>, version"
     exit 1
     ;;
 esac
