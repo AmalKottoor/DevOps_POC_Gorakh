@@ -148,14 +148,58 @@ jobs:
           & 'C:\Program Files\Git\bin\bash.exe' -c $cmd
           if ($LASTEXITCODE -ne 0) { Write-Host "Warning: Database validation had issues" }
 
+      - name: Install golang-migrate
+        shell: powershell
+        continue-on-error: true
+        run: |
+          $migrate = "C:\tools\migrate.exe"
+          if (-not (Test-Path $migrate)) {
+            Write-Host "Installing golang-migrate..."
+            New-Item -ItemType Directory -Force -Path "C:\tools" | Out-Null
+            $url = "https://github.com/golang-migrate/migrate/releases/download/v4.17.0/migrate.windows-amd64.zip"
+            Invoke-WebRequest $url -OutFile "C:\tools\migrate.zip" -UseBasicParsing
+            Expand-Archive "C:\tools\migrate.zip" -DestinationPath "C:\tools" -Force
+            Remove-Item "C:\tools\migrate.zip" -Force
+            Write-Host "[OK] golang-migrate installed"
+          } else {
+            Write-Host "[OK] golang-migrate already installed"
+          }
+          # Verify it exists
+          if (Test-Path $migrate) {
+            & $migrate -version
+            Write-Host "[OK] migrate.exe ready at $migrate"
+          }
+          # Add to GITHUB_PATH so all subsequent steps can find it
+          echo "C:\tools" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
       - name: Run Migrations
         shell: powershell
         continue-on-error: true
         run: |
           $ErrorActionPreference = "Continue"
-          $cmd = "DB_HOST='${{ secrets.DB_HOST }}' DB_PORT='${{ secrets.DB_PORT }}' DB_USERNAME='${{ secrets.DB_USERNAME }}' DB_NAME='${{ secrets.DB_NAME }}' DB_PASSWORD='${{ secrets.DB_PASSWORD }}' PGPASSWORD='${{ secrets.DB_PASSWORD }}' DB_SSLMODE=disable ./scripts/db-migrate.sh local up"
+          $migrate = "C:\tools\migrate.exe"
+          if (-not (Test-Path $migrate)) {
+            Write-Host "[WARN] migrate.exe not found at $migrate - skipping migrations"
+            exit 0
+          }
+          Write-Host "[OK] Using migrate: $migrate"
+          # Build the bash command - pass migrate.exe path explicitly via env var
+          # so db-migrate.sh can call it directly without PATH issues
+          $cmd = "MIGRATE_BIN='/c/tools/migrate.exe' " +
+                 "DB_HOST='${{ secrets.DB_HOST }}' " +
+                 "DB_PORT='${{ secrets.DB_PORT }}' " +
+                 "DB_USERNAME='${{ secrets.DB_USERNAME }}' " +
+                 "DB_NAME='${{ secrets.DB_NAME }}' " +
+                 "DB_PASSWORD='${{ secrets.DB_PASSWORD }}' " +
+                 "PGPASSWORD='${{ secrets.DB_PASSWORD }}' " +
+                 "DB_SSLMODE=disable " +
+                 "./scripts/db-migrate.sh local up"
           & 'C:\Program Files\Git\bin\bash.exe' -c $cmd
-          if ($LASTEXITCODE -ne 0) { Write-Host "Warning: Migrations had issues" }
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host "[OK] Migrations completed"
+          } else {
+            Write-Host "[WARN] Migrations had issues - deployment will continue"
+          }
 
 # =========================================================
 # DEPLOY MODULES
@@ -184,7 +228,7 @@ jobs:
                  "LOCAL_GATEWAY_API_KEY='${{ secrets.DEV_GATEWAY_API_KEY }}' " +
                  "LOCAL_GATEWAY_USER='${{ secrets.DEV_GATEWAY_USER }}' " +
                  "LOCAL_GATEWAY_PASS='${{ secrets.DEV_GATEWAY_PASS }}' " +
-                 "MODULES_OVERRIDE_DIR='third-party-modules' " +
+                 "MODULES_OVERRIDE_DIR=third-party-modules " +
                  "./scripts/deploy-modules.sh local"
           & 'C:\Program Files\Git\bin\bash.exe' -c $cmd
           if ($LASTEXITCODE -eq 0) {
