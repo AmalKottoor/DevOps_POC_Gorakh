@@ -2,9 +2,7 @@
 set -e
 
 # Database Validation Script
-# Checks database state before running migrations on both Local (Windows) and Linux
 # Usage: ./scripts/db-validate.sh <environment>
-# Example: ./scripts/db-validate.sh local
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
@@ -13,27 +11,14 @@ ENVIRONMENT_INPUT=$1
 if [ -z "$ENVIRONMENT_INPUT" ]; then
   echo "Error: Environment not specified"
   echo "Usage: ./scripts/db-validate.sh <environment>"
-  echo "Available environments: local, dev, staging, prod"
   exit 1
 fi
 
 case "$ENVIRONMENT_INPUT" in
-  dev|development)
-    ENVIRONMENT="dev"
-    ENV_VAR_PREFIX="DEV"
-    ;;
-  staging)
-    ENVIRONMENT="staging"
-    ENV_VAR_PREFIX="STAGING"
-    ;;
-  prod|production)
-    ENVIRONMENT="prod"
-    ENV_VAR_PREFIX="PROD"
-    ;;
-  local)
-    ENVIRONMENT="local"
-    ENV_VAR_PREFIX="LOCAL"
-    ;;
+  dev|development)  ENVIRONMENT="dev"     ;;
+  staging)          ENVIRONMENT="staging" ;;
+  prod|production)  ENVIRONMENT="prod"    ;;
+  local)            ENVIRONMENT="local"   ;;
   *)
     echo "Error: Unknown environment: $ENVIRONMENT_INPUT"
     exit 1
@@ -41,120 +26,129 @@ case "$ENVIRONMENT_INPUT" in
 esac
 
 CONFIG_FILE="$PROJECT_ROOT/config/environments/${ENVIRONMENT}.yaml"
-
 if [ ! -f "$CONFIG_FILE" ]; then
-  echo "Error: Configuration file not found: $CONFIG_FILE"
+  echo "Error: Config file not found: $CONFIG_FILE"
   exit 1
 fi
 
-# Check for environment-specific DB_URL variable (CI/CD - prefer this)
-ENV_VAR_NAME="${ENV_VAR_PREFIX}_DB_URL"
-DB_URL_FROM_ENV="$(eval echo \$${ENV_VAR_NAME})"
+# =============================================================================
+# RESOLVE CONNECTION DETAILS
+# Priority:
+#   1. Direct env vars : DB_HOST, DB_PORT, DB_USERNAME, DB_NAME, DB_PASSWORD
+#   2. Combined URL    : DB_URL (postgresql://user:pass@host:port/db?sslmode=disable)
+#   3. Config file     : config/environments/<env>.yaml
+#   4. Secrets file    : secrets/postgres_password.txt
+# =============================================================================
 
-if [ -n "$DB_URL_FROM_ENV" ]; then
-  # Use environment variable if set (preferred in CI/CD)
-  DB_URL="$DB_URL_FROM_ENV"
-  DB_NAME=$(echo "$DB_URL" | sed -n 's#.*/\([^?]*\).*#\1#p')
-  # Extract credentials from URL
-  DB_USER=$(echo "$DB_URL" | sed -n 's#postgres://\([^:]*\):.*#\1#p')
-  DB_PASS=$(echo "$DB_URL" | sed -n 's#postgres://[^:]*:\([^@]*\)@.*#\1#p')
-  DB_HOST=$(echo "$DB_URL" | sed -n 's#postgres://[^@]*@\([^:]*\):.*#\1#p')
-  DB_PORT=$(echo "$DB_URL" | sed -n 's#.*:\([0-9]*\)/.*#\1#p')
-else
-  # Fall back to parsing config file
-  DB_HOST=$(grep -A 5 "^database:" "$CONFIG_FILE" | grep "host:" | head -1 | awk '{print $2}')
-  DB_PORT=$(grep -A 5 "^database:" "$CONFIG_FILE" | grep "port:" | head -1 | awk '{print $2}')
-  DB_NAME=$(grep -A 5 "^database:" "$CONFIG_FILE" | grep "name:" | head -1 | awk '{print $2}')
-  DB_USER=$(grep -A 5 "^database:" "$CONFIG_FILE" | grep "username:" | head -1 | awk '{print $2}')
-  DB_PASS=$(grep -A 5 "^database:" "$CONFIG_FILE" | grep "password:" | head -1 | awk '{print $2}')
+# Priority 1: Direct env vars (matches GitHub secret names exactly)
+DB_HOST="${DB_HOST:-}"
+DB_PORT="${DB_PORT:-}"
+DB_USER="${DB_USERNAME:-}"
+DB_NAME="${DB_NAME:-}"
+DB_PASS="${DB_PASSWORD:-}"
+DB_SSLMODE="${DB_SSLMODE:-}"
 
-  if [ -z "$DB_PASS" ] && [ -f "$PROJECT_ROOT/secrets/postgres_password.txt" ]; then
-    DB_PASS=$(tr -d '\r\n' < "$PROJECT_ROOT/secrets/postgres_password.txt")
+# Priority 2: Combined URL
+if [ -z "$DB_HOST" ] || [ -z "$DB_NAME" ]; then
+  if [ -n "$DB_URL" ]; then
+    DB_NAME=$(echo "$DB_URL"    | sed -n 's#.*/\([^?]*\).*#\1#p')
+    DB_USER=$(echo "$DB_URL"    | sed -n 's#postgres\(ql\)\{0,1\}://\([^:]*\):.*#\2#p')
+    DB_PASS=$(echo "$DB_URL"    | sed -n 's#postgres\(ql\)\{0,1\}://[^:]*:\([^@]*\)@.*#\2#p')
+    DB_HOST=$(echo "$DB_URL"    | sed -n 's#postgres\(ql\)\{0,1\}://[^@]*@\([^:/]*\).*#\2#p')
+    DB_PORT=$(echo "$DB_URL"    | sed -n 's#.*:\([0-9]*\)/.*#\1#p')
+    DB_SSLMODE=$(echo "$DB_URL" | sed -n 's#.*sslmode=\([^&]*\).*#\1#p')
   fi
 fi
 
-# Set defaults
+# Priority 3: Config file
+if [ -z "$DB_HOST" ]; then
+  DB_HOST=$(grep -A 10 "^database:" "$CONFIG_FILE" | grep "host:"     | head -1 | awk '{print $2}')
+  DB_PORT=$(grep -A 10 "^database:" "$CONFIG_FILE" | grep "port:"     | head -1 | awk '{print $2}')
+  DB_NAME=$(grep -A 10 "^database:" "$CONFIG_FILE" | grep "name:"     | head -1 | awk '{print $2}')
+  DB_USER=$(grep -A 10 "^database:" "$CONFIG_FILE" | grep "username:" | head -1 | awk '{print $2}')
+  DB_PASS=$(grep -A 10 "^database:" "$CONFIG_FILE" | grep "password:" | head -1 | awk '{print $2}')
+fi
+
+# Priority 4: Secrets file
+if [ -z "$DB_PASS" ] && [ -f "$PROJECT_ROOT/secrets/postgres_password.txt" ]; then
+  DB_PASS=$(tr -d '\r\n' < "$PROJECT_ROOT/secrets/postgres_password.txt")
+fi
+
+# Defaults
 DB_HOST="${DB_HOST:-localhost}"
 DB_PORT="${DB_PORT:-5432}"
 DB_USER="${DB_USER:-postgres}"
+DB_SSLMODE="${DB_SSLMODE:-disable}"
 
 echo "=========================================="
 echo "Database Validation - $ENVIRONMENT"
 echo "=========================================="
-echo "Host: $DB_HOST:$DB_PORT"
+echo "Host:     $DB_HOST:$DB_PORT"
 echo "Database: $DB_NAME"
-echo "User: $DB_USER"
+echo "User:     $DB_USER"
+echo "SSLMode:  $DB_SSLMODE"
 echo ""
 
-# Export for psql
 export PGPASSWORD="${DB_PASS}"
+export PGSSLMODE="${DB_SSLMODE}"
 
-# Test connection
+PSQL_ARGS="-h $DB_HOST -p $DB_PORT -U $DB_USER"
+
+# Test connection - try standard args first, then full URL with sslmode
 echo "Testing database connection..."
-if ! psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -c "SELECT 1;" > /dev/null 2>&1; then
-  echo "❌ ERROR: Cannot connect to database"
-  echo "  Host: $DB_HOST:$DB_PORT"
-  echo "  Database: $DB_NAME"
-  echo "  User: $DB_USER"
-  exit 1
-fi
-echo "✓ Database connection successful"
-
-# Check if app schema exists
-echo ""
-echo "Checking schema state..."
-SCHEMA_EXISTS=$(psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -t -c \
-  "SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name = 'app';" 2>/dev/null || echo "0")
-SCHEMA_EXISTS=$(echo "$SCHEMA_EXISTS" | tr -d ' ')
-
-if [ "$SCHEMA_EXISTS" -eq 0 ]; then
-  echo "ℹ️  Schema 'app' does not exist (fresh database)"
-else
-  echo "✓ Schema 'app' exists"
-  
-  # Check equipment table
-  echo ""
-  echo "Checking tables..."
-  EQUIPMENT_TABLE=$(psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -t -c \
-    "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='app' AND table_name='equipment';" 2>/dev/null || echo "0")
-  EQUIPMENT_TABLE=$(echo "$EQUIPMENT_TABLE" | tr -d ' ')
-  
-  if [ "$EQUIPMENT_TABLE" -gt 0 ]; then
-    echo "✓ Table 'equipment' exists"
-    
-    # Check for problematic triggers
+if ! psql $PSQL_ARGS -d "$DB_NAME" -c "SELECT 1;" > /dev/null 2>&1; then
+  CONN_STR="postgresql://${DB_USER}:${DB_PASS}@${DB_HOST}:${DB_PORT}/${DB_NAME}?sslmode=${DB_SSLMODE}"
+  if ! psql "$CONN_STR" -c "SELECT 1;" > /dev/null 2>&1; then
+    echo "[FAIL] Cannot connect to database"
+    echo "  Host: $DB_HOST:$DB_PORT"
+    echo "  DB:   $DB_NAME"
+    echo "  User: $DB_USER"
+    echo "  SSL:  $DB_SSLMODE"
     echo ""
-    echo "Checking existing triggers (for re-run compatibility)..."
-    TRIGGER_EXISTS=$(psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -t -c \
-      "SELECT COUNT(*) FROM pg_trigger WHERE tgname = 'update_equipment_updated_at' AND tgrelid = 'app.equipment'::regclass;" 2>/dev/null || echo "0")
-    TRIGGER_EXISTS=$(echo "$TRIGGER_EXISTS" | tr -d ' ')
-    
-    if [ "$TRIGGER_EXISTS" -gt 0 ]; then
-      echo "✓ Trigger 'update_equipment_updated_at' exists (safe - will be re-created)"
-    else
-      echo "ℹ️  Trigger 'update_equipment_updated_at' not found (will be created)"
-    fi
+    echo "  Check: DB_HOST, DB_PORT, DB_USERNAME, DB_PASSWORD, DB_NAME secrets"
+    echo "  Check: PostgreSQL is running and pg_hba.conf allows this runner IP"
+    exit 1
   fi
 fi
+echo "[OK] Database connection successful"
 
-# Check for migrations table (for golang-migrate or custom tracking)
+# Schema check
 echo ""
-echo "Checking migrations tracking..."
-MIGRATIONS_TABLE=$(psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -t -c \
-  "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='app' AND table_name='migrations';" 2>/dev/null || echo "0")
-MIGRATIONS_TABLE=$(echo "$MIGRATIONS_TABLE" | tr -d ' ')
+echo "Checking schema..."
+SCHEMA_EXISTS=$(psql $PSQL_ARGS -d "$DB_NAME" -t -c \
+  "SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name='app';" \
+  2>/dev/null | tr -d '[:space:]' || echo "0")
 
-if [ "$MIGRATIONS_TABLE" -eq 0 ]; then
-  echo "ℹ️  Migrations tracking table not created yet"
+if [ "$SCHEMA_EXISTS" = "0" ]; then
+  echo "[INFO] Schema 'app' does not exist (fresh database)"
 else
-  echo "✓ Migrations tracking table exists"
-  MIGRATION_COUNT=$(psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -t -c \
-    "SELECT COUNT(*) FROM app.migrations;" 2>/dev/null || echo "0")
-  MIGRATION_COUNT=$(echo "$MIGRATION_COUNT" | tr -d ' ')
-  echo "  Applied migrations: $MIGRATION_COUNT"
+  echo "[OK] Schema 'app' exists"
+  EQUIPMENT_TABLE=$(psql $PSQL_ARGS -d "$DB_NAME" -t -c \
+    "SELECT COUNT(*) FROM information_schema.tables
+     WHERE table_schema='app' AND table_name='equipment';" \
+    2>/dev/null | tr -d '[:space:]' || echo "0")
+  [ "${EQUIPMENT_TABLE:-0}" -gt 0 ] 2>/dev/null && echo "[OK] Table 'equipment' exists" || true
+fi
+
+# Migrations check
+echo ""
+echo "Checking migrations..."
+MIGRATIONS_TABLE=$(psql $PSQL_ARGS -d "$DB_NAME" -t -c \
+  "SELECT COUNT(*) FROM information_schema.tables
+   WHERE table_schema='app' AND table_name='migrations';" \
+  2>/dev/null | tr -d '[:space:]' || echo "0")
+
+if [ "$MIGRATIONS_TABLE" = "0" ]; then
+  echo "[INFO] Migrations table not created yet"
+else
+  echo "[OK] Migrations table exists"
+  MIGRATION_COUNT=$(psql $PSQL_ARGS -d "$DB_NAME" -t -c \
+    "SELECT COUNT(*) FROM app.migrations;" \
+    2>/dev/null | tr -d '[:space:]' || echo "0")
+  echo "  Applied: $MIGRATION_COUNT migration(s)"
 fi
 
 echo ""
 echo "=========================================="
-echo "✓ Database validation completed successfully"
+echo "[OK] Database validation completed"
 echo "=========================================="
