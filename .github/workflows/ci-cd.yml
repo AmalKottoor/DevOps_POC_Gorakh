@@ -111,12 +111,35 @@ jobs:
           $tagsRoot = 'C:\Program Files\Inductive Automation\Ignition\data\config\resources\core\ignition\tag-definition\default'
           Write-Host "tags_root exists: $(Test-Path $tagsRoot)"
 
+      - name: Test DB Network Connectivity
+        shell: powershell
+        continue-on-error: true
+        run: |
+          $h = "${{ secrets.DB_HOST }}"
+          $p = [int]"${{ secrets.DB_PORT }}"
+          Write-Host "Testing TCP connection to ${h}:${p}..."
+          $tcp = Test-NetConnection -ComputerName $h -Port $p -WarningAction SilentlyContinue
+          if ($tcp.TcpTestSucceeded) {
+            Write-Host "[OK] TCP connection to ${h}:${p} succeeded"
+          } else {
+            Write-Host "[FAIL] Cannot reach ${h}:${p} - check DB_HOST/DB_PORT secrets and firewall"
+            Write-Host "Ping result: $($tcp.PingSucceeded)"
+          }
+
+          # Also test psql directly
+          $env:PGPASSWORD = "${{ secrets.DB_PASSWORD }}"
+          $psql = "C:\tools\psql.exe"
+          if (Test-Path $psql) {
+            Write-Host "Testing psql connection..."
+            & $psql -h $h -p $p -U "${{ secrets.DB_USERNAME }}" -d postgres -c "SELECT 1;" 2>&1
+          }
+
       - name: Validate Database
         shell: powershell
         continue-on-error: true
         run: |
           $ErrorActionPreference = "Continue"
-          $cmd = "LOCAL_DB_HOST='${{ secrets.DB_HOST }}' LOCAL_DB_PORT='${{ secrets.DB_PORT }}' LOCAL_DB_USERNAME='${{ secrets.DB_USERNAME }}' LOCAL_DB_NAME='${{ secrets.DB_NAME }}' LOCAL_DB_PASSWORD='${{ secrets.DB_PASSWORD }}' ./scripts/db-validate.sh local"
+          $cmd = "PGPASSWORD='${{ secrets.DB_PASSWORD }}' LOCAL_DB_HOST='${{ secrets.DB_HOST }}' LOCAL_DB_PORT='${{ secrets.DB_PORT }}' LOCAL_DB_USERNAME='${{ secrets.DB_USERNAME }}' LOCAL_DB_NAME='${{ secrets.DB_NAME }}' LOCAL_DB_PASSWORD='${{ secrets.DB_PASSWORD }}' LOCAL_DB_SSLMODE='disable' ./scripts/db-validate.sh local"
           & 'C:\Program Files\Git\bin\bash.exe' -c $cmd
           if ($LASTEXITCODE -ne 0) { Write-Host "Warning: Database validation had issues" }
 
@@ -125,7 +148,7 @@ jobs:
         continue-on-error: true
         run: |
           $ErrorActionPreference = "Continue"
-          $cmd = "LOCAL_DB_HOST='${{ secrets.DB_HOST }}' LOCAL_DB_PORT='${{ secrets.DB_PORT }}' LOCAL_DB_USERNAME='${{ secrets.DB_USERNAME }}' LOCAL_DB_NAME='${{ secrets.DB_NAME }}' LOCAL_DB_PASSWORD='${{ secrets.DB_PASSWORD }}' ./scripts/db-migrate.sh local up"
+          $cmd = "PGPASSWORD='${{ secrets.DB_PASSWORD }}' LOCAL_DB_HOST='${{ secrets.DB_HOST }}' LOCAL_DB_PORT='${{ secrets.DB_PORT }}' LOCAL_DB_USERNAME='${{ secrets.DB_USERNAME }}' LOCAL_DB_NAME='${{ secrets.DB_NAME }}' LOCAL_DB_PASSWORD='${{ secrets.DB_PASSWORD }}' LOCAL_DB_SSLMODE='disable' ./scripts/db-migrate.sh local up"
           & 'C:\Program Files\Git\bin\bash.exe' -c $cmd
           if ($LASTEXITCODE -ne 0) { Write-Host "Warning: Migrations had issues" }
 
