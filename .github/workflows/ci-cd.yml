@@ -169,12 +169,12 @@ jobs:
 
           try {
             & 'C:\Program Files\Git\bin\bash.exe' -c $cmd
-            Write-Host "✅ Migrations complete"
+            Write-Host "[OK] Migrations complete"
           } catch {
-            Write-Host "⚠ Migration failed — continuing deployment: $_"
+            Write-Host "[WARN] Migration failed  - continuing deployment: $_"
           }
 
-          Write-Host "✅ DB Ready"
+          Write-Host "[OK] DB Ready"
 
 # =========================================================
 # ✅ DEPLOY PROJECTS (RETRY + STABLE)
@@ -202,7 +202,7 @@ jobs:
 
                 & 'C:\Program Files\Git\bin\bash.exe' -c $cmd
 
-                Write-Host "✅ SUCCESS: $name"
+                Write-Host "[OK] SUCCESS: $name"
                 break
               }
               catch {
@@ -222,7 +222,7 @@ jobs:
           $projects = Get-ChildItem projects -Directory
 
           if ($projects.Count -eq 0) {
-            Write-Host "No projects found — skipping tag deploy"
+            Write-Host "No projects found  - skipping tag deploy"
             exit 0
           }
 
@@ -234,7 +234,7 @@ jobs:
 
             & 'C:\Program Files\Git\bin\bash.exe' -c $cmd
 
-            Write-Host "✅ Tags deployed: $name"
+            Write-Host "[OK] Tags deployed: $name"
           }
 
 # =========================================================
@@ -248,7 +248,7 @@ jobs:
 
           & 'C:\Program Files\Git\bin\bash.exe' -c $cmd
 
-          Write-Host "✅ Modules Done"
+          Write-Host "[OK] Modules Done"
 
 # =========================================================
 # ✅ HEALTH CHECK
@@ -262,12 +262,12 @@ jobs:
             $res = Invoke-WebRequest "${{ secrets.DEV_GATEWAY_URL }}" -TimeoutSec 15
 
             if ($res.StatusCode -eq 200) {
-              Write-Host "✅ Gateway is UP"
+              Write-Host "[OK] Gateway is UP"
             } else {
-              Write-Host "⚠ Gateway Responded: $($res.StatusCode)"
+              Write-Host "[WARN] Gateway Responded: $($res.StatusCode)"
             }
           } catch {
-            Write-Host "✗ Gateway unreachable"
+            Write-Host "[FAIL] Gateway unreachable"
           }
 
 # =========================================================
@@ -277,7 +277,7 @@ jobs:
         shell: powershell
         run: |
           Write-Host "=========================================="
-          Write-Host "✅ CI/CD PIPELINE COMPLETED SUCCESSFULLY"
+          Write-Host "[OK] CI/CD PIPELINE COMPLETED SUCCESSFULLY"
           Write-Host "Environment : DEVELOPMENT"
           Write-Host "Projects    : Deployed"
           Write-Host "Tags        : Deployed"
