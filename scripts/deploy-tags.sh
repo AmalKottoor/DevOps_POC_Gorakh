@@ -2,6 +2,15 @@
 # Deploy Ignition Tags to Gateway via REST API
 # Usage: ./scripts/deploy-tags.sh <environment> <project_path>
 # Example: ./scripts/deploy-tags.sh local projects/TestProject
+#
+# FLOW:
+#   STEP 1 — Extract & import UDT definitions first (_types_)
+#             Ensures UDT types exist before instances reference them
+#   STEP 2 — Import full tags.json (MergeOverwrite)
+#             Regular tags + UDT instances created/updated
+#             Anything not in json left untouched on gateway
+#   STEP 3 — Tag value overrides (local only)
+#             Write environment-specific values to specific tags
 
 set -e
 
@@ -21,7 +30,6 @@ fi
 
 if [ -z "$PROJECT_PATH" ]; then
   echo "Error: Project path not specified"
-  echo "Usage: ./scripts/deploy-tags.sh <environment> <project_path>"
   exit 1
 fi
 
@@ -46,11 +54,9 @@ case "$ENVIRONMENT" in
     ;;
 esac
 
-# ─── Resolve credentials from env vars
 GATEWAY_URL="$(eval echo \$${ENV_VAR_PREFIX}_GATEWAY_URL)"
 API_KEY="$(eval      echo \$${ENV_VAR_PREFIX}_GATEWAY_API_KEY)"
 
-# ─── Fallback to config file
 CONFIG_FILE="$PROJECT_ROOT/config/environments/${ENVIRONMENT}.yaml"
 if [ ! -f "$CONFIG_FILE" ]; then
   echo "Error: Config file not found: $CONFIG_FILE"
@@ -88,16 +94,13 @@ echo ""
 TAGS_FILE="$PROJECT_PATH/ignition/tags/tags.json"
 
 if [ ! -f "$TAGS_FILE" ]; then
-  echo "⚠️  No tags.json found in $PROJECT_PATH/ignition/tags/"
+  echo "No tags.json found in $PROJECT_PATH/ignition/tags/"
   echo "Tag deployment skipped for $PROJECT_NAME"
   exit 0
 fi
 
-echo "✓ Found tags file: $TAGS_FILE"
+echo "Found tags file: $TAGS_FILE"
 
-# =========================================================
-# AUTO-DETECT TAGS PROVIDER
-# =========================================================
 TAGS_PROVIDER=$(grep -o '"provider"[[:space:]]*:[[:space:]]*"[^"]*"' "$TAGS_FILE" | head -1 | cut -d'"' -f4)
 if [ -z "$TAGS_PROVIDER" ]; then
   TAGS_PROVIDER="default"
@@ -113,124 +116,212 @@ HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" \
   "${GATEWAY_URL}/StatusPing" 2>/dev/null || echo "000")
 
 if [ "$HTTP_STATUS" != "200" ]; then
-  echo "✗ Gateway not responding (HTTP $HTTP_STATUS)"
+  echo "Gateway not responding (HTTP $HTTP_STATUS)"
   exit 1
 fi
-echo "✓ Gateway is healthy"
+echo "Gateway is healthy"
 echo ""
 
 # =========================================================
-# STEP 1 — BULK IMPORT (MergeOverwrite)
-# - Tags in tags.json  → created or updated
-# - Tags NOT in json   → completely untouched on gateway
+# TEMP DIR
+# =========================================================
+TEMP_DIR=$(mktemp -d)
+trap "rm -rf $TEMP_DIR" EXIT
+UDT_TYPES_FILE="$TEMP_DIR/udt-types.json"
+
+# =========================================================
+# HELPER: import and check result
+# =========================================================
+do_import() {
+  local label="$1"
+  local file="$2"
+  local provider="$3"
+
+  echo "  Endpoint : ${GATEWAY_URL}/data/api/v1/tags/import"
+  echo "  Provider : $provider"
+  echo "  Policy   : MergeOverwrite"
+  echo "  File     : $file"
+  echo ""
+
+  RESP=$(curl -s -w "\n%{http_code}" \
+    -X POST "${GATEWAY_URL}/data/api/v1/tags/import?provider=${provider}&type=json&collisionPolicy=MergeOverwrite" \
+    -H "X-Ignition-API-Token: $API_KEY" \
+    -H "Content-Type: application/json" \
+    --data-binary "@${file}")
+
+  RESP_BODY=$(echo "$RESP" | head -n -1)
+  RESP_CODE=$(echo "$RESP" | tail -n 1)
+
+  echo "  HTTP Status  : $RESP_CODE"
+  echo "  Response     : $RESP_BODY"
+  echo ""
+
+  if [ "$RESP_CODE" != "200" ]; then
+    echo "FAIL: $label (HTTP $RESP_CODE)"
+    return 1
+  fi
+
+  S_COUNT=$(echo "$RESP_BODY" | grep -o '"successCount":[0-9]*' | cut -d':' -f2)
+  F_COUNT=$(echo "$RESP_BODY" | grep -o '"failureCount":[0-9]*' | cut -d':' -f2)
+  FAILURES=$(echo "$RESP_BODY" | grep -o '"failures":\[[^]]*\]')
+
+  echo "  successCount : ${S_COUNT:-unknown}"
+  echo "  failureCount : ${F_COUNT:-0}"
+
+  if [ "${F_COUNT:-0}" -gt 0 ]; then
+    echo "  failures     : $FAILURES"
+    echo "FAIL: $label had failures"
+    return 1
+  fi
+
+  echo "OK: $label complete"
+  return 0
+}
+
+# =========================================================
+# STEP 1 — UDT DEFINITIONS FIRST
 # =========================================================
 echo "=========================================="
-echo "STEP 1 — Bulk Tag Import (MergeOverwrite)"
+echo "STEP 1 — UDT Definitions Import"
 echo "=========================================="
-echo "  → Tags in tags.json : created or updated"
-echo "  → Tags not in json  : untouched on gateway"
-echo ""
 
-RESPONSE=$(curl -s -w "\n%{http_code}" \
-  -X POST "${GATEWAY_URL}/data/api/v1/tags/import?provider=${TAGS_PROVIDER}&type=json&collisionPolicy=MergeOverwrite" \
-  -H "X-Ignition-API-Token: $API_KEY" \
-  -H "Content-Type: application/json" \
-  --data-binary "@${TAGS_FILE}")
+HAS_TYPES=false
 
-BODY=$(echo "$RESPONSE" | head -n -1)
-CODE=$(echo "$RESPONSE" | tail -n 1)
+if command -v python3 &>/dev/null; then
+  python3 - "$TAGS_FILE" "$UDT_TYPES_FILE" << 'PYEOF'
+import json, sys
 
-echo "  HTTP Status  : $CODE"
-echo "  Response     : $BODY"
-echo ""
+tags_file    = sys.argv[1]
+udt_out_file = sys.argv[2]
 
-if [ "$CODE" != "200" ]; then
-  echo "✗ Tag import failed (HTTP $CODE)"
-  exit 1
+with open(tags_file) as f:
+    root = json.load(f)
+
+tags_list = root.get("tags", [])
+types_entry = None
+
+for tag in tags_list:
+    name = tag.get("name", "")
+    if name == "_types_":
+        types_entry = tag
+        break
+
+if types_entry is None:
+    print("NO_TYPES")
+    sys.exit(0)
+
+udt_wrapper = {
+    "tagType": root.get("tagType", "Folder"),
+    "tags":    [types_entry]
+}
+
+with open(udt_out_file, "w") as f:
+    json.dump(udt_wrapper, f, indent=2)
+
+print("HAS_TYPES")
+PYEOF
+
+  if [ -f "$UDT_TYPES_FILE" ] && [ -s "$UDT_TYPES_FILE" ]; then
+    HAS_TYPES=true
+  fi
+else
+  if grep -q '"_types_"' "$TAGS_FILE" 2>/dev/null; then
+    echo "  [WARN] python3 not found — cannot extract UDT types separately"
+    echo "  [WARN] Proceeding with full import only"
+  fi
 fi
 
-SUCCESS_COUNT=$(echo "$BODY" | grep -o '"successCount":[0-9]*' | cut -d':' -f2)
-FAILURE_COUNT=$(echo "$BODY" | grep -o '"failureCount":[0-9]*' | cut -d':' -f2)
-FAILURES=$(echo      "$BODY" | grep -o '"failures":\[[^]]*\]')
-
-echo "  successCount : ${SUCCESS_COUNT:-unknown}"
-echo "  failureCount : ${FAILURE_COUNT:-0}"
-
-if [ "${FAILURE_COUNT:-0}" -gt 0 ]; then
-  echo "  failures : $FAILURES"
-  echo "✗ Some tags failed to import"
-  exit 1
+if [ "$HAS_TYPES" = "true" ]; then
+  echo "  Found UDT definitions (_types_) — importing types first"
+  echo ""
+  do_import "UDT Definitions" "$UDT_TYPES_FILE" "$TAGS_PROVIDER"
+  echo ""
+  echo "  Waiting 2s for gateway to register UDT types..."
+  sleep 2
+else
+  echo "  No UDT definitions (_types_) found — skipping STEP 1"
 fi
 
-echo "✓ Bulk import completed"
-
 # =========================================================
-# STEP 2 — TAG VALUE OVERRIDES (local only)
-# Reads tag_overrides section from config/environments/local.yaml
-# Writes only the VALUE of each listed tag via tags/write API
-# Every other tag and tag config remains completely untouched
+# STEP 2 — FULL IMPORT
 # =========================================================
 echo ""
 echo "=========================================="
-echo "STEP 2 — Tag Value Overrides"
+echo "STEP 2 — Full Tag Import (MergeOverwrite)"
+echo "=========================================="
+echo "  New regular tags      : CREATED"
+echo "  Existing regular tags : UPDATED"
+echo "  New UDT instances     : CREATED"
+echo "  Existing UDT instances: UPDATED"
+echo "  Tags not in json      : UNTOUCHED"
+echo ""
+
+do_import "Full Tag Import" "$TAGS_FILE" "$TAGS_PROVIDER"
+
+# =========================================================
+# STEP 3 — TAG VALUE OVERRIDES (local only)
+# =========================================================
+echo ""
+echo "=========================================="
+echo "STEP 3 — Tag Value Overrides (local only)"
 echo "=========================================="
 
 if [ "$ENVIRONMENT" != "local" ]; then
-  echo "  [INFO] Overrides only apply to local environment — skipping"
+  echo "  Skipping — overrides only run for local environment"
 else
-  # Check if tag_overrides section exists in local.yaml
   HAS_OVERRIDES=$(grep -c "^tag_overrides:" "$CONFIG_FILE" 2>/dev/null || echo "0")
 
   if [ "$HAS_OVERRIDES" = "0" ]; then
-    echo "  [INFO] No tag_overrides section in $CONFIG_FILE — skipping"
-    echo "  [INFO] Add a tag_overrides: block to local.yaml to enable this"
+    echo "  No tag_overrides section in $CONFIG_FILE — skipping"
+    echo "  Add tag_overrides: block to local.yaml to enable"
   else
-    echo "  Reading overrides from: $CONFIG_FILE"
-    echo "  Note: only listed tag VALUES are written — nothing else changes"
+    echo "  Reading from : $CONFIG_FILE"
     echo ""
 
     if ! command -v python3 &>/dev/null; then
       echo "  [WARN] python3 not found — cannot parse YAML overrides"
     else
-      # Parse tag_overrides from local.yaml using python3
-      # Outputs: TAG|||VALUE|||NOTE per line
-      PAIRS=$(python3 -c "
+      PAIRS=$(python3 - "$CONFIG_FILE" << 'PYEOF'
 import sys
 
+config_file = sys.argv[1]
 overrides = []
 in_overrides = False
 current = {}
 
-with open('$CONFIG_FILE') as f:
+with open(config_file) as f:
     for line in f:
         stripped = line.rstrip()
-
         if stripped.startswith('tag_overrides:'):
             in_overrides = True
             continue
-
         if in_overrides:
-            # Stop if new top-level key
             if stripped and not stripped.startswith(' ') and not stripped.startswith('-'):
                 break
-            if stripped.strip().startswith('- tag:'):
+            s = stripped.strip()
+            if s.startswith('- tag:'):
                 if current:
                     overrides.append(current)
-                current = {'tag': stripped.split('tag:')[1].strip().strip('\"').strip(\"'\"), 'value': '', 'note': ''}
-            elif stripped.strip().startswith('value:') and current:
-                current['value'] = stripped.split('value:')[1].strip().strip('\"').strip(\"'\")
-            elif stripped.strip().startswith('note:') and current:
-                current['note'] = stripped.split('note:')[1].strip().strip('\"').strip(\"'\")
+                current = {
+                    'tag':   s.split('tag:')[1].strip().strip('"').strip("'"),
+                    'value': '',
+                    'note':  ''
+                }
+            elif s.startswith('value:') and current:
+                current['value'] = s.split('value:')[1].strip().strip('"').strip("'")
+            elif s.startswith('note:') and current:
+                current['note'] = s.split('note:')[1].strip().strip('"').strip("'")
 
 if current:
     overrides.append(current)
 
 for o in overrides:
     if o['tag']:
-        print(f\"{o['tag']}|||{o['value']}|||{o['note']}\")
-")
+        print(f"{o['tag']}|||{o['value']}|||{o['note']}")
+PYEOF
+)
 
-      TOTAL=$(echo "$PAIRS" | grep -c '|||' || echo "0")
+      TOTAL=$(echo "$PAIRS" | grep -c '|||' 2>/dev/null || echo "0")
       echo "  Overrides to apply: $TOTAL"
       echo ""
 
@@ -241,9 +332,9 @@ for o in overrides:
       while IFS= read -r line; do
         [ -z "$line" ] && continue
 
-        TAG_PATH=$(echo "$line" | cut -d'|' -f1)
-        TAG_VALUE=$(echo "$line" | cut -d'|' -f4)
-        TAG_NOTE=$(echo "$line"  | cut -d'|' -f7)
+        TAG_PATH=$(echo "$line"  | awk -F'[|][|][|]' '{print $1}')
+        TAG_VALUE=$(echo "$line" | awk -F'[|][|][|]' '{print $2}')
+        TAG_NOTE=$(echo "$line"  | awk -F'[|][|][|]' '{print $3}')
 
         [ -z "$TAG_PATH" ] && continue
 
@@ -252,7 +343,6 @@ for o in overrides:
         echo "  Value : $TAG_VALUE"
         [ -n "$TAG_NOTE" ] && echo "  Note  : $TAG_NOTE"
 
-        # Wrap value in quotes if it looks like a string (not number/bool)
         if echo "$TAG_VALUE" | grep -qE '^[0-9]+(\.[0-9]+)?$|^true$|^false$'; then
           WRITE_BODY="{\"tags\":[\"${TAG_PATH}\"],\"values\":[${TAG_VALUE}]}"
         else
@@ -265,17 +355,17 @@ for o in overrides:
           -H "Content-Type: application/json" \
           -d "$WRITE_BODY")
 
-        WRITE_BODY_RESP=$(echo "$WRITE_RESPONSE" | head -n -1)
+        WRITE_RESP_BODY=$(echo "$WRITE_RESPONSE" | head -n -1)
         WRITE_CODE=$(echo      "$WRITE_RESPONSE" | tail -n 1)
 
         echo "  HTTP  : $WRITE_CODE"
-        echo "  Resp  : $WRITE_BODY_RESP"
+        echo "  Resp  : $WRITE_RESP_BODY"
 
         if [ "$WRITE_CODE" = "200" ]; then
-          echo "  ✓ Value updated"
+          echo "  OK: Value updated"
           OVERRIDE_SUCCESS=$((OVERRIDE_SUCCESS + 1))
         else
-          echo "  ✗ Failed (HTTP $WRITE_CODE)"
+          echo "  FAIL (HTTP $WRITE_CODE)"
           OVERRIDE_FAILED=$((OVERRIDE_FAILED + 1))
           OVERRIDE_FAILED_LIST+=("$TAG_PATH")
         fi
@@ -299,6 +389,6 @@ fi
 
 echo ""
 echo "=========================================="
-echo "✓ Tag deployment completed for $PROJECT_NAME"
+echo "Tag deployment completed for $PROJECT_NAME"
 echo "=========================================="
 exit 0
