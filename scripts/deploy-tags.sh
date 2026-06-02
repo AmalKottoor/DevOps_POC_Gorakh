@@ -5,7 +5,7 @@
 set -e
 
 # Direct path to python3 - bypasses PATH/runner account issues
-PYTHON3="/c/Users/Gorakh/AppData/Local/Programs/Python/Python311/python3.exe"
+PYTHON3="/c/tools/python/python.exe"
 if [ ! -f "$PYTHON3" ]; then
   PYTHON3=""
   echo "  [WARN] python3 not found - diff will use fallback"
