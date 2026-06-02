@@ -159,13 +159,11 @@ jobs:
           }
           Write-Host "Found $($modlFiles.Count) module(s):"
           $modlFiles | Select-Object Name | ForEach-Object { Write-Host "  - $($_.Name)" }
-          $cmd = "LOCAL_GATEWAY_URL='${{ secrets.DEV_GATEWAY_URL }}' " +
-                 "LOCAL_GATEWAY_API_KEY='${{ secrets.DEV_GATEWAY_API_KEY }}' " +
-                 "LOCAL_GATEWAY_USER='${{ secrets.DEV_GATEWAY_USER }}' " +
-                 "LOCAL_GATEWAY_PASS='${{ secrets.DEV_GATEWAY_PASS }}' " +
-                 "MODULES_OVERRIDE_DIR=third-party-modules " +
-                 "./scripts/deploy-modules.sh local"
-          & 'C:\Program Files\Git\bin\bash.exe' -c $cmd
+          $env:LOCAL_GATEWAY_URL     = "${{ secrets.DEV_GATEWAY_URL }}"
+          $env:LOCAL_GATEWAY_API_KEY = "${{ secrets.DEV_GATEWAY_API_KEY }}"
+          $env:LOCAL_GATEWAY_USER    = "${{ secrets.DEV_GATEWAY_USER }}"
+          $env:LOCAL_GATEWAY_PASS    = "${{ secrets.DEV_GATEWAY_PASS }}"
+          & 'C:\Program Files\Git\bin\bash.exe' -c "./scripts/deploy-modules.sh local"
           if ($LASTEXITCODE -eq 0) {
             Write-Host "[OK] Modules deployed"
           } else {
@@ -210,16 +208,44 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = "Continue"
+
+          # Find python3 path for Git Bash
+          $pyPath = ""
+          $possiblePaths = @(
+            "C:\Users\$env:USERNAME\AppData\Local\Programs\Python\Python311",
+            "C:\Program Files\Python311",
+            "C:\Python311"
+          )
+          foreach ($p in $possiblePaths) {
+            if (Test-Path "$p\python.exe") {
+              $pyPath = $p
+              Write-Host "[OK] python3 found at: $pyPath"
+              break
+            }
+          }
+          if ($pyPath -eq "") {
+            Write-Host "[WARN] python3 not found - tag diff will use fallback"
+          }
+
           $projects = Get-ChildItem -Path '.\projects' -Directory -ErrorAction SilentlyContinue
           if ($null -eq $projects -or $projects.Count -eq 0) {
             Write-Host "No projects - skipping tag deploy"
             exit 0
           }
+
           $failed = 0
           foreach ($project in $projects) {
             $name = $project.Name
             Write-Host "Deploying tags: $name"
-            $cmd = "LOCAL_GATEWAY_URL='${{ secrets.DEV_GATEWAY_URL }}' " +
+
+            $pyExport = ""
+            if ($pyPath -ne "") {
+              $bashPyPath = $pyPath -replace "C:\\", "/c/" -replace "\\", "/"
+              $pyExport = "export PATH='${bashPyPath}:`$PATH' && "
+            }
+
+            $cmd = "${pyExport}" +
+                   "LOCAL_GATEWAY_URL='${{ secrets.DEV_GATEWAY_URL }}' " +
                    "LOCAL_GATEWAY_API_KEY='${{ secrets.DEV_GATEWAY_API_KEY }}' " +
                    "LOCAL_GATEWAY_PASS='${{ secrets.DEV_GATEWAY_PASS }}' " +
                    "LOCAL_GATEWAY_USER='${{ secrets.DEV_GATEWAY_USER }}' " +
