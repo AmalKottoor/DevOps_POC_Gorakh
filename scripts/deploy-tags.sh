@@ -6,8 +6,8 @@ set -e
 
 # Windows runner - add Python to PATH for Git Bash
 for PY_PATH in \
-  "/c/Users/$USERNAME/AppData/Local/Programs/Python/Python311" \
   "/c/Program Files/Python311" \
+  "/c/Users/$USERNAME/AppData/Local/Programs/Python/Python311" \
   "/c/Python311"; do
   if [ -f "$PY_PATH/python.exe" ] || [ -f "$PY_PATH/python3.exe" ]; then
     export PATH="$PY_PATH:$PATH"
@@ -214,12 +214,10 @@ EXPORT_CODE=$(echo "$EXPORT_RESP" | tail -n 1)
 echo "  Export HTTP : $EXPORT_CODE"
 
 if [ "$EXPORT_CODE" != "200" ]; then
-  # Export failed - fall back to full import
   echo "  [WARN] Cannot export gateway tags (HTTP $EXPORT_CODE)"
   echo "  [WARN] Falling back to full MergeOverwrite import"
   echo ""
   do_import "Full Tag Import (fallback)" "$TAGS_FILE" "$TAGS_PROVIDER"
-
 else
   echo "$EXPORT_BODY" > "$GATEWAY_EXPORT_FILE"
   echo "  Export successful - comparing with tags.json..."
@@ -239,33 +237,25 @@ def get_all_names(tags, prefix=""):
             out.update(get_all_names(t["tags"], full))
     return out
 
-# Load local tags.json
 with open(sys.argv[1]) as f:
     local_root = json.load(f)
 
-# Load gateway export
 with open(sys.argv[2]) as f:
     gateway_root = json.load(f)
 
-# Get all tag names from gateway
 gateway_names = get_all_names(gateway_root.get("tags", []))
 print(f"  Gateway has {len(gateway_names)} tags", file=sys.stderr)
 
-# Get all tag names from local json
-local_names = get_all_names(local_root.get("tags", []))
-print(f"  Local json has {len(local_names)} tags", file=sys.stderr)
-
-# Find new tags - in local but NOT on gateway
 local_tags = local_root.get("tags", [])
-new_top_tags = []
+print(f"  Local json has {len(local_tags)} tags", file=sys.stderr)
 
+new_top_tags = []
 for tag in local_tags:
     name = tag.get("name", "")
     if name not in gateway_names:
         new_top_tags.append(tag)
         print(f"  + NEW: {name}")
     elif "tags" in tag:
-        # Check children
         new_children = []
         for child in tag.get("tags", []):
             child_path = name + "/" + child.get("name", "")
@@ -299,7 +289,6 @@ PYEOF
     fi
 
   else
-    # No python3 - full import
     echo "  [WARN] python3 not found - doing full MergeOverwrite import"
     echo ""
     do_import "Full Tag Import (no python3)" "$TAGS_FILE" "$TAGS_PROVIDER"
