@@ -64,16 +64,10 @@ fi
 
 GATEWAY_URL="${GATEWAY_URL%/}"
 
-TAG_STATE_DIR="/c/actions-runner/tag-state/${ENVIRONMENT}"
-HASH_FILE="${TAG_STATE_DIR}/${PROJECT_NAME}.hash"
-TAGS_LIST_FILE="${TAG_STATE_DIR}/${PROJECT_NAME}.tags"
-mkdir -p "$TAG_STATE_DIR" 2>/dev/null || true
-
 echo "=========================================="
 echo "Deploying Tags: $PROJECT_NAME"
 echo "Environment:    $ENVIRONMENT"
 echo "Gateway:        $GATEWAY_URL"
-echo "State dir:      $TAG_STATE_DIR"
 echo "=========================================="
 echo ""
 
@@ -107,32 +101,7 @@ TEMP_DIR=$(mktemp -d)
 trap "rm -rf $TEMP_DIR" EXIT
 UDT_TYPES_FILE="$TEMP_DIR/udt-types.json"
 NEW_TAGS_FILE="$TEMP_DIR/new-tags.json"
-
-save_tag_list() {
-  local tags_file="$1"
-  local list_file="$2"
-  if command -v python3 >/dev/null 2>&1; then
-    python3 - "$tags_file" "$list_file" << 'PYEOF'
-import json, sys
-def get_names(tags, prefix=""):
-    out = []
-    for t in tags:
-        n = (prefix + "/" if prefix else "") + t.get("name", "")
-        out.append(n)
-        if "tags" in t:
-            out.extend(get_names(t["tags"], n))
-    return out
-with open(sys.argv[1]) as f:
-    root = json.load(f)
-open(sys.argv[2], "w").write("\n".join(get_names(root.get("tags", []))))
-PYEOF
-    echo "  Saved tag list : $list_file"
-  else
-    grep -o '"name"[[:space:]]*:[[:space:]]*"[^"]*"' "$tags_file" \
-      | cut -d'"' -f4 > "$list_file" 2>/dev/null || true
-    echo "  Saved tag list : $list_file (basic - python3 not available)"
-  fi
-}
+GATEWAY_TAGS_FILE="$TEMP_DIR/gateway-tags.json"
 
 do_import() {
   local label="$1"
@@ -193,8 +162,7 @@ PYEOF
   fi
 else
   if grep -q '"_types_"' "$TAGS_FILE" 2>/dev/null; then
-    echo "  [WARN] python3 not found - _types_ detected but cannot extract separately"
-    echo "  [INFO] Install python3 on runner for reliable UDT handling"
+    echo "  [WARN] python3 not found - cannot extract UDT types separately"
   fi
 fi
 
@@ -208,90 +176,87 @@ else
   echo "  No _types_ found - skipping STEP 1"
 fi
 
-# STEP 2 - SMART TAG IMPORT
+# STEP 2 - SMART IMPORT USING GATEWAY AS SOURCE OF TRUTH
 echo ""
 echo "=========================================="
-echo "STEP 2 - Smart Tag Import"
+echo "STEP 2 - Smart Tag Import (Gateway diff)"
 echo "=========================================="
 
-CURRENT_HASH=$(sha256sum "$TAGS_FILE" | cut -d' ' -f1)
-echo "  Current hash : $CURRENT_HASH"
+echo "  Browsing existing tags on gateway..."
 
-if [ ! -f "$HASH_FILE" ]; then
-  echo "  Saved hash   : (none)"
-  echo "  Mode         : FIRST DEPLOYMENT - importing all tags"
+BROWSE_RESP=$(curl -s -w "\n%{http_code}" \
+  -X GET "${GATEWAY_URL}/data/api/v1/tags/browse?provider=${TAGS_PROVIDER}&tagPath=" \
+  -H "X-Ignition-API-Token: $API_KEY" \
+  -H "Accept: application/json")
+
+BROWSE_BODY=$(echo "$BROWSE_RESP" | head -n -1)
+BROWSE_CODE=$(echo "$BROWSE_RESP" | tail -n 1)
+
+echo "  Browse HTTP : $BROWSE_CODE"
+
+if [ "$BROWSE_CODE" != "200" ]; then
+  echo "  [WARN] Cannot browse gateway tags (HTTP $BROWSE_CODE)"
+  echo "  [WARN] Falling back to full MergeOverwrite import"
   echo ""
-  do_import "Full Tag Import" "$TAGS_FILE" "$TAGS_PROVIDER"
-  echo "$CURRENT_HASH" > "$HASH_FILE"
-  save_tag_list "$TAGS_FILE" "$TAGS_LIST_FILE"
-  echo "  Saved hash   : $HASH_FILE"
-
+  do_import "Full Tag Import (fallback)" "$TAGS_FILE" "$TAGS_PROVIDER"
 else
-  SAVED_HASH=$(cat "$HASH_FILE")
-  echo "  Saved hash   : $SAVED_HASH"
+  echo "$BROWSE_BODY" > "$GATEWAY_TAGS_FILE"
 
-  if [ "$CURRENT_HASH" = "$SAVED_HASH" ]; then
-    echo "  Mode         : NO CHANGES - skipping import"
-
-  else
-    echo "  Mode         : CHANGES DETECTED - importing new tags only"
-    echo ""
-
-    if command -v python3 >/dev/null 2>&1 && [ -f "$TAGS_LIST_FILE" ]; then
-      python3 - "$TAGS_FILE" "$TAGS_LIST_FILE" "$NEW_TAGS_FILE" << 'PYEOF'
+  if command -v python3 >/dev/null 2>&1; then
+    python3 - "$TAGS_FILE" "$GATEWAY_TAGS_FILE" "$NEW_TAGS_FILE" << 'PYEOF'
 import json, sys
-def get_all(tags, prefix=""):
-    out = {}
-    for t in tags:
-        n = (prefix + "/" if prefix else "") + t.get("name", "")
-        out[n] = t
-        if "tags" in t:
-            out.update(get_all(t["tags"], n))
-    return out
+
 with open(sys.argv[1]) as f:
     root = json.load(f)
+
 with open(sys.argv[2]) as f:
-    saved = set(l.strip() for l in f if l.strip())
-all_tags  = get_all(root.get("tags", []))
-new_names = [k for k in all_tags if k not in saved]
-if not new_names:
+    browse = json.load(f)
+
+# Extract tag names from gateway browse response
+gateway_tags = set()
+results = browse.get("results", browse.get("tags", browse.get("data", [])))
+for r in results:
+    name = r.get("name", r.get("tagName", r.get("fullPath", "")))
+    if name:
+        gateway_tags.add(name.split("/")[-1])
+
+print(f"  Gateway tags ({len(gateway_tags)}): {sorted(gateway_tags)}", file=sys.stderr)
+
+json_tags = root.get("tags", [])
+print(f"  JSON tags ({len(json_tags)}): {[t.get('name','') for t in json_tags]}", file=sys.stderr)
+
+new_tags = [t for t in json_tags if t.get("name", "") not in gateway_tags]
+
+if not new_tags:
+    print("NO_NEW_TAGS")
     sys.exit(0)
-print(f"NEW:{len(new_names)}")
-for n in new_names:
-    print(f"  + {n}")
-new_top = []
-seen = set()
-for tag in root.get("tags", []):
-    name = tag.get("name", "")
-    if name not in saved and name not in seen:
-        new_top.append(tag)
-        seen.add(name)
-    elif "tags" in tag:
-        new_children = [c for c in tag["tags"] if name+"/"+c.get("name","") not in saved]
-        if new_children:
-            copy = {k: v for k, v in tag.items() if k != "tags"}
-            copy["tags"] = new_children
-            new_top.append(copy)
-if new_top:
-    with open(sys.argv[3], "w") as f:
-        json.dump({"tagType": root.get("tagType","Folder"), "tags": new_top}, f, indent=2)
+
+print(f"NEW_TAGS:{len(new_tags)}")
+for t in new_tags:
+    print(f"  + {t.get('name', '')}")
+
+with open(sys.argv[3], "w") as f:
+    json.dump({"tagType": root.get("tagType", "Folder"), "tags": new_tags}, f, indent=2)
 PYEOF
 
-      if [ -f "$NEW_TAGS_FILE" ] && [ -s "$NEW_TAGS_FILE" ]; then
-        do_import "New Tags Only" "$NEW_TAGS_FILE" "$TAGS_PROVIDER"
-      else
-        echo "  No new tags found in diff - nothing to import"
-      fi
+    DIFF_EXIT=$?
+
+    if grep -q "NO_NEW_TAGS" "$TEMP_DIR/diff_out" 2>/dev/null || [ $DIFF_EXIT -eq 0 ] && [ ! -s "$NEW_TAGS_FILE" ]; then
+      echo ""
+      echo "  All tags already exist on gateway - nothing to import"
+
+    elif [ -f "$NEW_TAGS_FILE" ] && [ -s "$NEW_TAGS_FILE" ]; then
+      echo ""
+      do_import "New Tags Only" "$NEW_TAGS_FILE" "$TAGS_PROVIDER"
 
     else
-      echo "  [WARN] Cannot diff - falling back to full MergeOverwrite import"
-      echo ""
-      do_import "Full Tag Import (fallback)" "$TAGS_FILE" "$TAGS_PROVIDER"
+      echo "  All tags already on gateway - skipping import"
     fi
 
-    echo "$CURRENT_HASH" > "$HASH_FILE"
-    save_tag_list "$TAGS_FILE" "$TAGS_LIST_FILE"
-    echo "  Updated hash : $HASH_FILE"
+  else
+    echo "  [WARN] python3 not found - doing full import"
+    echo ""
+    do_import "Full Tag Import (no python3)" "$TAGS_FILE" "$TAGS_PROVIDER"
   fi
 fi
 
