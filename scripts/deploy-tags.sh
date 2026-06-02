@@ -4,6 +4,23 @@
 
 set -e
 
+# Windows runner - add Python to PATH for Git Bash
+for PY_PATH in \
+  "/c/Users/$USERNAME/AppData/Local/Programs/Python/Python311" \
+  "/c/Program Files/Python311" \
+  "/c/Python311"; do
+  if [ -f "$PY_PATH/python.exe" ] || [ -f "$PY_PATH/python3.exe" ]; then
+    export PATH="$PY_PATH:$PATH"
+    break
+  fi
+done
+
+if command -v python3 >/dev/null 2>&1; then
+  echo "  python3: $(python3 --version 2>&1)"
+else
+  echo "  [WARN] python3 not found - diff will use fallback"
+fi
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
 ENVIRONMENT=$1
@@ -101,7 +118,7 @@ TEMP_DIR=$(mktemp -d)
 trap "rm -rf $TEMP_DIR" EXIT
 UDT_TYPES_FILE="$TEMP_DIR/udt-types.json"
 NEW_TAGS_FILE="$TEMP_DIR/new-tags.json"
-GATEWAY_TAGS_FILE="$TEMP_DIR/gateway-tags.json"
+GATEWAY_EXPORT_FILE="$TEMP_DIR/gateway-export.json"
 
 do_import() {
   local label="$1"
@@ -176,85 +193,114 @@ else
   echo "  No _types_ found - skipping STEP 1"
 fi
 
-# STEP 2 - SMART IMPORT USING GATEWAY AS SOURCE OF TRUTH
+# STEP 2 - SMART IMPORT USING EXPORT API
 echo ""
 echo "=========================================="
-echo "STEP 2 - Smart Tag Import (Gateway diff)"
+echo "STEP 2 - Smart Tag Import (Export diff)"
 echo "=========================================="
 
-echo "  Browsing existing tags on gateway..."
+echo "  Exporting existing tags from gateway..."
+echo "  GET ${GATEWAY_URL}/data/api/v1/tags/export?provider=${TAGS_PROVIDER}&type=json&recursive=true&includeUdts=true"
+echo ""
 
-BROWSE_RESP=$(curl -s -w "\n%{http_code}" \
-  -X GET "${GATEWAY_URL}/data/api/v1/tags/browse?provider=${TAGS_PROVIDER}&tagPath=" \
+EXPORT_RESP=$(curl -s -w "\n%{http_code}" \
+  -X GET "${GATEWAY_URL}/data/api/v1/tags/export?provider=${TAGS_PROVIDER}&type=json&recursive=true&includeUdts=true" \
   -H "X-Ignition-API-Token: $API_KEY" \
   -H "Accept: application/json")
 
-BROWSE_BODY=$(echo "$BROWSE_RESP" | head -n -1)
-BROWSE_CODE=$(echo "$BROWSE_RESP" | tail -n 1)
+EXPORT_BODY=$(echo "$EXPORT_RESP" | head -n -1)
+EXPORT_CODE=$(echo "$EXPORT_RESP" | tail -n 1)
 
-echo "  Browse HTTP : $BROWSE_CODE"
+echo "  Export HTTP : $EXPORT_CODE"
 
-if [ "$BROWSE_CODE" != "200" ]; then
-  echo "  [WARN] Cannot browse gateway tags (HTTP $BROWSE_CODE)"
+if [ "$EXPORT_CODE" != "200" ]; then
+  # Export failed - fall back to full import
+  echo "  [WARN] Cannot export gateway tags (HTTP $EXPORT_CODE)"
   echo "  [WARN] Falling back to full MergeOverwrite import"
   echo ""
   do_import "Full Tag Import (fallback)" "$TAGS_FILE" "$TAGS_PROVIDER"
+
 else
-  echo "$BROWSE_BODY" > "$GATEWAY_TAGS_FILE"
+  echo "$EXPORT_BODY" > "$GATEWAY_EXPORT_FILE"
+  echo "  Export successful - comparing with tags.json..."
+  echo ""
 
   if command -v python3 >/dev/null 2>&1; then
-    python3 - "$TAGS_FILE" "$GATEWAY_TAGS_FILE" "$NEW_TAGS_FILE" << 'PYEOF'
+    python3 - "$TAGS_FILE" "$GATEWAY_EXPORT_FILE" "$NEW_TAGS_FILE" << 'PYEOF'
 import json, sys
 
+def get_all_names(tags, prefix=""):
+    out = set()
+    for t in tags:
+        name = t.get("name", "")
+        full = (prefix + "/" if prefix else "") + name
+        out.add(full)
+        if "tags" in t:
+            out.update(get_all_names(t["tags"], full))
+    return out
+
+# Load local tags.json
 with open(sys.argv[1]) as f:
-    root = json.load(f)
+    local_root = json.load(f)
 
+# Load gateway export
 with open(sys.argv[2]) as f:
-    browse = json.load(f)
+    gateway_root = json.load(f)
 
-# Extract tag names from gateway browse response
-gateway_tags = set()
-results = browse.get("results", browse.get("tags", browse.get("data", [])))
-for r in results:
-    name = r.get("name", r.get("tagName", r.get("fullPath", "")))
-    if name:
-        gateway_tags.add(name.split("/")[-1])
+# Get all tag names from gateway
+gateway_names = get_all_names(gateway_root.get("tags", []))
+print(f"  Gateway has {len(gateway_names)} tags", file=sys.stderr)
 
-print(f"  Gateway tags ({len(gateway_tags)}): {sorted(gateway_tags)}", file=sys.stderr)
+# Get all tag names from local json
+local_names = get_all_names(local_root.get("tags", []))
+print(f"  Local json has {len(local_names)} tags", file=sys.stderr)
 
-json_tags = root.get("tags", [])
-print(f"  JSON tags ({len(json_tags)}): {[t.get('name','') for t in json_tags]}", file=sys.stderr)
+# Find new tags - in local but NOT on gateway
+local_tags = local_root.get("tags", [])
+new_top_tags = []
 
-new_tags = [t for t in json_tags if t.get("name", "") not in gateway_tags]
+for tag in local_tags:
+    name = tag.get("name", "")
+    if name not in gateway_names:
+        new_top_tags.append(tag)
+        print(f"  + NEW: {name}")
+    elif "tags" in tag:
+        # Check children
+        new_children = []
+        for child in tag.get("tags", []):
+            child_path = name + "/" + child.get("name", "")
+            if child_path not in gateway_names:
+                new_children.append(child)
+                print(f"  + NEW: {child_path}")
+        if new_children:
+            folder_copy = {k: v for k, v in tag.items() if k != "tags"}
+            folder_copy["tags"] = new_children
+            new_top_tags.append(folder_copy)
 
-if not new_tags:
+if not new_top_tags:
     print("NO_NEW_TAGS")
     sys.exit(0)
 
-print(f"NEW_TAGS:{len(new_tags)}")
-for t in new_tags:
-    print(f"  + {t.get('name', '')}")
-
+print(f"NEW_TAGS:{len(new_top_tags)}")
 with open(sys.argv[3], "w") as f:
-    json.dump({"tagType": root.get("tagType", "Folder"), "tags": new_tags}, f, indent=2)
+    json.dump({
+        "tagType": local_root.get("tagType", "Folder"),
+        "tags": new_top_tags
+    }, f, indent=2)
 PYEOF
 
-    DIFF_EXIT=$?
-
-    if grep -q "NO_NEW_TAGS" "$TEMP_DIR/diff_out" 2>/dev/null || [ $DIFF_EXIT -eq 0 ] && [ ! -s "$NEW_TAGS_FILE" ]; then
+    if [ -f "$NEW_TAGS_FILE" ] && [ -s "$NEW_TAGS_FILE" ]; then
       echo ""
-      echo "  All tags already exist on gateway - nothing to import"
-
-    elif [ -f "$NEW_TAGS_FILE" ] && [ -s "$NEW_TAGS_FILE" ]; then
+      echo "  New tags found - importing only new tags"
       echo ""
       do_import "New Tags Only" "$NEW_TAGS_FILE" "$TAGS_PROVIDER"
-
     else
-      echo "  All tags already on gateway - skipping import"
+      echo "  All tags already exist on gateway - nothing to import"
     fi
 
   else
-    echo "  [WARN] python3 not found - doing full import"
+    # No python3 - full import
+    echo "  [WARN] python3 not found - doing full MergeOverwrite import"
     echo ""
     do_import "Full Tag Import (no python3)" "$TAGS_FILE" "$TAGS_PROVIDER"
   fi
