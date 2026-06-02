@@ -4,7 +4,7 @@
 
 set -e
 
-# Direct path to python3 - bypasses PATH/runner account issues
+# Direct path to python3
 PYTHON3="/c/tools/python/python.exe"
 if [ ! -f "$PYTHON3" ]; then
   PYTHON3=""
@@ -236,14 +236,16 @@ with open(sys.argv[2]) as f:
     gateway_root = json.load(f)
 
 gateway_names = get_all_names(gateway_root.get("tags", []))
-print(f"  Gateway has {len(gateway_names)} tags", file=sys.stderr)
+print(f"  Gateway tags: {sorted(gateway_names)}", file=sys.stderr)
 
 local_tags = local_root.get("tags", [])
-print(f"  Local json has {len(local_tags)} tags", file=sys.stderr)
+local_names = [t.get("name", "") for t in local_tags]
+print(f"  Local tags: {local_names}", file=sys.stderr)
 
 new_top_tags = []
 for tag in local_tags:
     name = tag.get("name", "")
+    print(f"  Checking '{name}' in gateway: {name in gateway_names}", file=sys.stderr)
     if name not in gateway_names:
         new_top_tags.append(tag)
         print(f"  + NEW: {name}")
