@@ -1,5 +1,5 @@
 #!/bin/bash
-# Deploy Ignition Tags to Gateway
+# Deploy Ignition Tags to Gateway via REST API
 # Usage: ./scripts/deploy-tags.sh <environment> <project_path>
 # Example: ./scripts/deploy-tags.sh local projects/TestProject
 
@@ -36,46 +36,49 @@ PROJECT_NAME=$(basename "$PROJECT_PATH")
 # ENVIRONMENT SETUP
 # =========================================================
 case "$ENVIRONMENT" in
-  local)
-    ENV_VAR_PREFIX="LOCAL"
-    ;;
-  dev|development)
-    ENV_VAR_PREFIX="DEV"
-    ;;
-  staging)
-    ENV_VAR_PREFIX="STAGING"
-    ;;
-  prod|production)
-    ENV_VAR_PREFIX="PROD"
-    ;;
+  local)           ENV_VAR_PREFIX="LOCAL"   ;;
+  dev|development) ENV_VAR_PREFIX="DEV"     ;;
+  staging)         ENV_VAR_PREFIX="STAGING" ;;
+  prod|production) ENV_VAR_PREFIX="PROD"    ;;
   *)
     echo "Error: Unknown environment: $ENVIRONMENT"
-    echo "Available environments: local, dev, staging, prod"
     exit 1
     ;;
 esac
 
-# Get gateway credentials from environment variables
-GATEWAY_URL_ENV_VAR="${ENV_VAR_PREFIX}_GATEWAY_URL"
-GATEWAY_API_KEY_ENV_VAR="${ENV_VAR_PREFIX}_GATEWAY_API_KEY"
-GATEWAY_USER_ENV_VAR="${ENV_VAR_PREFIX}_GATEWAY_USER"
-GATEWAY_PASS_ENV_VAR="${ENV_VAR_PREFIX}_GATEWAY_PASS"
+# ─── Resolve credentials from env vars
+GATEWAY_URL="$(eval echo \$${ENV_VAR_PREFIX}_GATEWAY_URL)"
+API_KEY="$(eval      echo \$${ENV_VAR_PREFIX}_GATEWAY_API_KEY)"
 
-GATEWAY_URL="$(eval echo \$${GATEWAY_URL_ENV_VAR})"
-API_KEY="$(eval echo \$${GATEWAY_API_KEY_ENV_VAR})"
-GATEWAY_USER="$(eval echo \$${GATEWAY_USER_ENV_VAR})"
-GATEWAY_PASS="$(eval echo \$${GATEWAY_PASS_ENV_VAR})"
-
-if [ -z "$GATEWAY_URL" ]; then
-  echo "Error: Gateway URL not configured"
-  echo "Set environment variable: ${GATEWAY_URL_ENV_VAR}"
+# ─── Fallback to config file
+CONFIG_FILE="$PROJECT_ROOT/config/environments/${ENVIRONMENT}.yaml"
+if [ ! -f "$CONFIG_FILE" ]; then
+  echo "Error: Config file not found: $CONFIG_FILE"
   exit 1
 fi
 
+if [ -z "$GATEWAY_URL" ]; then
+  GATEWAY_URL=$(grep "url:" "$CONFIG_FILE" | head -1 | awk '{print $2}')
+fi
+if [ -z "$API_KEY" ]; then
+  API_KEY=$(grep "api_key:" "$CONFIG_FILE" | head -1 | awk '{print $2}')
+fi
+
+if [ -z "$GATEWAY_URL" ]; then
+  echo "Error: Gateway URL not configured. Set ${ENV_VAR_PREFIX}_GATEWAY_URL"
+  exit 1
+fi
+if [ -z "$API_KEY" ]; then
+  echo "Error: API Key not configured. Set ${ENV_VAR_PREFIX}_GATEWAY_API_KEY"
+  exit 1
+fi
+
+GATEWAY_URL="${GATEWAY_URL%/}"
+
 echo "=========================================="
 echo "Deploying Tags: $PROJECT_NAME"
-echo "Environment: $ENVIRONMENT"
-echo "Gateway: $GATEWAY_URL"
+echo "Environment:    $ENVIRONMENT"
+echo "Gateway:        $GATEWAY_URL"
 echo "=========================================="
 echo ""
 
@@ -91,83 +94,211 @@ if [ ! -f "$TAGS_FILE" ]; then
 fi
 
 echo "✓ Found tags file: $TAGS_FILE"
-echo ""
 
 # =========================================================
 # AUTO-DETECT TAGS PROVIDER
 # =========================================================
-# Extract provider name from tags.json (usually "default")
 TAGS_PROVIDER=$(grep -o '"provider"[[:space:]]*:[[:space:]]*"[^"]*"' "$TAGS_FILE" | head -1 | cut -d'"' -f4)
 if [ -z "$TAGS_PROVIDER" ]; then
   TAGS_PROVIDER="default"
 fi
-
-echo "Tags Provider: $TAGS_PROVIDER"
+echo "Tags Provider:  $TAGS_PROVIDER"
 echo ""
 
 # =========================================================
-# DEPLOY TAGS VIA REST API
+# GATEWAY HEALTH CHECK
 # =========================================================
-echo "Deploying tags to gateway..."
+echo "Checking gateway health..."
+HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" \
+  "${GATEWAY_URL}/StatusPing" 2>/dev/null || echo "000")
 
-# Method 1: Using Ignition REST API with API Key (preferred)
-if [ -n "$API_KEY" ]; then
-  echo "Using API Key authentication..."
-  
-  # Check gateway connectivity first
-  if ! curl -s -f "${GATEWAY_URL}/StatusPing" > /dev/null 2>&1; then
-    echo "Error: Gateway is not responding at ${GATEWAY_URL}"
-    exit 1
-  fi
-  
-  # Deploy tags via API
-  HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
-    -H "X-Ignition-API-Token: $API_KEY" \
-    -H "Content-Type: application/json" \
-    -X POST \
-    "${GATEWAY_URL}/data/api/v1/scan/resources/tags" \
-    2>/dev/null)
-  
-  if [ "$HTTP_CODE" = "200" ] || [ "$HTTP_CODE" = "201" ]; then
-    echo "✓ Tag scan triggered successfully (HTTP $HTTP_CODE)"
-  else
-    echo "⚠️  Tag scan HTTP code: $HTTP_CODE"
-    if [ "$HTTP_CODE" = "401" ]; then
-      echo "Warning: API Key authentication failed - gateway may require credentials"
-    fi
-  fi
-else
-  echo "⚠️  No API key configured - tags may sync automatically"
+if [ "$HTTP_STATUS" != "200" ]; then
+  echo "✗ Gateway not responding (HTTP $HTTP_STATUS)"
+  exit 1
+fi
+echo "✓ Gateway is healthy"
+echo ""
+
+# =========================================================
+# STEP 1 — BULK IMPORT (MergeOverwrite)
+# - Tags in tags.json  → created or updated
+# - Tags NOT in json   → completely untouched on gateway
+# =========================================================
+echo "=========================================="
+echo "STEP 1 — Bulk Tag Import (MergeOverwrite)"
+echo "=========================================="
+echo "  → Tags in tags.json : created or updated"
+echo "  → Tags not in json  : untouched on gateway"
+echo ""
+
+RESPONSE=$(curl -s -w "\n%{http_code}" \
+  -X POST "${GATEWAY_URL}/data/api/v1/tags/import?provider=${TAGS_PROVIDER}&type=json&collisionPolicy=MergeOverwrite" \
+  -H "X-Ignition-API-Token: $API_KEY" \
+  -H "Content-Type: application/json" \
+  --data-binary "@${TAGS_FILE}")
+
+BODY=$(echo "$RESPONSE" | head -n -1)
+CODE=$(echo "$RESPONSE" | tail -n 1)
+
+echo "  HTTP Status  : $CODE"
+echo "  Response     : $BODY"
+echo ""
+
+if [ "$CODE" != "200" ]; then
+  echo "✗ Tag import failed (HTTP $CODE)"
+  exit 1
 fi
 
-# Method 2: File-based deployment (copy directly to gateway if accessible)
-# This is useful when the gateway is on the same machine or NFS-mounted
-GATEWAY_TAGS_ROOT="C:\Program Files\Inductive Automation\Ignition\data\projects\${PROJECT_NAME}\ignition\tags"
+SUCCESS_COUNT=$(echo "$BODY" | grep -o '"successCount":[0-9]*' | cut -d':' -f2)
+FAILURE_COUNT=$(echo "$BODY" | grep -o '"failureCount":[0-9]*' | cut -d':' -f2)
+FAILURES=$(echo      "$BODY" | grep -o '"failures":\[[^]]*\]')
 
-if [ -d "$GATEWAY_TAGS_ROOT" ]; then
-  echo "Gateway tags directory found locally, copying tags..."
-  
-  # Create .tag-hashes directory if it doesn't exist (with proper permissions)
-  TAG_HASHES_DIR="${GATEWAY_TAGS_ROOT}/.tag-hashes"
-  mkdir -p "$TAG_HASHES_DIR" 2>/dev/null || {
-    echo "⚠️  Cannot create .tag-hashes directory (permission denied)"
-    echo "  This is normal in containerized environments"
-  }
-  
-  # Copy tags file
-  if cp "$TAGS_FILE" "$GATEWAY_TAGS_ROOT/tags.json" 2>/dev/null; then
-    echo "✓ Tags file copied to gateway"
-  else
-    echo "⚠️  Could not copy tags file directly (may be permission issue)"
-    echo "  Tags will sync via REST API instead"
-  fi
+echo "  successCount : ${SUCCESS_COUNT:-unknown}"
+echo "  failureCount : ${FAILURE_COUNT:-0}"
+
+if [ "${FAILURE_COUNT:-0}" -gt 0 ]; then
+  echo "  failures : $FAILURES"
+  echo "✗ Some tags failed to import"
+  exit 1
+fi
+
+echo "✓ Bulk import completed"
+
+# =========================================================
+# STEP 2 — TAG VALUE OVERRIDES (local only)
+# Reads tag_overrides section from config/environments/local.yaml
+# Writes only the VALUE of each listed tag via tags/write API
+# Every other tag and tag config remains completely untouched
+# =========================================================
+echo ""
+echo "=========================================="
+echo "STEP 2 — Tag Value Overrides"
+echo "=========================================="
+
+if [ "$ENVIRONMENT" != "local" ]; then
+  echo "  [INFO] Overrides only apply to local environment — skipping"
 else
-  echo "Gateway tags directory not accessible: $GATEWAY_TAGS_ROOT"
-  echo "Tags will sync via REST API instead"
+  # Check if tag_overrides section exists in local.yaml
+  HAS_OVERRIDES=$(grep -c "^tag_overrides:" "$CONFIG_FILE" 2>/dev/null || echo "0")
+
+  if [ "$HAS_OVERRIDES" = "0" ]; then
+    echo "  [INFO] No tag_overrides section in $CONFIG_FILE — skipping"
+    echo "  [INFO] Add a tag_overrides: block to local.yaml to enable this"
+  else
+    echo "  Reading overrides from: $CONFIG_FILE"
+    echo "  Note: only listed tag VALUES are written — nothing else changes"
+    echo ""
+
+    if ! command -v python3 &>/dev/null; then
+      echo "  [WARN] python3 not found — cannot parse YAML overrides"
+    else
+      # Parse tag_overrides from local.yaml using python3
+      # Outputs: TAG|||VALUE|||NOTE per line
+      PAIRS=$(python3 -c "
+import sys
+
+overrides = []
+in_overrides = False
+current = {}
+
+with open('$CONFIG_FILE') as f:
+    for line in f:
+        stripped = line.rstrip()
+
+        if stripped.startswith('tag_overrides:'):
+            in_overrides = True
+            continue
+
+        if in_overrides:
+            # Stop if new top-level key
+            if stripped and not stripped.startswith(' ') and not stripped.startswith('-'):
+                break
+            if stripped.strip().startswith('- tag:'):
+                if current:
+                    overrides.append(current)
+                current = {'tag': stripped.split('tag:')[1].strip().strip('\"').strip(\"'\"), 'value': '', 'note': ''}
+            elif stripped.strip().startswith('value:') and current:
+                current['value'] = stripped.split('value:')[1].strip().strip('\"').strip(\"'\")
+            elif stripped.strip().startswith('note:') and current:
+                current['note'] = stripped.split('note:')[1].strip().strip('\"').strip(\"'\")
+
+if current:
+    overrides.append(current)
+
+for o in overrides:
+    if o['tag']:
+        print(f\"{o['tag']}|||{o['value']}|||{o['note']}\")
+")
+
+      TOTAL=$(echo "$PAIRS" | grep -c '|||' || echo "0")
+      echo "  Overrides to apply: $TOTAL"
+      echo ""
+
+      OVERRIDE_SUCCESS=0
+      OVERRIDE_FAILED=0
+      OVERRIDE_FAILED_LIST=()
+
+      while IFS= read -r line; do
+        [ -z "$line" ] && continue
+
+        TAG_PATH=$(echo "$line" | cut -d'|' -f1)
+        TAG_VALUE=$(echo "$line" | cut -d'|' -f4)
+        TAG_NOTE=$(echo "$line"  | cut -d'|' -f7)
+
+        [ -z "$TAG_PATH" ] && continue
+
+        echo "  ------------------------------------------"
+        echo "  Tag   : $TAG_PATH"
+        echo "  Value : $TAG_VALUE"
+        [ -n "$TAG_NOTE" ] && echo "  Note  : $TAG_NOTE"
+
+        # Wrap value in quotes if it looks like a string (not number/bool)
+        if echo "$TAG_VALUE" | grep -qE '^[0-9]+(\.[0-9]+)?$|^true$|^false$'; then
+          WRITE_BODY="{\"tags\":[\"${TAG_PATH}\"],\"values\":[${TAG_VALUE}]}"
+        else
+          WRITE_BODY="{\"tags\":[\"${TAG_PATH}\"],\"values\":[\"${TAG_VALUE}\"]}"
+        fi
+
+        WRITE_RESPONSE=$(curl -s -w "\n%{http_code}" \
+          -X POST "${GATEWAY_URL}/data/api/v1/tags/write" \
+          -H "X-Ignition-API-Token: $API_KEY" \
+          -H "Content-Type: application/json" \
+          -d "$WRITE_BODY")
+
+        WRITE_BODY_RESP=$(echo "$WRITE_RESPONSE" | head -n -1)
+        WRITE_CODE=$(echo      "$WRITE_RESPONSE" | tail -n 1)
+
+        echo "  HTTP  : $WRITE_CODE"
+        echo "  Resp  : $WRITE_BODY_RESP"
+
+        if [ "$WRITE_CODE" = "200" ]; then
+          echo "  ✓ Value updated"
+          OVERRIDE_SUCCESS=$((OVERRIDE_SUCCESS + 1))
+        else
+          echo "  ✗ Failed (HTTP $WRITE_CODE)"
+          OVERRIDE_FAILED=$((OVERRIDE_FAILED + 1))
+          OVERRIDE_FAILED_LIST+=("$TAG_PATH")
+        fi
+
+      done <<< "$PAIRS"
+
+      echo ""
+      echo "  Override Summary:"
+      echo "    Applied : $OVERRIDE_SUCCESS / $TOTAL"
+      echo "    Failed  : $OVERRIDE_FAILED"
+
+      if [ ${#OVERRIDE_FAILED_LIST[@]} -gt 0 ]; then
+        echo "  Failed tags:"
+        for t in "${OVERRIDE_FAILED_LIST[@]}"; do
+          echo "    - $t"
+        done
+      fi
+    fi
+  fi
 fi
 
 echo ""
 echo "=========================================="
 echo "✓ Tag deployment completed for $PROJECT_NAME"
 echo "=========================================="
-echo ""
+exit 0
