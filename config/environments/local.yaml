@@ -1,13 +1,13 @@
----
-# Development Environment Configuration
-environment: dev
+
+# Local Environment Configuration
+environment: local
 deploy_root: "C:/Program Files/Inductive Automation/Ignition/data/projects"
 tags_root: "C:/Program Files/Inductive Automation/Ignition/data/config/resources/core/ignition/tag-definition/default"
 gateway:
   url: http://localhost:8088
   username: admin
-  container_name: ignition-dev
-  backup_path: ./backups/dev
+  container_name: ignition-local
+  backup_path: ./backups/local
 database:
   host: localhost
   port: 5432
@@ -23,27 +23,19 @@ deployment:
     - db_migrate
   post_deploy_scripts:
     - smoke_test
+
 # =========================================================
-# TAG VALUE OVERRIDES (local only)
-# Applied after bulk tag import via tags/write API
-# Only the listed tags are updated — all others untouched
+# TAG VALUE OVERRIDES
+# Uncomment once correct write API endpoint confirmed via Postman
 #
-# Format:
-#   tag_overrides:
-#     - tag:   "[default]Folder/TagName"
-#       value: "someValue"
-#       note:  "optional description"
-#
-# Tag path: [ProviderName]Folder/SubFolder/TagName
-# Value:    string | number | boolean
+# tag_overrides:
+#   - tag:   "[default]System/Environment"
+#     value: "local"
+#     note:  "Environment identifier"
+#   - tag:   "[default]System/DebugMode"
+#     value: "true"
+#     note:  "Enable debug for local dev"
+#   - tag:   "[default]System/RefreshRate"
+#     value: "500"
+#     note:  "Faster refresh for local testing"
 # =========================================================
-tag_overrides:
-  - tag:   "[default]System/Environment"
-    value: "local"
-    note:  "Environment identifier"
-  - tag:   "[default]System/DebugMode"
-    value: "true"
-    note:  "Enable debug for local dev"
-  - tag:   "[default]System/RefreshRate"
-    value: "500"
-    note:  "Faster refresh for local testing"
