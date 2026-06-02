@@ -43,6 +43,13 @@
       "defaultValue": 0,
       "tagType": "AtomicTag",
       "dataType": "Int4"
+    },  
+    {
+      "valueSource": "memory",
+      "name": "ProductionCount121",
+      "defaultValue": 121,
+      "tagType": "AtomicTag",
+      "dataType": "Int4"
     },
         {
       "valueSource": "memory",
