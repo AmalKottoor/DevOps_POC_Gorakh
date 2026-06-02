@@ -23,3 +23,27 @@ deployment:
     - db_migrate
   post_deploy_scripts:
     - smoke_test
+# =========================================================
+# TAG VALUE OVERRIDES (local only)
+# Applied after bulk tag import via tags/write API
+# Only the listed tags are updated — all others untouched
+#
+# Format:
+#   tag_overrides:
+#     - tag:   "[default]Folder/TagName"
+#       value: "someValue"
+#       note:  "optional description"
+#
+# Tag path: [ProviderName]Folder/SubFolder/TagName
+# Value:    string | number | boolean
+# =========================================================
+tag_overrides:
+  - tag:   "[default]System/Environment"
+    value: "local"
+    note:  "Environment identifier"
+  - tag:   "[default]System/DebugMode"
+    value: "true"
+    note:  "Enable debug for local dev"
+  - tag:   "[default]System/RefreshRate"
+    value: "500"
+    note:  "Faster refresh for local testing"
