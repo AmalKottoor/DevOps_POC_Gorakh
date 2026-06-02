@@ -4,21 +4,13 @@
 
 set -e
 
-# Windows runner - add Python to PATH for Git Bash
-for PY_PATH in \
-  "/c/Program Files/Python311" \
-  "/c/Users/$USERNAME/AppData/Local/Programs/Python/Python311" \
-  "/c/Python311"; do
-  if [ -f "$PY_PATH/python.exe" ] || [ -f "$PY_PATH/python3.exe" ]; then
-    export PATH="$PY_PATH:$PATH"
-    break
-  fi
-done
-
-if command -v python3 >/dev/null 2>&1; then
-  echo "  python3: $(python3 --version 2>&1)"
-else
+# Direct path to python3 - bypasses PATH/runner account issues
+PYTHON3="/c/Users/Gorakh/AppData/Local/Programs/Python/Python311/python3.exe"
+if [ ! -f "$PYTHON3" ]; then
+  PYTHON3=""
   echo "  [WARN] python3 not found - diff will use fallback"
+else
+  echo "  python3: $($PYTHON3 --version 2>&1)"
 fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -164,8 +156,8 @@ echo "=========================================="
 
 HAS_TYPES=false
 
-if command -v python3 >/dev/null 2>&1; then
-  python3 - "$TAGS_FILE" "$UDT_TYPES_FILE" << 'PYEOF'
+if [ -n "$PYTHON3" ]; then
+  "$PYTHON3" - "$TAGS_FILE" "$UDT_TYPES_FILE" << 'PYEOF'
 import json, sys
 with open(sys.argv[1]) as f:
     root = json.load(f)
@@ -223,8 +215,8 @@ else
   echo "  Export successful - comparing with tags.json..."
   echo ""
 
-  if command -v python3 >/dev/null 2>&1; then
-    python3 - "$TAGS_FILE" "$GATEWAY_EXPORT_FILE" "$NEW_TAGS_FILE" << 'PYEOF'
+  if [ -n "$PYTHON3" ]; then
+    "$PYTHON3" - "$TAGS_FILE" "$GATEWAY_EXPORT_FILE" "$NEW_TAGS_FILE" << 'PYEOF'
 import json, sys
 
 def get_all_names(tags, prefix=""):
