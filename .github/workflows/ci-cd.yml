@@ -118,90 +118,26 @@ jobs:
             Write-Host "third-party-modules NOT FOUND"
           }
 
-      - name: Test DB Network Connectivity
+# =========================================================
+# DATABASE SETUP
+# Script : scripts/db-setup.ps1
+# Section 1 — Install psql if missing
+# Section 2 — Validate TCP + psql connection
+# Section 3 — Create DB if not exists
+# Section 4 — Create app schema if not exists
+# Section 5 — Create app.migrations table if not exists
+# Section 6 — Run *.up.sql files, skip already applied
+# =========================================================
+      - name: Database Setup
         shell: powershell
         continue-on-error: true
-        run: |
-          $h = "${{ secrets.DB_HOST }}"
-          $p = [int]"${{ secrets.DB_PORT }}"
-          Write-Host "Testing TCP connection to ${h}:${p}..."
-          $tcp = Test-NetConnection -ComputerName $h -Port $p -WarningAction SilentlyContinue
-          if ($tcp.TcpTestSucceeded) {
-            Write-Host "[OK] TCP connection to ${h}:${p} succeeded"
-          } else {
-            Write-Host "[FAIL] Cannot reach ${h}:${p} - check DB_HOST/DB_PORT secrets and firewall"
-            Write-Host "Ping result: $($tcp.PingSucceeded)"
-          }
-          $env:PGPASSWORD = "${{ secrets.DB_PASSWORD }}"
-          $psql = "C:\tools\psql.exe"
-          if (Test-Path $psql) {
-            Write-Host "Testing psql connection..."
-            & $psql -h $h -p $p -U "${{ secrets.DB_USERNAME }}" -d postgres -c "SELECT 1;" 2>&1
-          }
-
-      # =========================================================
-      # REMOVED: Validate Database (db-validate.sh)
-      # db-migrate.sh prints the same connection info and
-      # handles validation internally — no separate step needed
-      # =========================================================
-
-      - name: Install golang-migrate
-        shell: powershell
-        continue-on-error: true
-        run: |
-          $migrate = "C:\tools\migrate.exe"
-          if (-not (Test-Path $migrate)) {
-            Write-Host "Installing golang-migrate..."
-            New-Item -ItemType Directory -Force -Path "C:\tools" | Out-Null
-            $url = "https://github.com/golang-migrate/migrate/releases/download/v4.17.0/migrate.windows-amd64.zip"
-            Invoke-WebRequest $url -OutFile "C:\tools\migrate.zip" -UseBasicParsing
-            Expand-Archive "C:\tools\migrate.zip" -DestinationPath "C:\tools" -Force
-            Remove-Item "C:\tools\migrate.zip" -Force
-            Write-Host "[OK] golang-migrate installed"
-          } else {
-            Write-Host "[OK] golang-migrate already installed"
-          }
-          if (Test-Path $migrate) {
-            & $migrate -version
-            Write-Host "[OK] migrate.exe ready at $migrate"
-          }
-          echo "C:\tools" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-
-      - name: Run Migrations
-        shell: powershell
-        continue-on-error: true
-        run: |
-          $ErrorActionPreference = "Continue"
-          $migrate = "C:\tools\migrate.exe"
-
-          # Check and fix dirty database state before handing off to db-migrate.sh
-          if (Test-Path $migrate) {
-            $dbUrl = "postgresql://${{ secrets.DB_USERNAME }}:${{ secrets.DB_PASSWORD }}@${{ secrets.DB_HOST }}:${{ secrets.DB_PORT }}/${{ secrets.DB_NAME }}?sslmode=disable"
-            $versionOutput = & $migrate -path "migrations" -database $dbUrl version 2>&1
-            Write-Host "Current state: $versionOutput"
-            if ($versionOutput -match "Dirty database version (\d+)") {
-              $dirtyVersion = $Matches[1]
-              Write-Host "[WARN] Dirty database at version $dirtyVersion - forcing clean state..."
-              & $migrate -path "migrations" -database $dbUrl force $dirtyVersion
-              Write-Host "[OK] Dirty flag cleared"
-            }
-          }
-
-          # Set env vars and delegate everything to db-migrate.sh
-          $env:MIGRATE_BIN = "/c/tools/migrate.exe"
-          $env:DB_HOST     = "${{ secrets.DB_HOST }}"
-          $env:DB_PORT     = "${{ secrets.DB_PORT }}"
-          $env:DB_USERNAME = "${{ secrets.DB_USERNAME }}"
-          $env:DB_NAME     = "${{ secrets.DB_NAME }}"
-          $env:DB_PASSWORD = "${{ secrets.DB_PASSWORD }}"
-          $env:PGPASSWORD  = "${{ secrets.DB_PASSWORD }}"
-          $env:DB_SSLMODE  = "disable"
-          & 'C:\Program Files\Git\bin\bash.exe' -c "./scripts/db-migrate.sh local up"
-          if ($LASTEXITCODE -eq 0) {
-            Write-Host "[OK] Migrations completed"
-          } else {
-            Write-Host "[WARN] Migrations had issues - deployment will continue"
-          }
+        env:
+          DB_HOST:     ${{ secrets.DB_HOST }}
+          DB_PORT:     ${{ secrets.DB_PORT }}
+          DB_USERNAME: ${{ secrets.DB_USERNAME }}
+          DB_NAME:     ${{ secrets.DB_NAME }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+        run: .\scripts\db-setup.ps1
 
 # =========================================================
 # DEPLOY MODULES
@@ -311,8 +247,12 @@ jobs:
           Write-Host "Pipeline Stages:"
           Write-Host "  [+] Build and Validation"
           Write-Host "  [+] Python Tests"
-          Write-Host "  [+] Database Migrations (db-migrate.sh)"
-          Write-Host "  [+] Module Deployment (third-party-modules/)"
+          Write-Host "  [+] Database Setup          (db-setup.ps1)"
+          Write-Host "       - psql install check"
+          Write-Host "       - connection validation"
+          Write-Host "       - DB / schema / app.migrations ensure"
+          Write-Host "       - migrations run"
+          Write-Host "  [+] Module Deployment       (third-party-modules/)"
           Write-Host "  [+] Project Deployment"
           Write-Host "  [+] Tag Deployment"
           Write-Host ""
@@ -321,6 +261,9 @@ jobs:
           Write-Host "Gateway: ${{ secrets.DEV_GATEWAY_URL }}/web/home"
           Write-Host "=========================================="
 
+# =========================================================
+# TROUBLESHOOTING
+# =========================================================
       - name: Troubleshooting (On Failure)
         if: failure()
         shell: powershell
@@ -332,7 +275,10 @@ jobs:
           Write-Host "Projects:"
           Get-ChildItem '.\projects' -Directory -ErrorAction SilentlyContinue | Select-Object Name
           Write-Host "Scripts:"
-          Get-ChildItem '.\scripts' -Filter "*.sh" -ErrorAction SilentlyContinue | Select-Object Name
+          Get-ChildItem '.\scripts' -Filter "*.sh"  -ErrorAction SilentlyContinue | Select-Object Name
+          Get-ChildItem '.\scripts' -Filter "*.ps1" -ErrorAction SilentlyContinue | Select-Object Name
           Write-Host "Modules:"
           Get-ChildItem '.\third-party-modules' -Filter "*.modl" -ErrorAction SilentlyContinue | Select-Object Name
+          Write-Host "DB Tools:"
+          Write-Host "  psql : $(Test-Path 'C:\tools\psql.exe')"
           Write-Host "=========================================="
