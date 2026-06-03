@@ -3,9 +3,9 @@ set -e
 
 # =============================================================================
 # deploy-project.sh
-# Deploys only changed Ignition resources using per-resource hash detection
-# Dynamically scans source directory - works for ANY project structure
-# Merge strategy - existing files on gateway untouched
+# Deploys only changed Ignition resources at LEAF level
+# Each view, query, script tracked individually
+# Add new → deployed, Existing unchanged → skipped
 # =============================================================================
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -15,7 +15,6 @@ PROJECT_SOURCE=$2
 
 if [ -z "$ENVIRONMENT_INPUT" ] || [ -z "$PROJECT_SOURCE" ]; then
   echo "Error: Missing required arguments"
-  echo "Usage: ./scripts/deploy-project.sh <environment> <project_zip_file|project_directory>"
   exit 1
 fi
 
@@ -102,16 +101,10 @@ DEPLOY_DIR="$DEPLOY_TARGET/$PROJECT_NAME"
 echo "Deploying to: $DEPLOY_DIR"
 mkdir -p "$DEPLOY_DIR"
 
-# =========================================================
-# HASH CACHE — persistent on runner machine
-# =========================================================
 CACHE_DIR="/c/actions-runner/project-state/${ENVIRONMENT}"
 mkdir -p "$CACHE_DIR" 2>/dev/null || true
 echo "DEBUG cache dir: $CACHE_DIR"
 
-# =========================================================
-# HELPER: compute hash
-# =========================================================
 compute_hash() {
   local path="$1"
   if [ -d "$path" ]; then
@@ -123,36 +116,10 @@ compute_hash() {
   fi
 }
 
-# =========================================================
-# TRACK SCANS NEEDED
-# =========================================================
 ANY_CHANGED=false
 NEEDS_CONFIG_SCAN=false
 NEEDS_PROJECTS_SCAN=false
 
-# =========================================================
-# HELPER: get scan type
-# =========================================================
-get_scan_type() {
-  local path="$1"
-  case "$path" in
-    project.json)
-      echo "both" ;;
-    com.inductiveautomation.perspective*|com.inductiveautomation.vision*)
-      echo "both" ;;
-    ignition*)
-      echo "both" ;;
-    *)
-      echo "config" ;;
-  esac
-}
-
-# =========================================================
-# HELPER: deploy one resource if changed
-# MERGE strategy — existing files on gateway untouched
-# Add/modify from repo → applied on gateway
-# Delete from repo     → stays on gateway (no issue)
-# =========================================================
 deploy_resource() {
   local resource_key="$1"
   local source_rel="$2"
@@ -173,24 +140,16 @@ deploy_resource() {
   old_hash=""
   [ -f "$hash_file" ] && old_hash=$(tr -d '\r\n[:space:]' < "$hash_file")
 
-  echo ""
-  echo "  --- $label ---"
-  echo "  New hash : ${new_hash:0:16}..."
-  echo "  Old hash : ${old_hash:0:16}${old_hash:+...}"
-
   if [ -n "$new_hash" ] && [ "$new_hash" = "$old_hash" ]; then
-    echo "  [OK] Unchanged - skipping"
+    echo "  [SKIP] $label"
     return 0
   fi
 
-  echo "  [CHANGED] Deploying $label..."
+  echo "  [DEPLOY] $label"
 
-  # MERGE — no clean, just copy new/changed files over existing
   mkdir -p "$full_dest"
   cp -rf "$full_source/." "$full_dest/"
-  echo "  [OK] $label deployed (merged - existing files untouched)"
 
-  # Save new hash
   echo "$new_hash" > "$hash_file"
 
   ANY_CHANGED=true
@@ -203,51 +162,112 @@ deploy_resource() {
   return 0
 }
 
-# =========================================================
-# DYNAMIC RESOURCE DETECTION
-# =========================================================
 echo ""
 echo "=========================================="
-echo "Resource Change Detection"
+echo "Resource Change Detection (leaf level)"
 echo "=========================================="
 echo "  Scanning: $SOURCE_DIR"
+echo ""
 
-# Scan top-level directories
-while IFS= read -r top_dir; do
-  [ -d "$top_dir" ] || continue
-  rel_path="${top_dir#$SOURCE_DIR/}"
-
-  # Skip ignition/ at top level — handled subfolder by subfolder below
-  if [ "$rel_path" = "ignition" ]; then
-    continue
+# PERSPECTIVE — each view individually
+PERSP_DIR="$SOURCE_DIR/com.inductiveautomation.perspective"
+if [ -d "$PERSP_DIR" ]; then
+  echo "  [Perspective]"
+  if [ -d "$PERSP_DIR/views" ]; then
+    while IFS= read -r view_dir; do
+      [ -d "$view_dir" ] || continue
+      rel="${view_dir#$SOURCE_DIR/}"
+      key=$(echo "$rel" | tr '/.+ -' '_' | tr '[:upper:]' '[:lower:]')
+      deploy_resource "$key" "$rel" "$rel" "projects" "  view: $(basename "$view_dir")"
+    done < <(find "$PERSP_DIR/views" -maxdepth 1 -mindepth 1 -type d | sort)
   fi
-
-  resource_key=$(echo "$rel_path" | tr '/.+-' '_' | tr '[:upper:]' '[:lower:]')
-  scan_type=$(get_scan_type "$rel_path")
-  deploy_resource "$resource_key" "$rel_path" "$rel_path" "$scan_type" "$rel_path"
-done < <(find "$SOURCE_DIR" -maxdepth 1 -mindepth 1 -type d | sort)
-
-# Scan ignition/ subfolder resources separately
-if [ -d "$SOURCE_DIR/ignition" ]; then
   while IFS= read -r sub_dir; do
     [ -d "$sub_dir" ] || continue
     sub_name=$(basename "$sub_dir")
-    rel_path="ignition/$sub_name"
-    resource_key="ignition_$(echo "$sub_name" | tr '/.+-' '_' | tr '[:upper:]' '[:lower:]')"
-    deploy_resource "$resource_key" "$rel_path" "$rel_path" "both" "ignition/$sub_name"
-  done < <(find "$SOURCE_DIR/ignition" -maxdepth 1 -mindepth 1 -type d | sort)
+    [ "$sub_name" = "views" ] && continue
+    rel="${sub_dir#$SOURCE_DIR/}"
+    key=$(echo "$rel" | tr '/.+ -' '_' | tr '[:upper:]' '[:lower:]')
+    deploy_resource "$key" "$rel" "$rel" "both" "  perspective/$sub_name"
+  done < <(find "$PERSP_DIR" -maxdepth 1 -mindepth 1 -type d | sort)
 fi
 
-# project.json
+# VISION
+if [ -d "$SOURCE_DIR/com.inductiveautomation.vision" ]; then
+  echo "  [Vision]"
+  rel="com.inductiveautomation.vision"
+  key=$(echo "$rel" | tr '/.+ -' '_' | tr '[:upper:]' '[:lower:]')
+  deploy_resource "$key" "$rel" "$rel" "both" "  vision"
+fi
+
+# WEBDEV — each endpoint individually
+WEBDEV_DIR="$SOURCE_DIR/com.inductiveautomation.webdev"
+if [ -d "$WEBDEV_DIR" ]; then
+  echo "  [WebDev]"
+  while IFS= read -r leaf; do
+    [ -d "$leaf" ] || continue
+    rel="${leaf#$SOURCE_DIR/}"
+    key=$(echo "$rel" | tr '/.+ -' '_' | tr '[:upper:]' '[:lower:]')
+    deploy_resource "$key" "$rel" "$rel" "config" "  webdev: $(basename "$leaf")"
+  done < <(find "$WEBDEV_DIR" -mindepth 1 -type d | sort)
+fi
+
+# EVENT STREAM
+if [ -d "$SOURCE_DIR/com.inductiveautomation.eventstream" ]; then
+  echo "  [Event Stream]"
+  rel="com.inductiveautomation.eventstream"
+  key=$(echo "$rel" | tr '/.+ -' '_' | tr '[:upper:]' '[:lower:]')
+  deploy_resource "$key" "$rel" "$rel" "config" "  eventstream"
+fi
+
+# REPORTING
+if [ -d "$SOURCE_DIR/com.inductiveautomation.reporting" ]; then
+  echo "  [Reporting]"
+  rel="com.inductiveautomation.reporting"
+  key=$(echo "$rel" | tr '/.+ -' '_' | tr '[:upper:]' '[:lower:]')
+  deploy_resource "$key" "$rel" "$rel" "config" "  reporting"
+fi
+
+# ALARM PIPELINES
+if [ -d "$SOURCE_DIR/com.inductiveautomation.alarm-notification" ]; then
+  echo "  [Alarm Pipelines]"
+  rel="com.inductiveautomation.alarm-notification"
+  key=$(echo "$rel" | tr '/.+ -' '_' | tr '[:upper:]' '[:lower:]')
+  deploy_resource "$key" "$rel" "$rel" "config" "  alarms"
+fi
+
+# IGNITION SUBFOLDER — leaf level for named-query, scripts etc
+IGNITION_DIR="$SOURCE_DIR/ignition"
+if [ -d "$IGNITION_DIR" ]; then
+  echo "  [Ignition resources]"
+  while IFS= read -r sub_dir; do
+    [ -d "$sub_dir" ] || continue
+    sub_name=$(basename "$sub_dir")
+    case "$sub_name" in
+      named-query|script-python|event-scripts|webdev)
+        while IFS= read -r leaf; do
+          [ -d "$leaf" ] || continue
+          rel="${leaf#$SOURCE_DIR/}"
+          key=$(echo "$rel" | tr '/.+ -' '_' | tr '[:upper:]' '[:lower:]')
+          deploy_resource "$key" "$rel" "$rel" "both" "  ignition/$sub_name/$(basename "$leaf")"
+        done < <(find "$sub_dir" -maxdepth 1 -mindepth 1 -type d | sort)
+        ;;
+      *)
+        rel="ignition/$sub_name"
+        key=$(echo "$rel" | tr '/.+ -' '_' | tr '[:upper:]' '[:lower:]')
+        deploy_resource "$key" "$rel" "$rel" "both" "  ignition/$sub_name"
+        ;;
+    esac
+  done < <(find "$IGNITION_DIR" -maxdepth 1 -mindepth 1 -type d | sort)
+fi
+
+# PROJECT JSON
 if [ -f "$SOURCE_DIR/project.json" ]; then
-  deploy_resource "project_json" "project.json" "project.json" "both" "project.json"
+  echo "  [project.json]"
+  deploy_resource "project_json" "project.json" "project.json" "both" "  project.json"
 fi
 
 if [ "$IS_ZIP" = true ]; then rm -rf "$TEMP_DIR"; fi
 
-# =========================================================
-# SUMMARY — exit early if nothing changed
-# =========================================================
 echo ""
 echo "=========================================="
 echo "Deploy Summary"
@@ -269,16 +289,10 @@ fi
 echo "  Config scan needed  : $NEEDS_CONFIG_SCAN"
 echo "  Projects scan needed: $NEEDS_PROJECTS_SCAN"
 
-# =========================================================
-# WAIT — only when changes were made
-# =========================================================
 echo ""
 echo "Waiting 15 seconds for Ignition to process files..."
 sleep 15
 
-# =========================================================
-# HEALTH CHECK
-# =========================================================
 echo ""
 echo "Verifying gateway health..."
 if ! curl -s -f "${GATEWAY_URL}/StatusPing" > /dev/null 2>&1; then
@@ -287,34 +301,25 @@ if ! curl -s -f "${GATEWAY_URL}/StatusPing" > /dev/null 2>&1; then
 fi
 echo "[OK] Gateway is healthy"
 
-# =========================================================
-# RELOAD — only when changes were made
-# =========================================================
 echo ""
 echo "Reloading Ignition resources..."
 SCAN_SUCCESS=false
 
 if [ -n "$API_KEY" ]; then
-  echo "  Trying scan API..."
-
   if [ "$NEEDS_CONFIG_SCAN" = true ]; then
     CONFIG_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
       -H "X-Ignition-API-Token: $API_KEY" \
       -X POST "${GATEWAY_URL}/data/api/v1/scan/config")
     echo "  Config scan  : HTTP $CONFIG_CODE"
   fi
-
   if [ "$NEEDS_PROJECTS_SCAN" = true ]; then
     PROJECTS_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
       -H "X-Ignition-API-Token: $API_KEY" \
       -X POST "${GATEWAY_URL}/data/api/v1/scan/projects")
     echo "  Projects scan: HTTP $PROJECTS_CODE"
   fi
-
-  # Extra wait after scans for Designer to pick up changes
   echo "  Waiting 5 more seconds for scans to complete..."
   sleep 5
-
   if [ "${CONFIG_CODE:-200}" = "200" ] && [ "${PROJECTS_CODE:-200}" = "200" ]; then
     echo "  [OK] Scans triggered successfully"
     SCAN_SUCCESS=true
@@ -323,20 +328,16 @@ if [ -n "$API_KEY" ]; then
   fi
 fi
 
-# WebDev fallback
 if [ "$SCAN_SUCCESS" = false ]; then
   if [ -n "$GATEWAY_USER" ] && [ -n "$GATEWAY_PASS" ]; then
-    echo "  Trying WebDev reload..."
     RELOAD_CODE=$(curl -s -o /tmp/webdev_response.txt -w "%{http_code}" \
       -u "${GATEWAY_USER}:${GATEWAY_PASS}" \
       -X GET \
       "${GATEWAY_URL}/system/webdev/${PROJECT_NAME}/api/reload")
     if [ "$RELOAD_CODE" = "200" ]; then
-      echo "  [OK] WebDev reload successful (HTTP 200)"
-      SCAN_SUCCESS=true
+      echo "  [OK] WebDev reload successful"
     else
-      RESPONSE_BODY=$(cat /tmp/webdev_response.txt 2>/dev/null || echo "no response")
-      echo "  [WARN] WebDev reload failed (HTTP $RELOAD_CODE): $RESPONSE_BODY"
+      echo "  [WARN] WebDev reload failed (HTTP $RELOAD_CODE)"
       echo "  [WARN] Files copied - Ignition will auto-detect changes shortly"
     fi
   else
@@ -348,7 +349,7 @@ echo ""
 echo "=========================================="
 echo "[OK] Project deploy complete!"
 echo "  Project:  $PROJECT_NAME"
-echo "  Files:    updated (changed resources only - merge strategy)"
+echo "  Files:    updated (changed resources only)"
 echo "  Location: $DEPLOY_DIR"
 echo "  Gateway:  ${GATEWAY_URL}/web/home"
 echo "=========================================="
