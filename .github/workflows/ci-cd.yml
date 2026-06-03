@@ -64,7 +64,7 @@ jobs:
 
   deploy-local:
     name: Deploy to Local
-    runs-on: self-hosted
+    runs-on: [self-hosted, windows]
     needs: [build, test-pylib]
     environment:
       name: development
