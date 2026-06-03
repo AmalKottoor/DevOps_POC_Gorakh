@@ -3,8 +3,16 @@ set -e
 
 # =============================================================================
 # deploy-project.sh
-# Deploys Ignition project files (views, named queries, scripts, etc.)
-# Tags are handled separately by deploy-tags.sh
+# Deploys only changed Ignition resources using per-resource hash detection
+#
+# Resources tracked separately:
+#   - views        (com.inductiveautomation.perspective/views)
+#   - scripts      (script-python)
+#   - named-query  (com.inductiveautomation.ignition.named-query)
+#   - webdev       (com.inductiveautomation.webdev)
+#   - reporting    (com.inductiveautomation.reporting)
+#   - alarms       (com.inductiveautomation.alarm-notification)
+#   - project.json (root config)
 # =============================================================================
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -80,7 +88,6 @@ if [ "$IS_ZIP" = true ]; then
 
   DIRECT_FILES=$(find "$TEMP_DIR" -maxdepth 1 -type f | wc -l)
   DIRECT_DIRS=$(find "$TEMP_DIR" -maxdepth 1 -mindepth 1 -type d | wc -l)
-
   if [ "$DIRECT_FILES" -eq 0 ] && [ "$DIRECT_DIRS" -eq 1 ]; then
     SINGLE_DIR=$(find "$TEMP_DIR" -maxdepth 1 -mindepth 1 -type d)
     echo "  ZIP has single root folder: $(basename "$SINGLE_DIR") - unwrapping..."
@@ -100,98 +107,187 @@ echo "=========================================="
 
 DEPLOY_DIR="$DEPLOY_TARGET/$PROJECT_NAME"
 echo "Deploying to: $DEPLOY_DIR"
+mkdir -p "$DEPLOY_DIR"
 
 # =========================================================
-# HASH CHECK — skip if nothing changed
+# HASH CACHE SETUP
 # =========================================================
-NEW_PROJECT_HASH=""
-if [ -d "$SOURCE_DIR" ]; then
-  NEW_PROJECT_HASH=$(cd "$SOURCE_DIR" && find . -type f 2>/dev/null \
-    | sort | xargs sha256sum 2>/dev/null \
-    | sha256sum | awk '{print $1}')
-fi
-
 if [ -n "$GITHUB_WORKSPACE" ]; then
   CACHE_DIR="$GITHUB_WORKSPACE/.cache/project-hashes"
 else
   CACHE_DIR="$PROJECT_ROOT/.cache/project-hashes"
 fi
 mkdir -p "$CACHE_DIR"
-PROJECT_HASH_FILE="$CACHE_DIR/${PROJECT_NAME}.hash"
-
-OLD_PROJECT_HASH=""
-[ -f "$PROJECT_HASH_FILE" ] && OLD_PROJECT_HASH=$(tr -d '\r\n[:space:]' < "$PROJECT_HASH_FILE")
-
-mkdir -p "$DEPLOY_DIR"
-
-echo ""
-echo "DEBUG new project hash: '${NEW_PROJECT_HASH:0:16}...'"
-echo "DEBUG old project hash: '${OLD_PROJECT_HASH:0:16}${OLD_PROJECT_HASH:+...}'"
-
-PROJECT_CHANGED=true
-if [ -z "$NEW_PROJECT_HASH" ]; then
-  echo "  [INFO] Could not compute hash - assuming changed"
-elif [ -z "$OLD_PROJECT_HASH" ]; then
-  echo "  [INFO] No previous hash - first-time deploy"
-elif [ "$NEW_PROJECT_HASH" != "$OLD_PROJECT_HASH" ]; then
-  echo "  [INFO] Project changed - deploying"
-else
-  echo "  [OK] Project unchanged - skipping"
-  PROJECT_CHANGED=false
-fi
 
 # =========================================================
-# COPY FILES — clean stale resources first
+# HELPER: compute hash for a directory or file
 # =========================================================
-if [ "$PROJECT_CHANGED" = true ]; then
+compute_hash() {
+  local path="$1"
+  if [ -d "$path" ]; then
+    find "$path" -type f | sort | xargs sha256sum 2>/dev/null | sha256sum | awk '{print $1}'
+  elif [ -f "$path" ]; then
+    sha256sum "$path" | awk '{print $1}'
+  else
+    echo ""
+  fi
+}
+
+# =========================================================
+# TRACK WHAT NEEDS SCANNING
+# =========================================================
+ANY_CHANGED=false
+NEEDS_CONFIG_SCAN=false
+NEEDS_PROJECTS_SCAN=false
+
+# =========================================================
+# HELPER: deploy one resource if changed
+# =========================================================
+deploy_resource() {
+  local resource_key="$1"
+  local source_rel="$2"
+  local dest_rel="$3"
+  local scan_type="$4"
+  local label="$5"
+
+  local full_source="$SOURCE_DIR/$source_rel"
+  local full_dest="$DEPLOY_DIR/$dest_rel"
+  local hash_file="$CACHE_DIR/${PROJECT_NAME}_${resource_key}.hash"
+
+  # Skip if not present in source
+  if [ ! -d "$full_source" ] && [ ! -f "$full_source" ]; then
+    echo "  [SKIP] $label — not present in source"
+    return 0
+  fi
+
+  # Compute hashes
+  local new_hash old_hash
+  new_hash=$(compute_hash "$full_source")
+  old_hash=""
+  [ -f "$hash_file" ] && old_hash=$(tr -d '\r\n[:space:]' < "$hash_file")
+
   echo ""
-  echo "Cleaning stale Ignition resource folders..."
+  echo "  --- $label ---"
+  echo "  New hash : ${new_hash:0:16}..."
+  echo "  Old hash : ${old_hash:0:16}${old_hash:+...}"
 
-  # Views
-  VIEWS_DIR="$DEPLOY_DIR/com.inductiveautomation.perspective/views"
-  if [ -d "$VIEWS_DIR" ]; then
-    rm -rf "$VIEWS_DIR" 2>/dev/null || {
-      find "$VIEWS_DIR" -type f -exec rm -f {} \; 2>/dev/null || true
-      find "$VIEWS_DIR" -mindepth 1 -type d -empty -delete 2>/dev/null || true
+  if [ -n "$new_hash" ] && [ "$new_hash" = "$old_hash" ]; then
+    echo "  [OK] Unchanged - skipping"
+    return 0
+  fi
+
+  echo "  [CHANGED] Deploying $label..."
+
+  # Clean destination
+  if [ -d "$full_dest" ]; then
+    rm -rf "$full_dest" 2>/dev/null || {
+      find "$full_dest" -type f -exec rm -f {} \; 2>/dev/null || true
+      find "$full_dest" -mindepth 1 -type d -empty -delete 2>/dev/null || true
     }
-    echo "  [OK] Old views removed"
+    echo "  [OK] Old $label removed"
   fi
 
-  # Named Queries
-  NAMED_QUERY_DIR="$DEPLOY_DIR/com.inductiveautomation.ignition.named-query"
-  if [ -d "$NAMED_QUERY_DIR" ]; then
-    rm -rf "$NAMED_QUERY_DIR"
-    echo "  [OK] Old named queries removed"
-  fi
+  # Copy
+  mkdir -p "$(dirname "$full_dest")"
+  cp -rf "$full_source" "$full_dest"
+  echo "  [OK] $label deployed"
 
-  # Scripts
-  SCRIPTS_DIR="$DEPLOY_DIR/script-python"
-  if [ -d "$SCRIPTS_DIR" ]; then
-    rm -rf "$SCRIPTS_DIR"
-    echo "  [OK] Old scripts removed"
-  fi
+  # Save hash
+  echo "$new_hash" > "$hash_file"
 
-  # WebDev
-  WEBDEV_DIR="$DEPLOY_DIR/com.inductiveautomation.webdev"
-  if [ -d "$WEBDEV_DIR" ]; then
-    rm -rf "$WEBDEV_DIR"
-    echo "  [OK] Old webdev resources removed"
-  fi
+  # Mark scans needed
+  ANY_CHANGED=true
+  case "$scan_type" in
+    config)   NEEDS_CONFIG_SCAN=true ;;
+    projects) NEEDS_PROJECTS_SCAN=true ;;
+    both)     NEEDS_CONFIG_SCAN=true; NEEDS_PROJECTS_SCAN=true ;;
+  esac
 
-  # Reporting
-  REPORTING_DIR="$DEPLOY_DIR/com.inductiveautomation.reporting"
-  if [ -d "$REPORTING_DIR" ]; then
-    rm -rf "$REPORTING_DIR"
-    echo "  [OK] Old reporting resources removed"
-  fi
+  return 0
+}
 
-  echo ""
-  echo "Copying project files..."
-  cp -rf "$SOURCE_DIR/." "$DEPLOY_DIR/"
-  echo "  [OK] Project files updated"
-fi
+# =========================================================
+# CHECK + DEPLOY EACH RESOURCE
+# =========================================================
+echo ""
+echo "=========================================="
+echo "Resource Change Detection"
+echo "=========================================="
+
+deploy_resource \
+  "views" \
+  "com.inductiveautomation.perspective/views" \
+  "com.inductiveautomation.perspective/views" \
+  "projects" \
+  "Views"
+
+deploy_resource \
+  "scripts" \
+  "script-python" \
+  "script-python" \
+  "config" \
+  "Scripts"
+
+deploy_resource \
+  "named_query" \
+  "com.inductiveautomation.ignition.named-query" \
+  "com.inductiveautomation.ignition.named-query" \
+  "config" \
+  "Named Queries"
+
+deploy_resource \
+  "webdev" \
+  "com.inductiveautomation.webdev" \
+  "com.inductiveautomation.webdev" \
+  "config" \
+  "WebDev"
+
+deploy_resource \
+  "reporting" \
+  "com.inductiveautomation.reporting" \
+  "com.inductiveautomation.reporting" \
+  "config" \
+  "Reporting"
+
+deploy_resource \
+  "alarms" \
+  "com.inductiveautomation.alarm-notification" \
+  "com.inductiveautomation.alarm-notification" \
+  "config" \
+  "Alarm Pipelines"
+
+deploy_resource \
+  "project_json" \
+  "project.json" \
+  "project.json" \
+  "both" \
+  "project.json"
 
 if [ "$IS_ZIP" = true ]; then rm -rf "$TEMP_DIR"; fi
+
+# =========================================================
+# NOTHING CHANGED — exit early
+# =========================================================
+echo ""
+echo "=========================================="
+echo "Deploy Summary"
+echo "=========================================="
+
+if [ "$ANY_CHANGED" = false ]; then
+  echo "  [OK] All resources unchanged - skipping gateway reload"
+  echo ""
+  echo "=========================================="
+  echo "[OK] Project deploy complete!"
+  echo "  Project:  $PROJECT_NAME"
+  echo "  Files:    unchanged (all skipped)"
+  echo "  Location: $DEPLOY_DIR"
+  echo "  Gateway:  ${GATEWAY_URL}/web/home"
+  echo "=========================================="
+  exit 0
+fi
+
+echo "  Config scan needed  : $NEEDS_CONFIG_SCAN"
+echo "  Projects scan needed: $NEEDS_PROJECTS_SCAN"
 
 # =========================================================
 # WAIT + HEALTH CHECK
@@ -209,69 +305,59 @@ fi
 echo "[OK] Gateway is healthy"
 
 # =========================================================
-# RELOAD — config + projects scan
+# RELOAD — only scans needed
 # =========================================================
 echo ""
-echo "Reloading project resources..."
+echo "Reloading changed resources..."
 
-if [ "$PROJECT_CHANGED" = true ]; then
-  SCAN_SUCCESS=false
+SCAN_SUCCESS=false
 
-  if [ -n "$API_KEY" ]; then
-    # Config scan — picks up named queries, scripts, tags, webdev
+if [ -n "$API_KEY" ]; then
+  if [ "$NEEDS_CONFIG_SCAN" = true ]; then
     CONFIG_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
       -H "X-Ignition-API-Token: $API_KEY" \
       -X POST "${GATEWAY_URL}/data/api/v1/scan/config")
     [ "$CONFIG_CODE" = "200" ] \
       && echo "  [OK] Config scan triggered (HTTP 200)" \
       || echo "  [WARN] Config scan: HTTP $CONFIG_CODE"
+  fi
 
-    # Projects scan — picks up views, project resources
+  if [ "$NEEDS_PROJECTS_SCAN" = true ]; then
     PROJECTS_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
       -H "X-Ignition-API-Token: $API_KEY" \
       -X POST "${GATEWAY_URL}/data/api/v1/scan/projects")
     [ "$PROJECTS_CODE" = "200" ] \
       && echo "  [OK] Projects scan triggered (HTTP 200)" \
       || echo "  [WARN] Projects scan: HTTP $PROJECTS_CODE"
-
-    [ "$CONFIG_CODE" = "200" ] && [ "$PROJECTS_CODE" = "200" ] && SCAN_SUCCESS=true
   fi
 
-  # WebDev fallback
-  if [ "$SCAN_SUCCESS" = false ]; then
-    if [ -n "$GATEWAY_USER" ] && [ -n "$GATEWAY_PASS" ]; then
-      echo "  Trying WebDev fallback reload..."
-      RELOAD_CODE=$(curl -s -o /tmp/webdev_response.txt -w "%{http_code}" \
-        -u "${GATEWAY_USER}:${GATEWAY_PASS}" \
-        -X GET \
-        "${GATEWAY_URL}/system/webdev/${PROJECT_NAME}/api/reload")
-      if [ "$RELOAD_CODE" = "200" ]; then
-        echo "  [OK] WebDev reload successful (HTTP 200)"
-      else
-        echo "  [WARN] WebDev reload failed (HTTP $RELOAD_CODE)"
-        echo "  [WARN] Files copied - Ignition will auto-detect changes shortly"
-      fi
-    else
-      echo "  [WARN] No API key or credentials - skipping scan"
-      echo "  [WARN] Files copied - Ignition will auto-detect changes shortly"
-    fi
-  fi
-
-else
-  echo "  [SKIP] No changes - skipping scan"
+  [ "${CONFIG_CODE:-200}" = "200" ] && [ "${PROJECTS_CODE:-200}" = "200" ] && SCAN_SUCCESS=true
 fi
 
-# =========================================================
-# SAVE HASH
-# =========================================================
-[ "$PROJECT_CHANGED" = true ] && [ -n "$NEW_PROJECT_HASH" ] && \
-  echo "$NEW_PROJECT_HASH" > "$PROJECT_HASH_FILE"
+# WebDev fallback
+if [ "$SCAN_SUCCESS" = false ]; then
+  if [ -n "$GATEWAY_USER" ] && [ -n "$GATEWAY_PASS" ]; then
+    echo "  Trying WebDev fallback reload..."
+    RELOAD_CODE=$(curl -s -o /tmp/webdev_response.txt -w "%{http_code}" \
+      -u "${GATEWAY_USER}:${GATEWAY_PASS}" \
+      -X GET \
+      "${GATEWAY_URL}/system/webdev/${PROJECT_NAME}/api/reload")
+    if [ "$RELOAD_CODE" = "200" ]; then
+      echo "  [OK] WebDev reload successful (HTTP 200)"
+    else
+      echo "  [WARN] WebDev reload failed (HTTP $RELOAD_CODE)"
+      echo "  [WARN] Files copied - Ignition will auto-detect changes shortly"
+    fi
+  else
+    echo "  [WARN] No credentials - files copied, Ignition will auto-detect"
+  fi
+fi
 
 echo ""
 echo "=========================================="
 echo "[OK] Project deploy complete!"
 echo "  Project:  $PROJECT_NAME"
-echo "  Files:    $([ "$PROJECT_CHANGED" = true ] && echo "updated" || echo "unchanged (skipped)")"
+echo "  Files:    updated (changed resources only)"
 echo "  Location: $DEPLOY_DIR"
 echo "  Gateway:  ${GATEWAY_URL}/web/home"
 echo "=========================================="
