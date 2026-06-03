@@ -217,6 +217,12 @@ echo "  Scanning: $SOURCE_DIR"
 while IFS= read -r top_dir; do
   [ -d "$top_dir" ] || continue
   rel_path="${top_dir#$SOURCE_DIR/}"
+
+  # Skip ignition/ at top level — handled subfolder by subfolder below
+  if [ "$rel_path" = "ignition" ]; then
+    continue
+  fi
+
   resource_key=$(echo "$rel_path" | tr '/.+-' '_' | tr '[:upper:]' '[:lower:]')
   scan_type=$(get_scan_type "$rel_path")
   deploy_resource "$resource_key" "$rel_path" "$rel_path" "$scan_type" "$rel_path"
