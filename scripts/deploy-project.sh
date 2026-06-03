@@ -4,15 +4,7 @@ set -e
 # =============================================================================
 # deploy-project.sh
 # Deploys only changed Ignition resources using per-resource hash detection
-#
-# Resources tracked separately:
-#   - views        (com.inductiveautomation.perspective/views)
-#   - scripts      (script-python)
-#   - named-query  (com.inductiveautomation.ignition.named-query)
-#   - webdev       (com.inductiveautomation.webdev)
-#   - reporting    (com.inductiveautomation.reporting)
-#   - alarms       (com.inductiveautomation.alarm-notification)
-#   - project.json (root config)
+# Dynamically scans source directory - works for ANY project structure
 # =============================================================================
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -111,14 +103,13 @@ mkdir -p "$DEPLOY_DIR"
 
 # =========================================================
 # HASH CACHE — persistent on runner machine
-# Stored outside GITHUB_WORKSPACE which changes every run
 # =========================================================
 CACHE_DIR="/c/actions-runner/project-state/${ENVIRONMENT}"
 mkdir -p "$CACHE_DIR" 2>/dev/null || true
 echo "DEBUG cache dir: $CACHE_DIR"
 
 # =========================================================
-# HELPER: compute hash for a directory or file
+# HELPER: compute hash
 # =========================================================
 compute_hash() {
   local path="$1"
@@ -132,11 +123,26 @@ compute_hash() {
 }
 
 # =========================================================
-# TRACK WHAT NEEDS SCANNING
+# TRACK SCANS NEEDED
 # =========================================================
 ANY_CHANGED=false
 NEEDS_CONFIG_SCAN=false
 NEEDS_PROJECTS_SCAN=false
+
+# =========================================================
+# HELPER: get scan type based on resource path
+# =========================================================
+get_scan_type() {
+  local path="$1"
+  case "$path" in
+    project.json)
+      echo "both" ;;
+    com.inductiveautomation.perspective*|com.inductiveautomation.vision*)
+      echo "both" ;;
+    *)
+      echo "config" ;;
+  esac
+}
 
 # =========================================================
 # HELPER: deploy one resource if changed
@@ -152,13 +158,10 @@ deploy_resource() {
   local full_dest="$DEPLOY_DIR/$dest_rel"
   local hash_file="$CACHE_DIR/${PROJECT_NAME}_${resource_key}.hash"
 
-  # Skip if not present in source
   if [ ! -d "$full_source" ] && [ ! -f "$full_source" ]; then
-    echo "  [SKIP] $label — not present in source"
     return 0
   fi
 
-  # Compute hashes
   local new_hash old_hash
   new_hash=$(compute_hash "$full_source")
   old_hash=""
@@ -176,7 +179,6 @@ deploy_resource() {
 
   echo "  [CHANGED] Deploying $label..."
 
-  # Clean destination
   if [ -d "$full_dest" ]; then
     rm -rf "$full_dest" 2>/dev/null || {
       find "$full_dest" -type f -exec rm -f {} \; 2>/dev/null || true
@@ -185,15 +187,12 @@ deploy_resource() {
     echo "  [OK] Old $label removed"
   fi
 
-  # Copy
   mkdir -p "$(dirname "$full_dest")"
   cp -rf "$full_source" "$full_dest"
   echo "  [OK] $label deployed"
 
-  # Save hash
   echo "$new_hash" > "$hash_file"
 
-  # Mark scans needed
   ANY_CHANGED=true
   case "$scan_type" in
     config)   NEEDS_CONFIG_SCAN=true ;;
@@ -205,66 +204,44 @@ deploy_resource() {
 }
 
 # =========================================================
-# CHECK + DEPLOY EACH RESOURCE
+# DYNAMIC RESOURCE DETECTION
+# Scans source directory - works for ANY project structure
 # =========================================================
 echo ""
 echo "=========================================="
 echo "Resource Change Detection"
 echo "=========================================="
+echo "  Scanning: $SOURCE_DIR"
 
-deploy_resource \
-  "views" \
-  "com.inductiveautomation.perspective/views" \
-  "com.inductiveautomation.perspective/views" \
-  "projects" \
-  "Views"
+# Scan top-level directories
+while IFS= read -r top_dir; do
+  [ -d "$top_dir" ] || continue
+  rel_path="${top_dir#$SOURCE_DIR/}"
+  resource_key=$(echo "$rel_path" | tr '/.+-' '_' | tr '[:upper:]' '[:lower:]')
+  scan_type=$(get_scan_type "$rel_path")
+  deploy_resource "$resource_key" "$rel_path" "$rel_path" "$scan_type" "$rel_path"
+done < <(find "$SOURCE_DIR" -maxdepth 1 -mindepth 1 -type d | sort)
 
-deploy_resource \
-  "scripts" \
-  "script-python" \
-  "script-python" \
-  "config" \
-  "Scripts"
+# Scan ignition/ subfolder resources separately
+if [ -d "$SOURCE_DIR/ignition" ]; then
+  while IFS= read -r sub_dir; do
+    [ -d "$sub_dir" ] || continue
+    sub_name=$(basename "$sub_dir")
+    rel_path="ignition/$sub_name"
+    resource_key="ignition_$(echo "$sub_name" | tr '/.+-' '_' | tr '[:upper:]' '[:lower:]')"
+    deploy_resource "$resource_key" "$rel_path" "$rel_path" "config" "ignition/$sub_name"
+  done < <(find "$SOURCE_DIR/ignition" -maxdepth 1 -mindepth 1 -type d | sort)
+fi
 
-deploy_resource \
-  "named_query" \
-  "com.inductiveautomation.ignition.named-query" \
-  "com.inductiveautomation.ignition.named-query" \
-  "config" \
-  "Named Queries"
-
-deploy_resource \
-  "webdev" \
-  "com.inductiveautomation.webdev" \
-  "com.inductiveautomation.webdev" \
-  "config" \
-  "WebDev"
-
-deploy_resource \
-  "reporting" \
-  "com.inductiveautomation.reporting" \
-  "com.inductiveautomation.reporting" \
-  "config" \
-  "Reporting"
-
-deploy_resource \
-  "alarms" \
-  "com.inductiveautomation.alarm-notification" \
-  "com.inductiveautomation.alarm-notification" \
-  "config" \
-  "Alarm Pipelines"
-
-deploy_resource \
-  "project_json" \
-  "project.json" \
-  "project.json" \
-  "both" \
-  "project.json"
+# project.json
+if [ -f "$SOURCE_DIR/project.json" ]; then
+  deploy_resource "project_json" "project.json" "project.json" "both" "project.json"
+fi
 
 if [ "$IS_ZIP" = true ]; then rm -rf "$TEMP_DIR"; fi
 
 # =========================================================
-# NOTHING CHANGED — exit early
+# SUMMARY
 # =========================================================
 echo ""
 echo "=========================================="
@@ -287,9 +264,6 @@ fi
 echo "  Config scan needed  : $NEEDS_CONFIG_SCAN"
 echo "  Projects scan needed: $NEEDS_PROJECTS_SCAN"
 
-# =========================================================
-# WAIT + HEALTH CHECK
-# =========================================================
 echo ""
 echo "Waiting 15 seconds for Ignition to process files..."
 sleep 15
@@ -302,9 +276,6 @@ if ! curl -s -f "${GATEWAY_URL}/StatusPing" > /dev/null 2>&1; then
 fi
 echo "[OK] Gateway is healthy"
 
-# =========================================================
-# RELOAD — only scans needed
-# =========================================================
 echo ""
 echo "Reloading changed resources..."
 
@@ -332,7 +303,6 @@ if [ -n "$API_KEY" ]; then
   [ "${CONFIG_CODE:-200}" = "200" ] && [ "${PROJECTS_CODE:-200}" = "200" ] && SCAN_SUCCESS=true
 fi
 
-# WebDev fallback
 if [ "$SCAN_SUCCESS" = false ]; then
   if [ -n "$GATEWAY_USER" ] && [ -n "$GATEWAY_PASS" ]; then
     echo "  Trying WebDev fallback reload..."
