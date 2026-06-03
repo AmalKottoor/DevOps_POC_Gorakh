@@ -110,14 +110,12 @@ echo "Deploying to: $DEPLOY_DIR"
 mkdir -p "$DEPLOY_DIR"
 
 # =========================================================
-# HASH CACHE SETUP
+# HASH CACHE — persistent on runner machine
+# Stored outside GITHUB_WORKSPACE which changes every run
 # =========================================================
-if [ -n "$GITHUB_WORKSPACE" ]; then
-  CACHE_DIR="$GITHUB_WORKSPACE/.cache/project-hashes"
-else
-  CACHE_DIR="$PROJECT_ROOT/.cache/project-hashes"
-fi
-mkdir -p "$CACHE_DIR"
+CACHE_DIR="/c/actions-runner/project-state/${ENVIRONMENT}"
+mkdir -p "$CACHE_DIR" 2>/dev/null || true
+echo "DEBUG cache dir: $CACHE_DIR"
 
 # =========================================================
 # HELPER: compute hash for a directory or file
