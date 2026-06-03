@@ -5,6 +5,7 @@ set -e
 # deploy-project.sh
 # Deploys only changed Ignition resources using per-resource hash detection
 # Dynamically scans source directory - works for ANY project structure
+# Merge strategy - existing files on gateway untouched
 # =============================================================================
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -130,7 +131,7 @@ NEEDS_CONFIG_SCAN=false
 NEEDS_PROJECTS_SCAN=false
 
 # =========================================================
-# HELPER: get scan type based on resource path
+# HELPER: get scan type
 # =========================================================
 get_scan_type() {
   local path="$1"
@@ -139,6 +140,8 @@ get_scan_type() {
       echo "both" ;;
     com.inductiveautomation.perspective*|com.inductiveautomation.vision*)
       echo "both" ;;
+    ignition*)
+      echo "both" ;;
     *)
       echo "config" ;;
   esac
@@ -146,6 +149,9 @@ get_scan_type() {
 
 # =========================================================
 # HELPER: deploy one resource if changed
+# MERGE strategy — existing files on gateway untouched
+# Add/modify from repo → applied on gateway
+# Delete from repo     → stays on gateway (no issue)
 # =========================================================
 deploy_resource() {
   local resource_key="$1"
@@ -179,18 +185,12 @@ deploy_resource() {
 
   echo "  [CHANGED] Deploying $label..."
 
-  if [ -d "$full_dest" ]; then
-    rm -rf "$full_dest" 2>/dev/null || {
-      find "$full_dest" -type f -exec rm -f {} \; 2>/dev/null || true
-      find "$full_dest" -mindepth 1 -type d -empty -delete 2>/dev/null || true
-    }
-    echo "  [OK] Old $label removed"
-  fi
+  # MERGE — no clean, just copy new/changed files over existing
+  mkdir -p "$full_dest"
+  cp -rf "$full_source/." "$full_dest/"
+  echo "  [OK] $label deployed (merged - existing files untouched)"
 
-  mkdir -p "$(dirname "$full_dest")"
-  cp -rf "$full_source" "$full_dest"
-  echo "  [OK] $label deployed"
-
+  # Save new hash
   echo "$new_hash" > "$hash_file"
 
   ANY_CHANGED=true
@@ -205,7 +205,6 @@ deploy_resource() {
 
 # =========================================================
 # DYNAMIC RESOURCE DETECTION
-# Scans source directory - works for ANY project structure
 # =========================================================
 echo ""
 echo "=========================================="
@@ -235,7 +234,7 @@ if [ -d "$SOURCE_DIR/ignition" ]; then
     sub_name=$(basename "$sub_dir")
     rel_path="ignition/$sub_name"
     resource_key="ignition_$(echo "$sub_name" | tr '/.+-' '_' | tr '[:upper:]' '[:lower:]')"
-    deploy_resource "$resource_key" "$rel_path" "$rel_path" "config" "ignition/$sub_name"
+    deploy_resource "$resource_key" "$rel_path" "$rel_path" "both" "ignition/$sub_name"
   done < <(find "$SOURCE_DIR/ignition" -maxdepth 1 -mindepth 1 -type d | sort)
 fi
 
@@ -247,7 +246,7 @@ fi
 if [ "$IS_ZIP" = true ]; then rm -rf "$TEMP_DIR"; fi
 
 # =========================================================
-# SUMMARY
+# SUMMARY — exit early if nothing changed
 # =========================================================
 echo ""
 echo "=========================================="
@@ -255,7 +254,7 @@ echo "Deploy Summary"
 echo "=========================================="
 
 if [ "$ANY_CHANGED" = false ]; then
-  echo "  [OK] All resources unchanged - skipping gateway reload"
+  echo "  [OK] All resources unchanged - skipping reload"
   echo ""
   echo "=========================================="
   echo "[OK] Project deploy complete!"
@@ -270,10 +269,16 @@ fi
 echo "  Config scan needed  : $NEEDS_CONFIG_SCAN"
 echo "  Projects scan needed: $NEEDS_PROJECTS_SCAN"
 
+# =========================================================
+# WAIT — only when changes were made
+# =========================================================
 echo ""
 echo "Waiting 15 seconds for Ignition to process files..."
 sleep 15
 
+# =========================================================
+# HEALTH CHECK
+# =========================================================
 echo ""
 echo "Verifying gateway health..."
 if ! curl -s -f "${GATEWAY_URL}/StatusPing" > /dev/null 2>&1; then
@@ -282,48 +287,60 @@ if ! curl -s -f "${GATEWAY_URL}/StatusPing" > /dev/null 2>&1; then
 fi
 echo "[OK] Gateway is healthy"
 
+# =========================================================
+# RELOAD — only when changes were made
+# =========================================================
 echo ""
-echo "Reloading changed resources..."
-
+echo "Reloading Ignition resources..."
 SCAN_SUCCESS=false
 
 if [ -n "$API_KEY" ]; then
+  echo "  Trying scan API..."
+
   if [ "$NEEDS_CONFIG_SCAN" = true ]; then
     CONFIG_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
       -H "X-Ignition-API-Token: $API_KEY" \
       -X POST "${GATEWAY_URL}/data/api/v1/scan/config")
-    [ "$CONFIG_CODE" = "200" ] \
-      && echo "  [OK] Config scan triggered (HTTP 200)" \
-      || echo "  [WARN] Config scan: HTTP $CONFIG_CODE"
+    echo "  Config scan  : HTTP $CONFIG_CODE"
   fi
 
   if [ "$NEEDS_PROJECTS_SCAN" = true ]; then
     PROJECTS_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
       -H "X-Ignition-API-Token: $API_KEY" \
       -X POST "${GATEWAY_URL}/data/api/v1/scan/projects")
-    [ "$PROJECTS_CODE" = "200" ] \
-      && echo "  [OK] Projects scan triggered (HTTP 200)" \
-      || echo "  [WARN] Projects scan: HTTP $PROJECTS_CODE"
+    echo "  Projects scan: HTTP $PROJECTS_CODE"
   fi
 
-  [ "${CONFIG_CODE:-200}" = "200" ] && [ "${PROJECTS_CODE:-200}" = "200" ] && SCAN_SUCCESS=true
+  # Extra wait after scans for Designer to pick up changes
+  echo "  Waiting 5 more seconds for scans to complete..."
+  sleep 5
+
+  if [ "${CONFIG_CODE:-200}" = "200" ] && [ "${PROJECTS_CODE:-200}" = "200" ]; then
+    echo "  [OK] Scans triggered successfully"
+    SCAN_SUCCESS=true
+  else
+    echo "  [WARN] Scan failed - trying WebDev fallback..."
+  fi
 fi
 
+# WebDev fallback
 if [ "$SCAN_SUCCESS" = false ]; then
   if [ -n "$GATEWAY_USER" ] && [ -n "$GATEWAY_PASS" ]; then
-    echo "  Trying WebDev fallback reload..."
+    echo "  Trying WebDev reload..."
     RELOAD_CODE=$(curl -s -o /tmp/webdev_response.txt -w "%{http_code}" \
       -u "${GATEWAY_USER}:${GATEWAY_PASS}" \
       -X GET \
       "${GATEWAY_URL}/system/webdev/${PROJECT_NAME}/api/reload")
     if [ "$RELOAD_CODE" = "200" ]; then
       echo "  [OK] WebDev reload successful (HTTP 200)"
+      SCAN_SUCCESS=true
     else
-      echo "  [WARN] WebDev reload failed (HTTP $RELOAD_CODE)"
+      RESPONSE_BODY=$(cat /tmp/webdev_response.txt 2>/dev/null || echo "no response")
+      echo "  [WARN] WebDev reload failed (HTTP $RELOAD_CODE): $RESPONSE_BODY"
       echo "  [WARN] Files copied - Ignition will auto-detect changes shortly"
     fi
   else
-    echo "  [WARN] No credentials - files copied, Ignition will auto-detect"
+    echo "  [WARN] No credentials - Ignition will auto-detect changes shortly"
   fi
 fi
 
@@ -331,7 +348,7 @@ echo ""
 echo "=========================================="
 echo "[OK] Project deploy complete!"
 echo "  Project:  $PROJECT_NAME"
-echo "  Files:    updated (changed resources only)"
+echo "  Files:    updated (changed resources only - merge strategy)"
 echo "  Location: $DEPLOY_DIR"
 echo "  Gateway:  ${GATEWAY_URL}/web/home"
 echo "=========================================="
