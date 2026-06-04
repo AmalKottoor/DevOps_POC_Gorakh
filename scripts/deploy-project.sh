@@ -6,6 +6,7 @@ set -e
 # Universal leaf-level deployment for ANY Ignition project structure
 # Every individual resource tracked separately
 # Add/modify → deployed, Unchanged → skipped, Delete → stays on gateway
+# NOTE: ignition/tags skipped — handled by deploy-tags.sh via API
 # =============================================================================
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -146,11 +147,9 @@ deploy_resource() {
   echo "  [DEPLOY] $label"
 
   if [ -f "$source_path" ]; then
-    # File — copy directly
     mkdir -p "$(dirname "$dest_path")"
     cp -f "$source_path" "$dest_path"
   else
-    # Directory — merge copy
     mkdir -p "$dest_path"
     cp -rf "$source_path/." "$dest_path/"
   fi
@@ -251,7 +250,9 @@ while IFS= read -r module_dir; do
 
 done < <(find "$SOURCE_DIR" -maxdepth 1 -mindepth 1 -type d | sort)
 
+# =========================================================
 # ignition/ subfolder resources
+# =========================================================
 IGNITION_DIR="$SOURCE_DIR/ignition"
 if [ -d "$IGNITION_DIR" ]; then
   echo "  [ignition/]"
@@ -260,6 +261,16 @@ if [ -d "$IGNITION_DIR" ]; then
     [ -d "$sub_dir" ] || continue
     sub_name=$(basename "$sub_dir")
     sub_rel="ignition/$sub_name"
+
+    # =========================================================
+    # SKIP ignition/tags — handled by deploy-tags.sh via API
+    # Copying tags folder causes scan/config to overwrite
+    # API-imported tags with project file tags
+    # =========================================================
+    if [ "$sub_name" = "tags" ]; then
+      echo "  [SKIP] ignition/tags — handled by deploy-tags.sh"
+      continue
+    fi
 
     if is_leaf_folder "$sub_name"; then
       while IFS= read -r leaf_dir; do
