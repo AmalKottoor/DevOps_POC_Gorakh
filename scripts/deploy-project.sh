@@ -145,8 +145,15 @@ deploy_resource() {
 
   echo "  [DEPLOY] $label"
 
-  mkdir -p "$dest_path"
-  cp -rf "$source_path/." "$dest_path/"
+  if [ -f "$source_path" ]; then
+    # File — copy directly
+    mkdir -p "$(dirname "$dest_path")"
+    cp -f "$source_path" "$dest_path"
+  else
+    # Directory — merge copy
+    mkdir -p "$dest_path"
+    cp -rf "$source_path/." "$dest_path/"
+  fi
 
   echo "$new_hash" > "$hash_file"
 
@@ -186,9 +193,6 @@ get_scan_type() {
   esac
 }
 
-# =========================================================
-# SCAN AND DEPLOY
-# =========================================================
 echo ""
 echo "=========================================="
 echo "Resource Change Detection (leaf level)"
@@ -222,7 +226,6 @@ while IFS= read -r module_dir; do
     scan_type=$(get_scan_type "$sub_rel")
 
     if is_leaf_folder "$sub_name"; then
-      # Each immediate subfolder individually
       while IFS= read -r leaf_dir; do
         [ -d "$leaf_dir" ] || continue
         leaf_rel="${leaf_dir#$SOURCE_DIR/}"
@@ -235,7 +238,6 @@ while IFS= read -r module_dir; do
           "$leaf_rel"
       done < <(find "$sub_dir" -maxdepth 1 -mindepth 1 -type d | sort)
     else
-      # Whole folder as one unit
       key=$(echo "${PROJECT_NAME}_${sub_rel}" | tr '/.+ -' '_' | tr '[:upper:]' '[:lower:]')
       deploy_resource \
         "$key" \
