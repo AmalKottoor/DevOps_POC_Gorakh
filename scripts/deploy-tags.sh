@@ -5,12 +5,12 @@
 # FLOW:
 #   STEP 1 — UDT definitions import first (_types_)
 #   STEP 2 — Export tags from gateway
-#             Gateway empty  → import ALL (first deployment)
-#             Gateway has tags → import only NEW tags not on gateway
+#             For each tag in tags.json:
+#               Tag exists on gateway → SKIP
+#               Tag not on gateway   → import only that tag
 
 set -e
 
-# Direct path to python3
 PYTHON3="/c/tools/python/python.exe"
 if [ ! -f "$PYTHON3" ]; then
   PYTHON3=""
@@ -112,18 +112,13 @@ echo ""
 TEMP_DIR=$(mktemp -d)
 trap "rm -rf $TEMP_DIR" EXIT
 UDT_TYPES_FILE="$TEMP_DIR/udt-types.json"
-NEW_TAGS_FILE="$TEMP_DIR/new-tags.json"
+SINGLE_TAG_FILE="$TEMP_DIR/single-tag.json"
 GATEWAY_EXPORT_FILE="$TEMP_DIR/gateway-export.json"
 
 do_import() {
   local label="$1"
   local file="$2"
   local provider="$3"
-  echo "  Endpoint : ${GATEWAY_URL}/data/api/v1/tags/import"
-  echo "  Provider : $provider"
-  echo "  Policy   : MergeOverwrite"
-  echo "  File     : $file"
-  echo ""
   RESP=$(curl -s -w "\n%{http_code}" \
     -X POST "${GATEWAY_URL}/data/api/v1/tags/import?provider=${provider}&type=json&collisionPolicy=MergeOverwrite" \
     -H "X-Ignition-API-Token: $API_KEY" \
@@ -131,24 +126,17 @@ do_import() {
     --data-binary "@${file}")
   RESP_BODY=$(echo "$RESP" | head -n -1)
   RESP_CODE=$(echo "$RESP" | tail -n 1)
-  echo "  HTTP Status  : $RESP_CODE"
-  echo "  Response     : $RESP_BODY"
-  echo ""
   if [ "$RESP_CODE" != "200" ]; then
-    echo "FAIL: $label (HTTP $RESP_CODE)"
+    echo "    FAIL: $label (HTTP $RESP_CODE)"
     return 1
   fi
   S_COUNT=$(echo "$RESP_BODY" | grep -o '"successCount":[0-9]*' | cut -d':' -f2)
   F_COUNT=$(echo "$RESP_BODY" | grep -o '"failureCount":[0-9]*' | cut -d':' -f2)
-  FAILURES=$(echo "$RESP_BODY" | grep -o '"failures":\[[^]]*\]')
-  echo "  successCount : ${S_COUNT:-unknown}"
-  echo "  failureCount : ${F_COUNT:-0}"
   if [ "${F_COUNT:-0}" -gt 0 ]; then
-    echo "  failures : $FAILURES"
-    echo "FAIL: $label had failures"
+    echo "    FAIL: $label had failures"
     return 1
   fi
-  echo "OK: $label complete"
+  echo "    OK: imported (successCount: ${S_COUNT:-0})"
   return 0
 }
 
@@ -191,16 +179,35 @@ else
 fi
 
 # =========================================================
-# STEP 2 - EXPORT + DIFF + SMART IMPORT
+# STEP 2 - TAG BY TAG IMPORT
 #
-# Export current tags from gateway
-# If gateway empty  → import ALL (first deployment)
-# If gateway has tags → import ONLY new tags not on gateway
+# Export all tags from gateway
+# For each tag in tags.json:
+#   Tag name exists on gateway → SKIP
+#   Tag name not on gateway   → import only that tag
 # =========================================================
 echo ""
 echo "=========================================="
-echo "STEP 2 - Smart Tag Import (Export + Diff)"
+echo "STEP 2 - Tag by Tag Import"
 echo "=========================================="
+
+if [ -z "$PYTHON3" ]; then
+  echo "  [WARN] python3 not found - doing full MergeOverwrite import"
+  RESP=$(curl -s -w "\n%{http_code}" \
+    -X POST "${GATEWAY_URL}/data/api/v1/tags/import?provider=${TAGS_PROVIDER}&type=json&collisionPolicy=MergeOverwrite" \
+    -H "X-Ignition-API-Token: $API_KEY" \
+    -H "Content-Type: application/json" \
+    --data-binary "@${TAGS_FILE}")
+  RESP_BODY=$(echo "$RESP" | head -n -1)
+  RESP_CODE=$(echo "$RESP" | tail -n 1)
+  echo "  HTTP Status : $RESP_CODE"
+  echo "  Response    : $RESP_BODY"
+  echo ""
+  echo "=========================================="
+  echo "Tag deployment completed for $PROJECT_NAME"
+  echo "=========================================="
+  exit 0
+fi
 
 echo "  Exporting existing tags from gateway..."
 EXPORT_RESP=$(curl -s -w "\n%{http_code}" \
@@ -214,9 +221,16 @@ echo "  Export HTTP : $EXPORT_CODE"
 echo ""
 
 if [ "$EXPORT_CODE" != "200" ]; then
-  echo "  [WARN] Export failed - falling back to full MergeOverwrite import"
-  echo ""
-  do_import "Full Tag Import (fallback)" "$TAGS_FILE" "$TAGS_PROVIDER"
+  echo "  [WARN] Export failed - doing full MergeOverwrite import"
+  RESP=$(curl -s -w "\n%{http_code}" \
+    -X POST "${GATEWAY_URL}/data/api/v1/tags/import?provider=${TAGS_PROVIDER}&type=json&collisionPolicy=MergeOverwrite" \
+    -H "X-Ignition-API-Token: $API_KEY" \
+    -H "Content-Type: application/json" \
+    --data-binary "@${TAGS_FILE}")
+  RESP_BODY=$(echo "$RESP" | head -n -1)
+  RESP_CODE=$(echo "$RESP" | tail -n 1)
+  echo "  HTTP Status : $RESP_CODE"
+  echo "  Response    : $RESP_BODY"
   echo ""
   echo "=========================================="
   echo "Tag deployment completed for $PROJECT_NAME"
@@ -226,20 +240,9 @@ fi
 
 echo "$EXPORT_BODY" > "$GATEWAY_EXPORT_FILE"
 
-if [ -z "$PYTHON3" ]; then
-  echo "  [WARN] python3 not found - doing full MergeOverwrite import"
-  echo ""
-  do_import "Full Tag Import (no python3)" "$TAGS_FILE" "$TAGS_PROVIDER"
-  echo ""
-  echo "=========================================="
-  echo "Tag deployment completed for $PROJECT_NAME"
-  echo "=========================================="
-  exit 0
-fi
-
-# Diff using python3
-DIFF_OUT=$("$PYTHON3" - "$TAGS_FILE" "$GATEWAY_EXPORT_FILE" "$NEW_TAGS_FILE" 2>&1 << 'PYEOF'
-import json, sys
+# Process tag by tag
+"$PYTHON3" - "$TAGS_FILE" "$GATEWAY_EXPORT_FILE" "$TEMP_DIR" << 'PYEOF'
+import json, sys, os
 
 def get_all_names(tags, prefix=""):
     out = set()
@@ -258,61 +261,101 @@ with open(sys.argv[1]) as f:
 with open(sys.argv[2]) as f:
     gateway_root = json.load(f)
 
-gateway_tags = gateway_root.get("tags", [])
+gateway_tags  = gateway_root.get("tags", [])
 gateway_names = get_all_names(gateway_tags)
-repo_tags = repo_root.get("tags", [])
+repo_tags     = repo_root.get("tags", [])
+tag_type      = repo_root.get("tagType", "Folder")
 
-# Check if gateway is empty (exclude _types_)
-non_type_gateway = [t for t in gateway_tags if t.get("name") != "_types_"]
+temp_dir = sys.argv[3]
 
-if len(non_type_gateway) == 0:
-    print("FIRST_DEPLOYMENT")
-    sys.exit(0)
-
-# Find new tags in repo not on gateway
-new_tags = []
 for tag in repo_tags:
     name = tag.get("name", "")
-    if name == "_types_":
+    if not name or name == "_types_":
         continue
-    if name not in gateway_names:
-        new_tags.append(tag)
-        print(f"  + NEW: {name}")
 
-if not new_tags:
-    print("NO_NEW_TAGS")
-    sys.exit(0)
+    if name in gateway_names:
+        print(f"  [SKIP]   {name}")
+    else:
+        print(f"  [IMPORT] {name}")
+        # Write single tag to file
+        single = {"tagType": tag_type, "tags": [tag]}
+        out_file = os.path.join(temp_dir, f"tag_{name.replace(' ', '_')}.json")
+        with open(out_file, "w") as f:
+            json.dump(single, f, indent=2)
+        print(f"  FILE:{out_file}")
+PYEOF
 
-print(f"NEW_TAGS_COUNT:{len(new_tags)}")
-with open(sys.argv[3], "w") as f:
-    json.dump({
-        "tagType": repo_root.get("tagType", "Folder"),
-        "tags": new_tags
-    }, f, indent=2)
+# Now import each tag that was marked for import
+IMPORTED=0
+SKIPPED=0
+FAILED=0
+
+while IFS= read -r line; do
+  if echo "$line" | grep -q "^\[SKIP\]\|^\[IMPORT\]"; then
+    echo "$line"
+  fi
+  if echo "$line" | grep -q "^  FILE:"; then
+    TAG_FILE="${line#*FILE:}"
+    TAG_FILE=$(echo "$TAG_FILE" | tr -d '[:space:]')
+    if [ -f "$TAG_FILE" ]; then
+      do_import "tag" "$TAG_FILE" "$TAGS_PROVIDER"
+      if [ $? -eq 0 ]; then
+        IMPORTED=$((IMPORTED + 1))
+      else
+        FAILED=$((FAILED + 1))
+      fi
+    fi
+  fi
+  if echo "$line" | grep -q "^\[SKIP\]"; then
+    SKIPPED=$((SKIPPED + 1))
+  fi
+done < <("$PYTHON3" - "$TAGS_FILE" "$GATEWAY_EXPORT_FILE" "$TEMP_DIR" << 'PYEOF'
+import json, sys, os
+
+def get_all_names(tags, prefix=""):
+    out = set()
+    for t in tags:
+        name = t.get("name", "")
+        full = (prefix + "/" if prefix else "") + name
+        out.add(full)
+        out.add(name)
+        if "tags" in t:
+            out.update(get_all_names(t["tags"], full))
+    return out
+
+with open(sys.argv[1]) as f:
+    repo_root = json.load(f)
+
+with open(sys.argv[2]) as f:
+    gateway_root = json.load(f)
+
+gateway_tags  = gateway_root.get("tags", [])
+gateway_names = get_all_names(gateway_tags)
+repo_tags     = repo_root.get("tags", [])
+tag_type      = repo_root.get("tagType", "Folder")
+temp_dir      = sys.argv[3]
+
+for tag in repo_tags:
+    name = tag.get("name", "")
+    if not name or name == "_types_":
+        continue
+    if name in gateway_names:
+        print(f"  [SKIP]   {name}")
+    else:
+        print(f"  [IMPORT] {name}")
+        single   = {"tagType": tag_type, "tags": [tag]}
+        out_file = os.path.join(temp_dir, f"tag_{name.replace(' ', '_')}.json")
+        with open(out_file, "w") as f:
+            json.dump(single, f, indent=2)
+        print(f"FILE:{out_file}")
 PYEOF
 )
 
-echo "$DIFF_OUT"
-
-if echo "$DIFF_OUT" | grep -q "FIRST_DEPLOYMENT"; then
-  echo "  Mode: FIRST DEPLOYMENT - gateway has no tags"
-  echo "  Importing ALL tags from repo..."
-  echo ""
-  do_import "Full Tag Import (first deployment)" "$TAGS_FILE" "$TAGS_PROVIDER"
-
-elif echo "$DIFF_OUT" | grep -q "NO_NEW_TAGS"; then
-  echo "  Mode: NO NEW TAGS - all repo tags already on gateway"
-  echo "  Nothing to import"
-
-elif [ -f "$NEW_TAGS_FILE" ] && [ -s "$NEW_TAGS_FILE" ]; then
-  echo "  Mode: NEW TAGS FOUND - importing only new tags"
-  echo ""
-  do_import "New Tags Only" "$NEW_TAGS_FILE" "$TAGS_PROVIDER"
-
-else
-  echo "  [WARN] Unexpected result - falling back to full import"
-  do_import "Full Tag Import (fallback)" "$TAGS_FILE" "$TAGS_PROVIDER"
-fi
+echo ""
+echo "  Summary:"
+echo "    Skipped  : $SKIPPED  (already on gateway)"
+echo "    Imported : $IMPORTED (new tags)"
+echo "    Failed   : $FAILED"
 
 echo ""
 echo "=========================================="
