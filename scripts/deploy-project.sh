@@ -3,9 +3,9 @@ set -e
 
 # =============================================================================
 # deploy-project.sh
-# Deploys only changed Ignition resources at LEAF level
-# Each view, query, script tracked individually
-# Add new → deployed, Existing unchanged → skipped
+# Universal leaf-level deployment for ANY Ignition project structure
+# Every individual resource tracked separately
+# Add/modify → deployed, Unchanged → skipped, Delete → stays on gateway
 # =============================================================================
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -122,33 +122,31 @@ NEEDS_PROJECTS_SCAN=false
 
 deploy_resource() {
   local resource_key="$1"
-  local source_rel="$2"
-  local dest_rel="$3"
+  local source_path="$2"
+  local dest_path="$3"
   local scan_type="$4"
   local label="$5"
 
-  local full_source="$SOURCE_DIR/$source_rel"
-  local full_dest="$DEPLOY_DIR/$dest_rel"
   local hash_file="$CACHE_DIR/${PROJECT_NAME}_${resource_key}.hash"
 
-  if [ ! -d "$full_source" ] && [ ! -f "$full_source" ]; then
+  if [ ! -d "$source_path" ] && [ ! -f "$source_path" ]; then
     return 0
   fi
 
   local new_hash old_hash
-  new_hash=$(compute_hash "$full_source")
+  new_hash=$(compute_hash "$source_path")
   old_hash=""
   [ -f "$hash_file" ] && old_hash=$(tr -d '\r\n[:space:]' < "$hash_file")
 
   if [ -n "$new_hash" ] && [ "$new_hash" = "$old_hash" ]; then
-    echo "  [SKIP] $label"
+    echo "  [SKIP]   $label"
     return 0
   fi
 
   echo "  [DEPLOY] $label"
 
-  mkdir -p "$full_dest"
-  cp -rf "$full_source/." "$full_dest/"
+  mkdir -p "$dest_path"
+  cp -rf "$source_path/." "$dest_path/"
 
   echo "$new_hash" > "$hash_file"
 
@@ -158,10 +156,39 @@ deploy_resource() {
     projects) NEEDS_PROJECTS_SCAN=true ;;
     both)     NEEDS_CONFIG_SCAN=true; NEEDS_PROJECTS_SCAN=true ;;
   esac
-
-  return 0
 }
 
+# =========================================================
+# LEAF FOLDERS — each subfolder tracked individually
+# Everything else tracked as whole folder
+# =========================================================
+LEAF_FOLDERS="views style-classes named-query script-python event-scripts"
+
+is_leaf_folder() {
+  local name="$1"
+  for f in $LEAF_FOLDERS; do
+    [ "$name" = "$f" ] && return 0
+  done
+  return 1
+}
+
+get_scan_type() {
+  local rel="$1"
+  case "$rel" in
+    com.inductiveautomation.perspective*|com.inductiveautomation.vision*)
+      echo "both" ;;
+    project.json)
+      echo "both" ;;
+    ignition*)
+      echo "both" ;;
+    *)
+      echo "config" ;;
+  esac
+}
+
+# =========================================================
+# SCAN AND DEPLOY
+# =========================================================
 echo ""
 echo "=========================================="
 echo "Resource Change Detection (leaf level)"
@@ -169,101 +196,92 @@ echo "=========================================="
 echo "  Scanning: $SOURCE_DIR"
 echo ""
 
-# PERSPECTIVE — each view individually
-PERSP_DIR="$SOURCE_DIR/com.inductiveautomation.perspective"
-if [ -d "$PERSP_DIR" ]; then
-  echo "  [Perspective]"
-  if [ -d "$PERSP_DIR/views" ]; then
-    while IFS= read -r view_dir; do
-      [ -d "$view_dir" ] || continue
-      rel="${view_dir#$SOURCE_DIR/}"
-      key=$(echo "$rel" | tr '/.+ -' '_' | tr '[:upper:]' '[:lower:]')
-      deploy_resource "$key" "$rel" "$rel" "projects" "  view: $(basename "$view_dir")"
-    done < <(find "$PERSP_DIR/views" -maxdepth 1 -mindepth 1 -type d | sort)
-  fi
-  while IFS= read -r sub_dir; do
-    [ -d "$sub_dir" ] || continue
-    sub_name=$(basename "$sub_dir")
-    [ "$sub_name" = "views" ] && continue
-    rel="${sub_dir#$SOURCE_DIR/}"
-    key=$(echo "$rel" | tr '/.+ -' '_' | tr '[:upper:]' '[:lower:]')
-    deploy_resource "$key" "$rel" "$rel" "both" "  perspective/$sub_name"
-  done < <(find "$PERSP_DIR" -maxdepth 1 -mindepth 1 -type d | sort)
-fi
-
-# VISION
-if [ -d "$SOURCE_DIR/com.inductiveautomation.vision" ]; then
-  echo "  [Vision]"
-  rel="com.inductiveautomation.vision"
-  key=$(echo "$rel" | tr '/.+ -' '_' | tr '[:upper:]' '[:lower:]')
-  deploy_resource "$key" "$rel" "$rel" "both" "  vision"
-fi
-
-# WEBDEV — each endpoint individually
-WEBDEV_DIR="$SOURCE_DIR/com.inductiveautomation.webdev"
-if [ -d "$WEBDEV_DIR" ]; then
-  echo "  [WebDev]"
-  while IFS= read -r leaf; do
-    [ -d "$leaf" ] || continue
-    rel="${leaf#$SOURCE_DIR/}"
-    key=$(echo "$rel" | tr '/.+ -' '_' | tr '[:upper:]' '[:lower:]')
-    deploy_resource "$key" "$rel" "$rel" "config" "  webdev: $(basename "$leaf")"
-  done < <(find "$WEBDEV_DIR" -mindepth 1 -type d | sort)
-fi
-
-# EVENT STREAM
-if [ -d "$SOURCE_DIR/com.inductiveautomation.eventstream" ]; then
-  echo "  [Event Stream]"
-  rel="com.inductiveautomation.eventstream"
-  key=$(echo "$rel" | tr '/.+ -' '_' | tr '[:upper:]' '[:lower:]')
-  deploy_resource "$key" "$rel" "$rel" "config" "  eventstream"
-fi
-
-# REPORTING
-if [ -d "$SOURCE_DIR/com.inductiveautomation.reporting" ]; then
-  echo "  [Reporting]"
-  rel="com.inductiveautomation.reporting"
-  key=$(echo "$rel" | tr '/.+ -' '_' | tr '[:upper:]' '[:lower:]')
-  deploy_resource "$key" "$rel" "$rel" "config" "  reporting"
-fi
-
-# ALARM PIPELINES
-if [ -d "$SOURCE_DIR/com.inductiveautomation.alarm-notification" ]; then
-  echo "  [Alarm Pipelines]"
-  rel="com.inductiveautomation.alarm-notification"
-  key=$(echo "$rel" | tr '/.+ -' '_' | tr '[:upper:]' '[:lower:]')
-  deploy_resource "$key" "$rel" "$rel" "config" "  alarms"
-fi
-
-# IGNITION SUBFOLDER — leaf level for named-query, scripts etc
-IGNITION_DIR="$SOURCE_DIR/ignition"
-if [ -d "$IGNITION_DIR" ]; then
-  echo "  [Ignition resources]"
-  while IFS= read -r sub_dir; do
-    [ -d "$sub_dir" ] || continue
-    sub_name=$(basename "$sub_dir")
-    case "$sub_name" in
-      named-query|script-python|event-scripts|webdev)
-        while IFS= read -r leaf; do
-          [ -d "$leaf" ] || continue
-          rel="${leaf#$SOURCE_DIR/}"
-          key=$(echo "$rel" | tr '/.+ -' '_' | tr '[:upper:]' '[:lower:]')
-          deploy_resource "$key" "$rel" "$rel" "both" "  ignition/$sub_name/$(basename "$leaf")"
-        done < <(find "$sub_dir" -maxdepth 1 -mindepth 1 -type d | sort)
-        ;;
-      *)
-        rel="ignition/$sub_name"
-        key=$(echo "$rel" | tr '/.+ -' '_' | tr '[:upper:]' '[:lower:]')
-        deploy_resource "$key" "$rel" "$rel" "both" "  ignition/$sub_name"
-        ;;
-    esac
-  done < <(find "$IGNITION_DIR" -maxdepth 1 -mindepth 1 -type d | sort)
-fi
-
-# PROJECT JSON
+# project.json
 if [ -f "$SOURCE_DIR/project.json" ]; then
   echo "  [project.json]"
-  deploy_resource "project_json" "project.json" "project.json" "both" "  project.json"
+  deploy_resource \
+    "project_json" \
+    "$SOURCE_DIR/project.json" \
+    "$DEPLOY_DIR/project.json" \
+    "both" \
+    "project.json"
+fi
+
+# All top-level module folders
+while IFS= read -r module_dir; do
+  [ -d "$module_dir" ] || continue
+  module_name=$(basename "$module_dir")
+  [ "$module_name" = "ignition" ] && continue
+
+  echo "  [$module_name]"
+
+  while IFS= read -r sub_dir; do
+    [ -d "$sub_dir" ] || continue
+    sub_name=$(basename "$sub_dir")
+    sub_rel="${sub_dir#$SOURCE_DIR/}"
+    scan_type=$(get_scan_type "$sub_rel")
+
+    if is_leaf_folder "$sub_name"; then
+      # Each immediate subfolder individually
+      while IFS= read -r leaf_dir; do
+        [ -d "$leaf_dir" ] || continue
+        leaf_rel="${leaf_dir#$SOURCE_DIR/}"
+        leaf_key=$(echo "${PROJECT_NAME}_${leaf_rel}" | tr '/.+ -' '_' | tr '[:upper:]' '[:lower:]')
+        deploy_resource \
+          "$leaf_key" \
+          "$leaf_dir" \
+          "$DEPLOY_DIR/$leaf_rel" \
+          "$scan_type" \
+          "$leaf_rel"
+      done < <(find "$sub_dir" -maxdepth 1 -mindepth 1 -type d | sort)
+    else
+      # Whole folder as one unit
+      key=$(echo "${PROJECT_NAME}_${sub_rel}" | tr '/.+ -' '_' | tr '[:upper:]' '[:lower:]')
+      deploy_resource \
+        "$key" \
+        "$sub_dir" \
+        "$DEPLOY_DIR/$sub_rel" \
+        "$scan_type" \
+        "$sub_rel"
+    fi
+
+  done < <(find "$module_dir" -maxdepth 1 -mindepth 1 -type d | sort)
+
+done < <(find "$SOURCE_DIR" -maxdepth 1 -mindepth 1 -type d | sort)
+
+# ignition/ subfolder resources
+IGNITION_DIR="$SOURCE_DIR/ignition"
+if [ -d "$IGNITION_DIR" ]; then
+  echo "  [ignition/]"
+
+  while IFS= read -r sub_dir; do
+    [ -d "$sub_dir" ] || continue
+    sub_name=$(basename "$sub_dir")
+    sub_rel="ignition/$sub_name"
+
+    if is_leaf_folder "$sub_name"; then
+      while IFS= read -r leaf_dir; do
+        [ -d "$leaf_dir" ] || continue
+        leaf_rel="${leaf_dir#$SOURCE_DIR/}"
+        leaf_key=$(echo "${PROJECT_NAME}_${leaf_rel}" | tr '/.+ -' '_' | tr '[:upper:]' '[:lower:]')
+        deploy_resource \
+          "$leaf_key" \
+          "$leaf_dir" \
+          "$DEPLOY_DIR/$leaf_rel" \
+          "both" \
+          "$leaf_rel"
+      done < <(find "$sub_dir" -maxdepth 1 -mindepth 1 -type d | sort)
+    else
+      key=$(echo "${PROJECT_NAME}_${sub_rel}" | tr '/.+ -' '_' | tr '[:upper:]' '[:lower:]')
+      deploy_resource \
+        "$key" \
+        "$sub_dir" \
+        "$DEPLOY_DIR/$sub_rel" \
+        "both" \
+        "$sub_rel"
+    fi
+
+  done < <(find "$IGNITION_DIR" -maxdepth 1 -mindepth 1 -type d | sort)
 fi
 
 if [ "$IS_ZIP" = true ]; then rm -rf "$TEMP_DIR"; fi
