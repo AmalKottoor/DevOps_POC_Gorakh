@@ -1,13 +1,6 @@
 #!/bin/bash
 # Deploy Ignition Tags to Gateway via REST API
 # Usage: ./scripts/deploy-tags.sh <environment> <project_path>
-#
-# FLOW:
-#   STEP 1 — UDT definitions import first (_types_)
-#   STEP 2 — Export tags from gateway
-#             For each tag in tags.json:
-#               Tag exists on gateway → SKIP
-#               Tag not on gateway   → import only that tag
 
 set -e
 
@@ -93,6 +86,26 @@ fi
 
 echo "Found tags file: $TAGS_FILE"
 
+# Validate JSON before doing anything
+if [ -n "$PYTHON3" ]; then
+  JSON_CHECK=$("$PYTHON3" -c "
+import json, sys
+try:
+    with open('$TAGS_FILE') as f:
+        json.load(f)
+    print('OK')
+except json.JSONDecodeError as e:
+    print(f'ERROR: {e}')
+    sys.exit(1)
+" 2>&1)
+  if echo "$JSON_CHECK" | grep -q "ERROR"; then
+    echo "[FAIL] tags.json is invalid JSON: $JSON_CHECK"
+    echo "       Fix the file and recommit before deploying"
+    exit 1
+  fi
+  echo "tags.json valid: OK"
+fi
+
 TAGS_PROVIDER=$(grep -o '"provider"[[:space:]]*:[[:space:]]*"[^"]*"' "$TAGS_FILE" | head -1 | cut -d'"' -f4)
 if [ -z "$TAGS_PROVIDER" ]; then
   TAGS_PROVIDER="default"
@@ -112,7 +125,6 @@ echo ""
 TEMP_DIR=$(mktemp -d)
 trap "rm -rf $TEMP_DIR" EXIT
 UDT_TYPES_FILE="$TEMP_DIR/udt-types.json"
-SINGLE_TAG_FILE="$TEMP_DIR/single-tag.json"
 GATEWAY_EXPORT_FILE="$TEMP_DIR/gateway-export.json"
 
 do_import() {
@@ -180,11 +192,6 @@ fi
 
 # =========================================================
 # STEP 2 - TAG BY TAG IMPORT
-#
-# Export all tags from gateway
-# For each tag in tags.json:
-#   Tag name exists on gateway → SKIP
-#   Tag name not on gateway   → import only that tag
 # =========================================================
 echo ""
 echo "=========================================="
@@ -200,8 +207,8 @@ if [ -z "$PYTHON3" ]; then
     --data-binary "@${TAGS_FILE}")
   RESP_BODY=$(echo "$RESP" | head -n -1)
   RESP_CODE=$(echo "$RESP" | tail -n 1)
-  echo "  HTTP Status : $RESP_CODE"
-  echo "  Response    : $RESP_BODY"
+  echo "  HTTP : $RESP_CODE"
+  echo "  Response : $RESP_BODY"
   echo ""
   echo "=========================================="
   echo "Tag deployment completed for $PROJECT_NAME"
@@ -227,10 +234,7 @@ if [ "$EXPORT_CODE" != "200" ]; then
     -H "X-Ignition-API-Token: $API_KEY" \
     -H "Content-Type: application/json" \
     --data-binary "@${TAGS_FILE}")
-  RESP_BODY=$(echo "$RESP" | head -n -1)
-  RESP_CODE=$(echo "$RESP" | tail -n 1)
-  echo "  HTTP Status : $RESP_CODE"
-  echo "  Response    : $RESP_BODY"
+  echo "  HTTP : $(echo "$RESP" | tail -n 1)"
   echo ""
   echo "=========================================="
   echo "Tag deployment completed for $PROJECT_NAME"
@@ -240,7 +244,8 @@ fi
 
 echo "$EXPORT_BODY" > "$GATEWAY_EXPORT_FILE"
 
-# Process tag by tag
+# Generate per-tag import files using python3
+# Use TEMP_DIR which is already a valid bash path
 "$PYTHON3" - "$TAGS_FILE" "$GATEWAY_EXPORT_FILE" "$TEMP_DIR" << 'PYEOF'
 import json, sys, os
 
@@ -265,50 +270,60 @@ gateway_tags  = gateway_root.get("tags", [])
 gateway_names = get_all_names(gateway_tags)
 repo_tags     = repo_root.get("tags", [])
 tag_type      = repo_root.get("tagType", "Folder")
-
-temp_dir = sys.argv[3]
+temp_dir      = sys.argv[3]
 
 for tag in repo_tags:
     name = tag.get("name", "")
     if not name or name == "_types_":
         continue
-
     if name in gateway_names:
-        print(f"  [SKIP]   {name}")
+        print(f"SKIP:{name}")
     else:
-        print(f"  [IMPORT] {name}")
-        # Write single tag to file
-        single = {"tagType": tag_type, "tags": [tag]}
-        out_file = os.path.join(temp_dir, f"tag_{name.replace(' ', '_')}.json")
+        # Write single tag json file
+        safe_name = name.replace(' ', '_').replace('/', '_')
+        out_file  = os.path.join(temp_dir, f"tag_{safe_name}.json")
+        single    = {"tagType": tag_type, "tags": [tag]}
         with open(out_file, "w") as f:
             json.dump(single, f, indent=2)
-        print(f"  FILE:{out_file}")
+        print(f"IMPORT:{name}:{out_file}")
 PYEOF
 
-# Now import each tag that was marked for import
+# Process output line by line
 IMPORTED=0
 SKIPPED=0
 FAILED=0
 
 while IFS= read -r line; do
-  if echo "$line" | grep -q "^\[SKIP\]\|^\[IMPORT\]"; then
-    echo "$line"
-  fi
-  if echo "$line" | grep -q "^  FILE:"; then
-    TAG_FILE="${line#*FILE:}"
-    TAG_FILE=$(echo "$TAG_FILE" | tr -d '[:space:]')
+  if echo "$line" | grep -q "^SKIP:"; then
+    TAG_NAME="${line#SKIP:}"
+    echo "  [SKIP]   $TAG_NAME"
+    SKIPPED=$((SKIPPED + 1))
+
+  elif echo "$line" | grep -q "^IMPORT:"; then
+    # Format: IMPORT:tagname:/path/to/file.json
+    TAG_NAME=$(echo "$line" | cut -d':' -f2)
+    TAG_FILE=$(echo "$line" | cut -d':' -f3-)
+
+    # Convert Windows path to bash path if needed
+    TAG_FILE=$(echo "$TAG_FILE" | sed 's|\\|/|g')
+    if echo "$TAG_FILE" | grep -qE "^[A-Za-z]:/"; then
+      TAG_FILE=$(echo "$TAG_FILE" | sed 's|^\([A-Za-z]\):/|/\L\1/|')
+    fi
+
+    echo "  [IMPORT] $TAG_NAME"
     if [ -f "$TAG_FILE" ]; then
-      do_import "tag" "$TAG_FILE" "$TAGS_PROVIDER"
+      do_import "$TAG_NAME" "$TAG_FILE" "$TAGS_PROVIDER"
       if [ $? -eq 0 ]; then
         IMPORTED=$((IMPORTED + 1))
       else
         FAILED=$((FAILED + 1))
       fi
+    else
+      echo "    [WARN] tag file not found: $TAG_FILE"
+      FAILED=$((FAILED + 1))
     fi
   fi
-  if echo "$line" | grep -q "^\[SKIP\]"; then
-    SKIPPED=$((SKIPPED + 1))
-  fi
+
 done < <("$PYTHON3" - "$TAGS_FILE" "$GATEWAY_EXPORT_FILE" "$TEMP_DIR" << 'PYEOF'
 import json, sys, os
 
@@ -340,14 +355,14 @@ for tag in repo_tags:
     if not name or name == "_types_":
         continue
     if name in gateway_names:
-        print(f"  [SKIP]   {name}")
+        print(f"SKIP:{name}")
     else:
-        print(f"  [IMPORT] {name}")
-        single   = {"tagType": tag_type, "tags": [tag]}
-        out_file = os.path.join(temp_dir, f"tag_{name.replace(' ', '_')}.json")
+        safe_name = name.replace(' ', '_').replace('/', '_')
+        out_file  = os.path.join(temp_dir, f"tag_{safe_name}.json")
+        single    = {"tagType": tag_type, "tags": [tag]}
         with open(out_file, "w") as f:
             json.dump(single, f, indent=2)
-        print(f"FILE:{out_file}")
+        print(f"IMPORT:{name}:{out_file}")
 PYEOF
 )
 
