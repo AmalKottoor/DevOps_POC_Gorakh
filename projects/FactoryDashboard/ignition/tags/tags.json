@@ -43,6 +43,13 @@
       "defaultValue": 0,
       "tagType": "AtomicTag",
       "dataType": "Int4"
+    },
+    {
+      "valueSource": "memory",
+      "name": "NewTestTag",
+      "defaultValue": 100.0,
+      "tagType": "AtomicTag",
+      "dataType": "Float4"
     }
   ]
 }
