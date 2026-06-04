@@ -1,23 +1,12 @@
 #!/bin/bash
 # Deploy Ignition Tags to Gateway via REST API
 # Usage: ./scripts/deploy-tags.sh <environment> <project_path>
-#
-# FLOW:
-#   STEP 1 — UDT definitions (_types_)
-#             Export UDTs from gateway
-#             Compare each UDT via jq → import only NEW UDTs
-#   STEP 2 — Tag by tag
-#             Export all tags from gateway
-#             Compare each tag via jq → import only NEW tags
-#             Existing tags → SKIP
-#   No python3 required — uses jq for JSON processing
 
 set -e
 
 JQ="/c/tools/jq.exe"
 if [ ! -f "$JQ" ]; then
   echo "[FAIL] jq not found at /c/tools/jq.exe"
-  echo "       Run: Invoke-WebRequest -Uri https://github.com/jqlang/jq/releases/download/jq-1.7.1/jq-windows-amd64.exe -OutFile C:\\tools\\jq.exe"
   exit 1
 fi
 
@@ -90,7 +79,7 @@ echo "=========================================="
 echo ""
 
 # =========================================================
-# Find tags.json — support both folder structures
+# Find tags.json
 # =========================================================
 TAGS_FILE=""
 if [ -f "$PROJECT_PATH/ignition/tags/tags.json" ]; then
@@ -110,11 +99,10 @@ fi
 echo "Found tags file: $TAGS_FILE"
 
 # =========================================================
-# VALIDATE JSON using jq
+# VALIDATE JSON
 # =========================================================
 if ! "$JQ" empty "$TAGS_FILE" 2>/dev/null; then
   echo "[FAIL] tags.json is invalid JSON"
-  echo "       Fix the file and recommit before deploying"
   exit 1
 fi
 echo "tags.json valid: OK"
@@ -139,63 +127,82 @@ echo "Gateway is healthy"
 echo ""
 
 # =========================================================
-# FIXED BASH-COMPATIBLE TEMP DIR
+# TEMP DIR
 # =========================================================
 TEMP_DIR="/c/actions-runner/tag-temp/$$"
 mkdir -p "$TEMP_DIR"
 trap "rm -rf $TEMP_DIR" EXIT
 
 GATEWAY_EXPORT_FILE="$TEMP_DIR/gateway-export.json"
+CURL_RESPONSE_FILE="$TEMP_DIR/curl-response.txt"
 
 # =========================================================
 # HELPER: import a single tag/UDT file via API
+# Uses temp file — avoids head -n -1 issue
 # =========================================================
 do_import() {
   local label="$1"
   local file="$2"
   local provider="$3"
-  RESP=$(curl -s -w "\n%{http_code}" \
+
+  local resp_file="$TEMP_DIR/import-resp.json"
+
+  RESP_CODE=$(curl -s \
+    -o "$resp_file" \
+    -w "%{http_code}" \
     -X POST "${GATEWAY_URL}/data/api/v1/tags/import?provider=${provider}&type=json&collisionPolicy=MergeOverwrite" \
     -H "X-Ignition-API-Token: $API_KEY" \
     -H "Content-Type: application/json" \
     --data-binary "@${file}")
-  RESP_BODY=$(echo "$RESP" | head -n -1)
-  RESP_CODE=$(echo "$RESP" | tail -n 1)
+
   if [ "$RESP_CODE" != "200" ]; then
     echo "    [FAIL] $label (HTTP $RESP_CODE)"
     return 1
   fi
-  S_COUNT=$(echo "$RESP_BODY" | "$JQ" -r '.successCount // 0')
-  F_COUNT=$(echo "$RESP_BODY" | "$JQ" -r '.failureCount // 0')
+
+  S_COUNT=$("$JQ" -r '.successCount // 0' "$resp_file" 2>/dev/null || echo "0")
+  F_COUNT=$("$JQ" -r '.failureCount // 0' "$resp_file" 2>/dev/null || echo "0")
+
   if [ "${F_COUNT:-0}" -gt 0 ]; then
     echo "    [FAIL] $label had import failures"
     return 1
   fi
+
   echo "    [OK] imported (successCount: ${S_COUNT:-0})"
   return 0
 }
 
 # =========================================================
 # EXPORT ALL TAGS FROM GATEWAY
+# Uses temp file — avoids head -n -1 truncation issue
 # =========================================================
 echo "Exporting existing tags from gateway..."
-EXPORT_RESP=$(curl -s -w "\n%{http_code}" \
+
+EXPORT_CODE=$(curl -s \
+  -o "$GATEWAY_EXPORT_FILE" \
+  -w "%{http_code}" \
   -X GET "${GATEWAY_URL}/data/api/v1/tags/export?provider=${TAGS_PROVIDER}&type=json&recursive=true&includeUdts=true" \
   -H "X-Ignition-API-Token: $API_KEY" \
   -H "Accept: application/json")
 
-EXPORT_BODY=$(echo "$EXPORT_RESP" | head -n -1)
-EXPORT_CODE=$(echo "$EXPORT_RESP" | tail -n 1)
 echo "Export HTTP : $EXPORT_CODE"
 echo ""
 
 if [ "$EXPORT_CODE" != "200" ]; then
   echo "[FAIL] Cannot export tags from gateway (HTTP $EXPORT_CODE)"
-  echo "       Tag deployment skipped - cannot determine what is already on gateway"
+  echo "       Tag deployment skipped"
   exit 1
 fi
 
-echo "$EXPORT_BODY" > "$GATEWAY_EXPORT_FILE"
+# Verify export file is valid JSON
+if ! "$JQ" empty "$GATEWAY_EXPORT_FILE" 2>/dev/null; then
+  echo "[FAIL] Gateway export returned invalid JSON"
+  exit 1
+fi
+
+GATEWAY_TAG_COUNT=$("$JQ" -r '.tags | length' "$GATEWAY_EXPORT_FILE")
+echo "  Gateway tags found: $GATEWAY_TAG_COUNT"
+echo ""
 
 # =========================================================
 # STEP 1 - UDT DEFINITIONS
@@ -217,7 +224,6 @@ else
 
   TAG_TYPE=$("$JQ" -r '.tagType' "$TAGS_FILE")
 
-  # Get UDT names already on gateway
   GATEWAY_UDT_NAMES=$("$JQ" -r '
     (.tags[] | select(.name == "_types_") | .tags[]?.name) // empty
   ' "$GATEWAY_EXPORT_FILE" 2>/dev/null || echo "")
@@ -258,8 +264,7 @@ else
   echo "    Failed   : $UDT_FAILED"
 
   if [ "$UDT_FAILED" -gt 0 ]; then
-    echo ""
-    echo "[FAIL] $UDT_FAILED UDT(s) failed - stopping deployment"
+    echo "[FAIL] $UDT_FAILED UDT(s) failed - stopping"
     exit 1
   fi
 
