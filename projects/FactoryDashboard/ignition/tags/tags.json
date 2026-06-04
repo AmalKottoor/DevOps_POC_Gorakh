@@ -60,7 +60,7 @@
     },
     {
       "valueSource": "memory",
-      "name": "NewTestTag",
+      "name": "TestTag",
       "defaultValue": 100.0,
       "tagType": "AtomicTag",
       "dataType": "Float4"
