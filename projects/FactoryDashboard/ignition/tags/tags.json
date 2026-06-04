@@ -18,13 +18,6 @@
     },
     {
       "valueSource": "memory",
-      "name": "Speed",
-      "defaultValue": 50.0,
-      "tagType": "AtomicTag",
-      "dataType": "Float4"
-    },
-    {
-      "valueSource": "memory",
       "name": "Status",
       "defaultValue": true,
       "tagType": "AtomicTag",
@@ -43,7 +36,7 @@
       "defaultValue": 0,
       "tagType": "AtomicTag",
       "dataType": "Int4"
-    },  
+    },
     {
       "valueSource": "memory",
       "name": "ProductionCount121",
@@ -51,7 +44,7 @@
       "tagType": "AtomicTag",
       "dataType": "Int4"
     },
-        {
+    {
       "valueSource": "memory",
       "name": "ProductionCount25",
       "defaultValue": 0,
