@@ -2,14 +2,15 @@
 # Deploy Ignition Tags to Gateway via REST API
 # Usage: ./scripts/deploy-tags.sh <environment> <project_path>
 #
-# Imports all tags via MergeOverwrite on every run:
-#   - Tags in tags.json already on gateway → updated
-#   - Tags in tags.json not on gateway     → created
-#   - Tags on gateway not in tags.json     → untouched
+# FLOW:
+#   STEP 1 — UDT definitions import first (_types_)
+#   STEP 2 — Export tags from gateway
+#             Gateway empty  → import ALL (first deployment)
+#             Gateway has tags → import only NEW tags not on gateway
 
 set -e
 
-# Direct path to python3 (for UDT extraction only)
+# Direct path to python3
 PYTHON3="/c/tools/python/python.exe"
 if [ ! -f "$PYTHON3" ]; then
   PYTHON3=""
@@ -111,6 +112,8 @@ echo ""
 TEMP_DIR=$(mktemp -d)
 trap "rm -rf $TEMP_DIR" EXIT
 UDT_TYPES_FILE="$TEMP_DIR/udt-types.json"
+NEW_TAGS_FILE="$TEMP_DIR/new-tags.json"
+GATEWAY_EXPORT_FILE="$TEMP_DIR/gateway-export.json"
 
 do_import() {
   local label="$1"
@@ -149,7 +152,9 @@ do_import() {
   return 0
 }
 
+# =========================================================
 # STEP 1 - UDT DEFINITIONS FIRST
+# =========================================================
 echo "=========================================="
 echo "STEP 1 - UDT Definitions Import"
 echo "=========================================="
@@ -185,17 +190,129 @@ else
   echo "  No _types_ found - skipping STEP 1"
 fi
 
-# STEP 2 - FULL IMPORT (MergeOverwrite)
+# =========================================================
+# STEP 2 - EXPORT + DIFF + SMART IMPORT
+#
+# Export current tags from gateway
+# If gateway empty  → import ALL (first deployment)
+# If gateway has tags → import ONLY new tags not on gateway
+# =========================================================
 echo ""
 echo "=========================================="
-echo "STEP 2 - Full Tag Import (MergeOverwrite)"
+echo "STEP 2 - Smart Tag Import (Export + Diff)"
 echo "=========================================="
-echo "  Tags in tags.json already on gateway : UPDATED"
-echo "  Tags in tags.json not on gateway     : CREATED"
-echo "  Tags on gateway not in tags.json     : UNTOUCHED"
+
+echo "  Exporting existing tags from gateway..."
+EXPORT_RESP=$(curl -s -w "\n%{http_code}" \
+  -X GET "${GATEWAY_URL}/data/api/v1/tags/export?provider=${TAGS_PROVIDER}&type=json&recursive=true&includeUdts=true" \
+  -H "X-Ignition-API-Token: $API_KEY" \
+  -H "Accept: application/json")
+
+EXPORT_BODY=$(echo "$EXPORT_RESP" | head -n -1)
+EXPORT_CODE=$(echo "$EXPORT_RESP" | tail -n 1)
+echo "  Export HTTP : $EXPORT_CODE"
 echo ""
 
-do_import "Full Tag Import" "$TAGS_FILE" "$TAGS_PROVIDER"
+if [ "$EXPORT_CODE" != "200" ]; then
+  echo "  [WARN] Export failed - falling back to full MergeOverwrite import"
+  echo ""
+  do_import "Full Tag Import (fallback)" "$TAGS_FILE" "$TAGS_PROVIDER"
+  echo ""
+  echo "=========================================="
+  echo "Tag deployment completed for $PROJECT_NAME"
+  echo "=========================================="
+  exit 0
+fi
+
+echo "$EXPORT_BODY" > "$GATEWAY_EXPORT_FILE"
+
+if [ -z "$PYTHON3" ]; then
+  echo "  [WARN] python3 not found - doing full MergeOverwrite import"
+  echo ""
+  do_import "Full Tag Import (no python3)" "$TAGS_FILE" "$TAGS_PROVIDER"
+  echo ""
+  echo "=========================================="
+  echo "Tag deployment completed for $PROJECT_NAME"
+  echo "=========================================="
+  exit 0
+fi
+
+# Diff using python3
+DIFF_OUT=$("$PYTHON3" - "$TAGS_FILE" "$GATEWAY_EXPORT_FILE" "$NEW_TAGS_FILE" 2>&1 << 'PYEOF'
+import json, sys
+
+def get_all_names(tags, prefix=""):
+    out = set()
+    for t in tags:
+        name = t.get("name", "")
+        full = (prefix + "/" if prefix else "") + name
+        out.add(full)
+        out.add(name)
+        if "tags" in t:
+            out.update(get_all_names(t["tags"], full))
+    return out
+
+with open(sys.argv[1]) as f:
+    repo_root = json.load(f)
+
+with open(sys.argv[2]) as f:
+    gateway_root = json.load(f)
+
+gateway_tags = gateway_root.get("tags", [])
+gateway_names = get_all_names(gateway_tags)
+repo_tags = repo_root.get("tags", [])
+
+# Check if gateway is empty (exclude _types_)
+non_type_gateway = [t for t in gateway_tags if t.get("name") != "_types_"]
+
+if len(non_type_gateway) == 0:
+    print("FIRST_DEPLOYMENT")
+    sys.exit(0)
+
+# Find new tags in repo not on gateway
+new_tags = []
+for tag in repo_tags:
+    name = tag.get("name", "")
+    if name == "_types_":
+        continue
+    if name not in gateway_names:
+        new_tags.append(tag)
+        print(f"  + NEW: {name}")
+
+if not new_tags:
+    print("NO_NEW_TAGS")
+    sys.exit(0)
+
+print(f"NEW_TAGS_COUNT:{len(new_tags)}")
+with open(sys.argv[3], "w") as f:
+    json.dump({
+        "tagType": repo_root.get("tagType", "Folder"),
+        "tags": new_tags
+    }, f, indent=2)
+PYEOF
+)
+
+echo "$DIFF_OUT"
+
+if echo "$DIFF_OUT" | grep -q "FIRST_DEPLOYMENT"; then
+  echo "  Mode: FIRST DEPLOYMENT - gateway has no tags"
+  echo "  Importing ALL tags from repo..."
+  echo ""
+  do_import "Full Tag Import (first deployment)" "$TAGS_FILE" "$TAGS_PROVIDER"
+
+elif echo "$DIFF_OUT" | grep -q "NO_NEW_TAGS"; then
+  echo "  Mode: NO NEW TAGS - all repo tags already on gateway"
+  echo "  Nothing to import"
+
+elif [ -f "$NEW_TAGS_FILE" ] && [ -s "$NEW_TAGS_FILE" ]; then
+  echo "  Mode: NEW TAGS FOUND - importing only new tags"
+  echo ""
+  do_import "New Tags Only" "$NEW_TAGS_FILE" "$TAGS_PROVIDER"
+
+else
+  echo "  [WARN] Unexpected result - falling back to full import"
+  do_import "Full Tag Import (fallback)" "$TAGS_FILE" "$TAGS_PROVIDER"
+fi
 
 echo ""
 echo "=========================================="
