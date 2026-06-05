@@ -64,6 +64,13 @@
       "defaultValue": 100.0,
       "tagType": "AtomicTag",
       "dataType": "Float4"
+    },
+    {
+      "valueSource": "memory",
+      "name": "Testing_new_lib",
+      "defaultValue": 150.0,
+      "tagType": "AtomicTag",
+      "dataType": "Float4"
     }
   ]
 }
