@@ -33,7 +33,7 @@
             "modal": false,
             "resizable": false,
             "show": "visible",
-            "size": 50,
+            "size": 55,
             "viewParams": {},
             "viewPath": "Exchange/Responsive Nav/Top Bar"
           }
