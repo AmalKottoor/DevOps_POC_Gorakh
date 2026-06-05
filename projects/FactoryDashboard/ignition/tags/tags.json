@@ -77,7 +77,7 @@
       "name": "Testing_new_skoda",
       "defaultValue": "mh14",
       "tagType": "AtomicTag",
-      "dataType": "string"
+      "dataType": "String"
     } 
   ]
 }
