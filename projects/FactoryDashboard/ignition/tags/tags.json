@@ -71,6 +71,14 @@
       "defaultValue": 150.0,
       "tagType": "AtomicTag",
       "dataType": "Float4"
+    },
+    {
+      "valueSource": "memory",
+      "name": "Testing_new_skoda",
+      "defaultValue": mh14,
+      "tagType": "AtomicTag",
+      "dataType": "string"
     }
+    
   ]
 }
