@@ -71,6 +71,13 @@
       "defaultValue": 151.0,
       "tagType": "AtomicTag",
       "dataType": "Float4"
+    },
+    {
+      "valueSource": "memory",
+      "name": "Speed1708",
+      "defaultValue": 1708.0,
+      "tagType": "AtomicTag",
+      "dataType": "Float4"
     }
   ]
 }
