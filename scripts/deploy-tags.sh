@@ -134,17 +134,14 @@ mkdir -p "$TEMP_DIR"
 trap "rm -rf $TEMP_DIR" EXIT
 
 GATEWAY_EXPORT_FILE="$TEMP_DIR/gateway-export.json"
-CURL_RESPONSE_FILE="$TEMP_DIR/curl-response.txt"
 
 # =========================================================
 # HELPER: import a single tag/UDT file via API
-# Uses temp file — avoids head -n -1 issue
 # =========================================================
 do_import() {
   local label="$1"
   local file="$2"
   local provider="$3"
-
   local resp_file="$TEMP_DIR/import-resp.json"
 
   RESP_CODE=$(curl -s \
@@ -157,6 +154,7 @@ do_import() {
 
   if [ "$RESP_CODE" != "200" ]; then
     echo "    [FAIL] $label (HTTP $RESP_CODE)"
+    echo "    Response: $(cat $resp_file 2>/dev/null)"
     return 1
   fi
 
@@ -165,6 +163,8 @@ do_import() {
 
   if [ "${F_COUNT:-0}" -gt 0 ]; then
     echo "    [FAIL] $label had import failures"
+    echo "    Failures : $("$JQ" -r '.failures' "$resp_file" 2>/dev/null)"
+    echo "    Tag sent : $(cat $file 2>/dev/null)"
     return 1
   fi
 
@@ -174,7 +174,6 @@ do_import() {
 
 # =========================================================
 # EXPORT ALL TAGS FROM GATEWAY
-# Uses temp file — avoids head -n -1 truncation issue
 # =========================================================
 echo "Exporting existing tags from gateway..."
 
@@ -194,7 +193,6 @@ if [ "$EXPORT_CODE" != "200" ]; then
   exit 1
 fi
 
-# Verify export file is valid JSON
 if ! "$JQ" empty "$GATEWAY_EXPORT_FILE" 2>/dev/null; then
   echo "[FAIL] Gateway export returned invalid JSON"
   exit 1
@@ -288,7 +286,6 @@ FAILED=0
 
 TAG_TYPE=$("$JQ" -r '.tagType' "$TAGS_FILE")
 
-# Get all tag names from gateway export
 GATEWAY_TAG_NAMES=$("$JQ" -r '.tags[].name' "$GATEWAY_EXPORT_FILE")
 
 while IFS= read -r TAG_NAME; do
