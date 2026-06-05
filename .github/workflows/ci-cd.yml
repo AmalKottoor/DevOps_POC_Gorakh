@@ -20,6 +20,9 @@ env:
   BUILD_CONFIGURATION: Release
 
 jobs:
+# =========================================================
+# BUILD AND VALIDATE
+# =========================================================
   build:
     name: Build and Validate
     runs-on: ubuntu-latest
@@ -45,6 +48,9 @@ jobs:
             done
           fi
 
+# =========================================================
+# TEST PYTHON LIBRARIES
+# =========================================================
   test-pylib:
     name: Test Python Libraries
     runs-on: ubuntu-latest
@@ -62,8 +68,13 @@ jobs:
           chmod +x ./scripts/test-pylib.sh
           ./scripts/test-pylib.sh pylib/Mustry/Tests
 
-  deploy-local:
-    name: Deploy to Local
+# =========================================================
+# DEPLOY PROJECTS
+# Runs first — deploys modules, db, project resources
+# scan/projects may reset tags — deploy-tags runs after
+# =========================================================
+  deploy-projects:
+    name: Deploy Projects
     runs-on: [self-hosted, windows]
     needs: [build, test-pylib]
     environment:
@@ -120,13 +131,6 @@ jobs:
 
 # =========================================================
 # DATABASE SETUP
-# Script : scripts/db-setup.ps1
-# Section 1 — Install psql if missing
-# Section 2 — Validate TCP + psql connection
-# Section 3 — Create DB if not exists
-# Section 4 — Create app schema if not exists
-# Section 5 — Create app.migrations table if not exists
-# Section 6 — Run *.up.sql files, skip already applied
 # =========================================================
       - name: Database Setup
         shell: powershell
@@ -171,7 +175,7 @@ jobs:
           }
 
 # =========================================================
-# DEPLOY PROJECTS
+# DEPLOY PROJECT RESOURCES
 # =========================================================
       - name: Deploy Projects
         shell: powershell
@@ -201,11 +205,38 @@ jobs:
           }
           if ($failed -gt 0) { exit 1 }
 
+      - name: Project Deployment Summary
+        if: always()
+        shell: powershell
+        run: |
+          Write-Host "=========================================="
+          Write-Host "Project Deployment Complete"
+          Write-Host "Timestamp: $(Get-Date)"
+          Write-Host "=========================================="
+
 # =========================================================
 # DEPLOY TAGS
-# python3 handled internally by deploy-tags.sh
-# at /c/tools/python/python.exe
+# Runs AFTER deploy-projects job fully completes
+# scan/projects has already run and reset tags
+# This job reimports only missing tags correctly
 # =========================================================
+  deploy-tags:
+    name: Deploy Tags
+    runs-on: [self-hosted, windows]
+    needs: [deploy-projects]
+    environment:
+      name: development
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Pull LFS files
+        shell: powershell
+        run: git lfs pull
+
       - name: Deploy Tags
         shell: powershell
         run: |
@@ -255,8 +286,8 @@ jobs:
           Write-Host "       - DB / schema / app.migrations ensure"
           Write-Host "       - migrations run"
           Write-Host "  [+] Module Deployment       (third-party-modules/)"
-          Write-Host "  [+] Project Deployment"
-          Write-Host "  [+] Tag Deployment"
+          Write-Host "  [+] Project Deployment      (views, scripts, named queries)"
+          Write-Host "  [+] Tag Deployment          (deploy-tags.sh via API)"
           Write-Host ""
           Write-Host "Platform: self-hosted (Windows + Git Bash)"
           Write-Host "Timestamp: $(Get-Date)"
