@@ -69,14 +69,60 @@ jobs:
           ./scripts/test-pylib.sh pylib/Mustry/Tests
 
 # =========================================================
+# DETECT CHANGES
+# Checks what changed in this commit
+# Sets outputs for downstream jobs
+# =========================================================
+  detect-changes:
+    name: Detect Changes
+    runs-on: ubuntu-latest
+    needs: [build, test-pylib]
+    outputs:
+      project_changed: ${{ steps.changes.outputs.project_changed }}
+      tags_changed: ${{ steps.changes.outputs.tags_changed }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Check what changed
+        id: changes
+        run: |
+          # Get changed files
+          CHANGED=$(git diff --name-only HEAD~1 HEAD 2>/dev/null || git ls-files)
+          echo "Changed files:"
+          echo "$CHANGED"
+
+          # Check if any project resource changed (excluding tags.json)
+          PROJECT_CHANGED=$(echo "$CHANGED" | grep "^projects/" | grep -v "tags\.json" | head -1 || true)
+          if [ -n "$PROJECT_CHANGED" ]; then
+            echo "project_changed=true" >> $GITHUB_OUTPUT
+            echo "Project changes detected"
+          else
+            echo "project_changed=false" >> $GITHUB_OUTPUT
+            echo "No project changes"
+          fi
+
+          # Check if any tags.json changed
+          TAGS_CHANGED=$(echo "$CHANGED" | grep "tags\.json" | head -1 || true)
+          if [ -n "$TAGS_CHANGED" ]; then
+            echo "tags_changed=true" >> $GITHUB_OUTPUT
+            echo "Tag changes detected"
+          else
+            echo "tags_changed=false" >> $GITHUB_OUTPUT
+            echo "No tag changes"
+          fi
+
+# =========================================================
 # DEPLOY PROJECTS
-# Runs first — deploys modules, db, project resources
-# scan/projects may reset tags — deploy-tags runs after
+# Only runs when project files changed
 # =========================================================
   deploy-projects:
     name: Deploy Projects
     runs-on: [self-hosted, windows]
-    needs: [build, test-pylib]
+    needs: [detect-changes]
+    if: needs.detect-changes.outputs.project_changed == 'true'
     environment:
       name: development
 
@@ -118,10 +164,6 @@ jobs:
             Get-ChildItem $deployRoot -Directory | Select-Object Name
           }
           Write-Host ""
-          Write-Host "=== SERVER TAGS ROOT ==="
-          $tagsRoot = 'C:\Program Files\Inductive Automation\Ignition\data\config\resources\core\ignition\tag-definition\default'
-          Write-Host "tags_root exists: $(Test-Path $tagsRoot)"
-          Write-Host ""
           Write-Host "=== THIRD PARTY MODULES ==="
           if (Test-Path '.\third-party-modules') {
             Get-ChildItem '.\third-party-modules' -Filter "*.modl" | Select-Object Name
@@ -129,9 +171,6 @@ jobs:
             Write-Host "third-party-modules NOT FOUND"
           }
 
-# =========================================================
-# DATABASE SETUP
-# =========================================================
       - name: Database Setup
         shell: powershell
         continue-on-error: true
@@ -143,9 +182,6 @@ jobs:
           DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
         run: .\scripts\db-setup.ps1
 
-# =========================================================
-# DEPLOY MODULES
-# =========================================================
       - name: Deploy Modules
         shell: powershell
         continue-on-error: true
@@ -158,7 +194,7 @@ jobs:
           }
           $modlFiles = Get-ChildItem $modulesDir -Filter "*.modl" -ErrorAction SilentlyContinue
           if ($null -eq $modlFiles -or $modlFiles.Count -eq 0) {
-            Write-Host "[INFO] No .modl files in third-party-modules/ - skipping"
+            Write-Host "[INFO] No .modl files - skipping"
             exit 0
           }
           Write-Host "Found $($modlFiles.Count) module(s):"
@@ -174,9 +210,6 @@ jobs:
             Write-Host "[WARN] Module deployment had issues"
           }
 
-# =========================================================
-# DEPLOY PROJECT RESOURCES
-# =========================================================
       - name: Deploy Projects
         shell: powershell
         run: |
@@ -214,16 +247,33 @@ jobs:
           Write-Host "Timestamp: $(Get-Date)"
           Write-Host "=========================================="
 
+      - name: Troubleshooting (On Failure)
+        if: failure()
+        shell: powershell
+        continue-on-error: true
+        run: |
+          Write-Host "=========================================="
+          Write-Host "Troubleshooting Information"
+          Write-Host "=========================================="
+          Write-Host "Projects:"
+          Get-ChildItem '.\projects' -Directory -ErrorAction SilentlyContinue | Select-Object Name
+          Write-Host "Scripts:"
+          Get-ChildItem '.\scripts' -Filter "*.sh" -ErrorAction SilentlyContinue | Select-Object Name
+          Get-ChildItem '.\scripts' -Filter "*.ps1" -ErrorAction SilentlyContinue | Select-Object Name
+          Write-Host "DB Tools:"
+          Write-Host "  psql : $(Test-Path 'C:\tools\psql.exe')"
+          Write-Host "=========================================="
+
 # =========================================================
 # DEPLOY TAGS
-# Runs AFTER deploy-projects job fully completes
-# scan/projects has already run and reset tags
-# This job reimports only missing tags correctly
+# Only runs when tags.json changed
+# Runs independently — not affected by project deploy
 # =========================================================
   deploy-tags:
     name: Deploy Tags
     runs-on: [self-hosted, windows]
-    needs: [deploy-projects]
+    needs: [detect-changes]
+    if: needs.detect-changes.outputs.tags_changed == 'true'
     environment:
       name: development
 
@@ -241,13 +291,11 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = "Continue"
-
           $projects = Get-ChildItem -Path '.\projects' -Directory -ErrorAction SilentlyContinue
           if ($null -eq $projects -or $projects.Count -eq 0) {
             Write-Host "No projects - skipping tag deploy"
             exit 0
           }
-
           $failed = 0
           foreach ($project in $projects) {
             $name = $project.Name
@@ -267,51 +315,32 @@ jobs:
           }
           if ($failed -gt 0) { exit 1 }
 
-# =========================================================
-# SUMMARY
-# =========================================================
-      - name: Deployment Summary
+      - name: Tag Deployment Summary
         if: always()
         shell: powershell
         run: |
           Write-Host "=========================================="
-          Write-Host "Local Deployment Summary"
-          Write-Host "=========================================="
-          Write-Host "Pipeline Stages:"
-          Write-Host "  [+] Build and Validation"
-          Write-Host "  [+] Python Tests"
-          Write-Host "  [+] Database Setup          (db-setup.ps1)"
-          Write-Host "       - psql install check"
-          Write-Host "       - connection validation"
-          Write-Host "       - DB / schema / app.migrations ensure"
-          Write-Host "       - migrations run"
-          Write-Host "  [+] Module Deployment       (third-party-modules/)"
-          Write-Host "  [+] Project Deployment      (views, scripts, named queries)"
-          Write-Host "  [+] Tag Deployment          (deploy-tags.sh via API)"
-          Write-Host ""
-          Write-Host "Platform: self-hosted (Windows + Git Bash)"
+          Write-Host "Tag Deployment Complete"
           Write-Host "Timestamp: $(Get-Date)"
-          Write-Host "Gateway: ${{ secrets.DEV_GATEWAY_URL }}/web/home"
           Write-Host "=========================================="
 
 # =========================================================
-# TROUBLESHOOTING
+# FINAL SUMMARY
 # =========================================================
-      - name: Troubleshooting (On Failure)
-        if: failure()
-        shell: powershell
-        continue-on-error: true
+  summary:
+    name: Deployment Summary
+    runs-on: ubuntu-latest
+    needs: [detect-changes, deploy-projects, deploy-tags]
+    if: always()
+    steps:
+      - name: Summary
         run: |
-          Write-Host "=========================================="
-          Write-Host "Troubleshooting Information"
-          Write-Host "=========================================="
-          Write-Host "Projects:"
-          Get-ChildItem '.\projects' -Directory -ErrorAction SilentlyContinue | Select-Object Name
-          Write-Host "Scripts:"
-          Get-ChildItem '.\scripts' -Filter "*.sh"  -ErrorAction SilentlyContinue | Select-Object Name
-          Get-ChildItem '.\scripts' -Filter "*.ps1" -ErrorAction SilentlyContinue | Select-Object Name
-          Write-Host "Modules:"
-          Get-ChildItem '.\third-party-modules' -Filter "*.modl" -ErrorAction SilentlyContinue | Select-Object Name
-          Write-Host "DB Tools:"
-          Write-Host "  psql : $(Test-Path 'C:\tools\psql.exe')"
-          Write-Host "=========================================="
+          echo "=========================================="
+          echo "Local Deployment Summary"
+          echo "=========================================="
+          echo "Project Changed : ${{ needs.detect-changes.outputs.project_changed }}"
+          echo "Tags Changed    : ${{ needs.detect-changes.outputs.tags_changed }}"
+          echo "Project Deploy  : ${{ needs.deploy-projects.result }}"
+          echo "Tag Deploy      : ${{ needs.deploy-tags.result }}"
+          echo "Timestamp       : $(date)"
+          echo "=========================================="
