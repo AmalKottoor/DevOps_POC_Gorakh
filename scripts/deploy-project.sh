@@ -7,7 +7,6 @@ set -e
 # Every individual resource tracked separately
 # Add/modify → deployed, Unchanged → skipped, Delete → stays on gateway
 # NOTE: ignition/tags skipped — handled by deploy-tags.sh via API
-# NOTE: Only scan/projects used — scan/config causes tag provider reset
 # =============================================================================
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -119,6 +118,7 @@ compute_hash() {
 }
 
 ANY_CHANGED=false
+NEEDS_CONFIG_SCAN=false
 NEEDS_PROJECTS_SCAN=false
 
 deploy_resource() {
@@ -157,7 +157,11 @@ deploy_resource() {
   echo "$new_hash" > "$hash_file"
 
   ANY_CHANGED=true
-  NEEDS_PROJECTS_SCAN=true
+  case "$scan_type" in
+    config)   NEEDS_CONFIG_SCAN=true ;;
+    projects) NEEDS_PROJECTS_SCAN=true ;;
+    both)     NEEDS_CONFIG_SCAN=true; NEEDS_PROJECTS_SCAN=true ;;
+  esac
 }
 
 # =========================================================
@@ -174,6 +178,20 @@ is_leaf_folder() {
   return 1
 }
 
+get_scan_type() {
+  local rel="$1"
+  case "$rel" in
+    com.inductiveautomation.perspective*|com.inductiveautomation.vision*)
+      echo "both" ;;
+    project.json)
+      echo "both" ;;
+    ignition*)
+      echo "both" ;;
+    *)
+      echo "config" ;;
+  esac
+}
+
 echo ""
 echo "=========================================="
 echo "Resource Change Detection (leaf level)"
@@ -188,7 +206,7 @@ if [ -f "$SOURCE_DIR/project.json" ]; then
     "project_json" \
     "$SOURCE_DIR/project.json" \
     "$DEPLOY_DIR/project.json" \
-    "projects" \
+    "both" \
     "project.json"
 fi
 
@@ -204,6 +222,7 @@ while IFS= read -r module_dir; do
     [ -d "$sub_dir" ] || continue
     sub_name=$(basename "$sub_dir")
     sub_rel="${sub_dir#$SOURCE_DIR/}"
+    scan_type=$(get_scan_type "$sub_rel")
 
     if is_leaf_folder "$sub_name"; then
       while IFS= read -r leaf_dir; do
@@ -214,7 +233,7 @@ while IFS= read -r module_dir; do
           "$leaf_key" \
           "$leaf_dir" \
           "$DEPLOY_DIR/$leaf_rel" \
-          "projects" \
+          "$scan_type" \
           "$leaf_rel"
       done < <(find "$sub_dir" -maxdepth 1 -mindepth 1 -type d | sort)
     else
@@ -223,7 +242,7 @@ while IFS= read -r module_dir; do
         "$key" \
         "$sub_dir" \
         "$DEPLOY_DIR/$sub_rel" \
-        "projects" \
+        "$scan_type" \
         "$sub_rel"
     fi
 
@@ -243,7 +262,11 @@ if [ -d "$IGNITION_DIR" ]; then
     sub_name=$(basename "$sub_dir")
     sub_rel="ignition/$sub_name"
 
-    # Skip tags — handled by deploy-tags.sh via API
+    # =========================================================
+    # SKIP ignition/tags — handled by deploy-tags.sh via API
+    # Copying tags folder causes scan/config to overwrite
+    # API-imported tags with project file tags
+    # =========================================================
     if [ "$sub_name" = "tags" ]; then
       echo "  [SKIP] ignition/tags — handled by deploy-tags.sh"
       continue
@@ -258,7 +281,7 @@ if [ -d "$IGNITION_DIR" ]; then
           "$leaf_key" \
           "$leaf_dir" \
           "$DEPLOY_DIR/$leaf_rel" \
-          "projects" \
+          "both" \
           "$leaf_rel"
       done < <(find "$sub_dir" -maxdepth 1 -mindepth 1 -type d | sort)
     else
@@ -267,7 +290,7 @@ if [ -d "$IGNITION_DIR" ]; then
         "$key" \
         "$sub_dir" \
         "$DEPLOY_DIR/$sub_rel" \
-        "projects" \
+        "both" \
         "$sub_rel"
     fi
 
@@ -294,6 +317,7 @@ if [ "$ANY_CHANGED" = false ]; then
   exit 0
 fi
 
+echo "  Config scan needed  : $NEEDS_CONFIG_SCAN"
 echo "  Projects scan needed: $NEEDS_PROJECTS_SCAN"
 
 echo ""
@@ -313,14 +337,22 @@ echo "Reloading Ignition resources..."
 SCAN_SUCCESS=false
 
 if [ -n "$API_KEY" ]; then
-  PROJECTS_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
-    -H "X-Ignition-API-Token: $API_KEY" \
-    -X POST "${GATEWAY_URL}/data/api/v1/scan/projects")
-  echo "  Projects scan: HTTP $PROJECTS_CODE"
+  if [ "$NEEDS_CONFIG_SCAN" = true ]; then
+    CONFIG_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
+      -H "X-Ignition-API-Token: $API_KEY" \
+      -X POST "${GATEWAY_URL}/data/api/v1/scan/config")
+    echo "  Config scan  : HTTP $CONFIG_CODE"
+  fi
+  if [ "$NEEDS_PROJECTS_SCAN" = true ]; then
+    PROJECTS_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
+      -H "X-Ignition-API-Token: $API_KEY" \
+      -X POST "${GATEWAY_URL}/data/api/v1/scan/projects")
+    echo "  Projects scan: HTTP $PROJECTS_CODE"
+  fi
   echo "  Waiting 5 more seconds for scans to complete..."
   sleep 5
-  if [ "$PROJECTS_CODE" = "200" ]; then
-    echo "  [OK] Projects scan triggered successfully"
+  if [ "${CONFIG_CODE:-200}" = "200" ] && [ "${PROJECTS_CODE:-200}" = "200" ]; then
+    echo "  [OK] Scans triggered successfully"
     SCAN_SUCCESS=true
   else
     echo "  [WARN] Scan failed - trying WebDev fallback..."
