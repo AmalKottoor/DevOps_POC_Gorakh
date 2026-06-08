@@ -6,6 +6,7 @@
 #   tags/tags.json  ← all regular tags
 #   tags/udts.json  ← all UDT definitions
 # Both files at repo root level — not inside projects/
+# After import — updates gateway config file so scan never resets tags
 
 set -e
 
@@ -69,6 +70,10 @@ TAGS_FILE="$PROJECT_ROOT/tags/tags.json"
 UDTS_FILE="$PROJECT_ROOT/tags/udts.json"
 TAGS_PROVIDER="default"
 
+# Gateway config file path — updated after import
+# so scan/projects and scan/config never reset tags
+GATEWAY_CONFIG_TAGS="/c/Program Files/Inductive Automation/Ignition/data/config/resources/core/ignition/tag-definition/default/tags.json"
+
 echo "=========================================="
 echo "Deploying Tags"
 echo "Environment : $ENVIRONMENT"
@@ -88,7 +93,6 @@ if [ ! -f "$TAGS_FILE" ] && [ ! -f "$UDTS_FILE" ]; then
   exit 0
 fi
 
-# Validate tags.json
 if [ -f "$TAGS_FILE" ]; then
   if ! "$JQ" empty "$TAGS_FILE" 2>/dev/null; then
     echo "[FAIL] tags/tags.json is invalid JSON"
@@ -97,7 +101,6 @@ if [ -f "$TAGS_FILE" ]; then
   echo "tags/tags.json valid: OK"
 fi
 
-# Validate udts.json
 if [ -f "$UDTS_FILE" ]; then
   if ! "$JQ" empty "$UDTS_FILE" 2>/dev/null; then
     echo "[FAIL] tags/udts.json is invalid JSON"
@@ -105,7 +108,6 @@ if [ -f "$UDTS_FILE" ]; then
   fi
   echo "tags/udts.json valid: OK"
 fi
-
 echo ""
 
 # =========================================================
@@ -209,12 +211,10 @@ else
   UDT_SKIPPED=0
   UDT_FAILED=0
 
-  # Get UDT names already on gateway
   GATEWAY_UDT_NAMES=$("$JQ" -r '
     (.tags[] | select(.name == "_types_") | .tags[]?.name) // empty
   ' "$GATEWAY_EXPORT_FILE" 2>/dev/null || echo "")
 
-  # Get UDT names from udts.json
   UDT_COUNT=$("$JQ" -r '.tags | length' "$UDTS_FILE" 2>/dev/null || echo "0")
   echo "  UDTs in udts.json: $UDT_COUNT"
 
@@ -274,55 +274,87 @@ echo "=========================================="
 
 if [ ! -f "$TAGS_FILE" ]; then
   echo "  No tags/tags.json found - skipping STEP 2"
+else
+  IMPORTED=0
+  SKIPPED=0
+  FAILED=0
+
+  GATEWAY_TAG_NAMES=$("$JQ" -r '.tags[].name' "$GATEWAY_EXPORT_FILE")
+
+  while IFS= read -r TAG_NAME; do
+    [ -z "$TAG_NAME" ] && continue
+    TAG_NAME=$(echo "$TAG_NAME" | tr -d '\r')
+    [ "$TAG_NAME" = "_types_" ] && continue
+
+    if echo "$GATEWAY_TAG_NAMES" | grep -qx "$TAG_NAME"; then
+      echo "  [SKIP]   $TAG_NAME"
+      SKIPPED=$((SKIPPED + 1))
+    else
+      echo "  [IMPORT] $TAG_NAME"
+      TAG_FILE="$TEMP_DIR/tag_${TAG_NAME// /_}.json"
+      "$JQ" --arg name "$TAG_NAME" '{
+        tagType: "Provider",
+        tags: [.tags[] | select(.name == $name)]
+      }' "$TAGS_FILE" > "$TAG_FILE"
+
+      do_import "$TAG_NAME" "$TAG_FILE" "$TAGS_PROVIDER"
+      if [ $? -eq 0 ]; then
+        IMPORTED=$((IMPORTED + 1))
+      else
+        FAILED=$((FAILED + 1))
+      fi
+    fi
+
+  done < <("$JQ" -r '.tags[].name' "$TAGS_FILE")
+
   echo ""
-  echo "=========================================="
-  echo "Tag deployment completed"
-  echo "=========================================="
-  exit 0
+  echo "  Tag Summary:"
+  echo "    Skipped  : $SKIPPED  (already on gateway)"
+  echo "    Imported : $IMPORTED (new tags)"
+  echo "    Failed   : $FAILED"
+
+  if [ "$FAILED" -gt 0 ]; then
+    echo ""
+    echo "[FAIL] $FAILED tag(s) failed to import"
+    exit 1
+  fi
 fi
 
-IMPORTED=0
-SKIPPED=0
-FAILED=0
-
-GATEWAY_TAG_NAMES=$("$JQ" -r '.tags[].name' "$GATEWAY_EXPORT_FILE")
-
-while IFS= read -r TAG_NAME; do
-  [ -z "$TAG_NAME" ] && continue
-  TAG_NAME=$(echo "$TAG_NAME" | tr -d '\r')
-  [ "$TAG_NAME" = "_types_" ] && continue
-
-  if echo "$GATEWAY_TAG_NAMES" | grep -qx "$TAG_NAME"; then
-    echo "  [SKIP]   $TAG_NAME"
-    SKIPPED=$((SKIPPED + 1))
-  else
-    echo "  [IMPORT] $TAG_NAME"
-    TAG_FILE="$TEMP_DIR/tag_${TAG_NAME// /_}.json"
-    "$JQ" --arg name "$TAG_NAME" '{
-      tagType: "Provider",
-      tags: [.tags[] | select(.name == $name)]
-    }' "$TAGS_FILE" > "$TAG_FILE"
-
-    do_import "$TAG_NAME" "$TAG_FILE" "$TAGS_PROVIDER"
-    if [ $? -eq 0 ]; then
-      IMPORTED=$((IMPORTED + 1))
-    else
-      FAILED=$((FAILED + 1))
-    fi
-  fi
-
-done < <("$JQ" -r '.tags[].name' "$TAGS_FILE")
-
+# =========================================================
+# STEP 3 - UPDATE GATEWAY CONFIG FILE
+# Export all current gateway tags and save to config file
+# This prevents scan/projects and scan/config from
+# resetting tags on next pipeline run
+# =========================================================
 echo ""
-echo "  Tag Summary:"
-echo "    Skipped  : $SKIPPED  (already on gateway)"
-echo "    Imported : $IMPORTED (new tags)"
-echo "    Failed   : $FAILED"
+echo "=========================================="
+echo "STEP 3 - Update Gateway Config File"
+echo "=========================================="
 
-if [ "$FAILED" -gt 0 ]; then
-  echo ""
-  echo "[FAIL] $FAILED tag(s) failed to import"
-  exit 1
+if [ ! -f "$GATEWAY_CONFIG_TAGS" ]; then
+  echo "  [WARN] Gateway config file not found: $GATEWAY_CONFIG_TAGS"
+  echo "  [WARN] Tags may reset on next scan"
+else
+  echo "  Exporting all current gateway tags..."
+
+  FINAL_EXPORT_CODE=$(curl -s \
+    -o "$TEMP_DIR/final-export.json" \
+    -w "%{http_code}" \
+    -X GET "${GATEWAY_URL}/data/api/v1/tags/export?provider=${TAGS_PROVIDER}&type=json&recursive=true&includeUdts=true" \
+    -H "X-Ignition-API-Token: $API_KEY" \
+    -H "Accept: application/json")
+
+  echo "  Export HTTP : $FINAL_EXPORT_CODE"
+
+  if [ "$FINAL_EXPORT_CODE" = "200" ] && "$JQ" empty "$TEMP_DIR/final-export.json" 2>/dev/null; then
+    FINAL_TAG_COUNT=$("$JQ" -r '.tags | length' "$TEMP_DIR/final-export.json")
+    cp "$TEMP_DIR/final-export.json" "$GATEWAY_CONFIG_TAGS"
+    echo "  [OK] Gateway config file updated ($FINAL_TAG_COUNT tags)"
+    echo "  [OK] Tags will persist through future scans"
+  else
+    echo "  [WARN] Could not export tags for config update"
+    echo "  [WARN] Tags may reset on next scan"
+  fi
 fi
 
 echo ""
