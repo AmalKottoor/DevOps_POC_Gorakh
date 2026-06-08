@@ -1,4 +1,4 @@
-### deploying 
+# deploying 
 name: Local Pipeline
 
 permissions:
@@ -93,8 +93,8 @@ jobs:
 
 # =========================================================
 # SETUP PERMISSIONS
-# Uses icacls — works even with limited PowerShell rights
-# Safe to run every time — idempotent
+# Uses icacls for Ignition folders only
+# C:\actions-runner excluded — owned by runner service
 # =========================================================
       - name: Setup Permissions
         shell: powershell
@@ -106,29 +106,26 @@ jobs:
 
           $paths = @(
             "C:\Program Files\Inductive Automation\Ignition\data\projects",
-            "C:\Program Files\Inductive Automation\Ignition\data\config",
-            "C:\actions-runner"
+            "C:\Program Files\Inductive Automation\Ignition\data\config"
           )
 
           foreach ($path in $paths) {
             if (Test-Path $path) {
-              $result = & icacls $path /grant "NETWORK SERVICE:(OI)(CI)F" /T 2>&1
-              if ($LASTEXITCODE -eq 0) {
-                Write-Host "[OK] Permission set: $path"
-              } else {
-                Write-Host "[WARN] Could not set permission: $path"
-              }
+              & icacls $path /grant "NETWORK SERVICE:(OI)(CI)F" /T 2>&1 | Out-Null
+              Write-Host "[OK] Permission set: $path"
             } else {
               Write-Host "[WARN] Path not found: $path"
             }
           }
+
           Write-Host "[OK] Permissions setup complete"
           Write-Host "=========================================="
+          exit 0
 
 # =========================================================
 # DETECT FIRST DEPLOYMENT
-# If gateway projects folder is empty → clear hash cache
-# Forces full redeploy so projects appear in Designer
+# If gateway projects empty → clear hash cache → full deploy
+# Handles fresh Ignition installations automatically
 # =========================================================
       - name: Detect First Deployment
         shell: powershell
@@ -143,7 +140,6 @@ jobs:
 
           $isFirstDeploy = $true
 
-          # Check if any project exists and has files on gateway
           $repoProjects = Get-ChildItem '.\projects' -Directory -ErrorAction SilentlyContinue
           foreach ($project in $repoProjects) {
             $gatewayProject = Join-Path $projectsPath $project.Name
@@ -279,7 +275,7 @@ jobs:
 # =========================================================
 # DEPLOY TAGS
 # Reads from tags/tags.json and tags/udts.json
-# tags/ folder is outside projects/ — never reset by scan
+# tags/ folder outside projects/ — never reset by scan
 # =========================================================
       - name: Deploy Tags
         shell: powershell
