@@ -1,6 +1,11 @@
 #!/bin/bash
 # Deploy Ignition Tags to Gateway via REST API
-# Usage: ./scripts/deploy-tags.sh <environment> <project_path>
+# Usage: ./scripts/deploy-tags.sh <environment>
+#
+# Reads from:
+#   tags/tags.json  ← all regular tags
+#   tags/udts.json  ← all UDT definitions
+# Both files at repo root level — not inside projects/
 
 set -e
 
@@ -13,24 +18,11 @@ fi
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
 ENVIRONMENT=$1
-PROJECT_PATH=$2
 
 if [ -z "$ENVIRONMENT" ]; then
   echo "Error: Environment not specified"
   exit 1
 fi
-
-if [ -z "$PROJECT_PATH" ]; then
-  echo "Error: Project path not specified"
-  exit 1
-fi
-
-if [ ! -d "$PROJECT_PATH" ]; then
-  echo "Error: Project path not found: $PROJECT_PATH"
-  exit 1
-fi
-
-PROJECT_NAME=$(basename "$PROJECT_PATH")
 
 case "$ENVIRONMENT" in
   local)           ENV_VAR_PREFIX="LOCAL"   ;;
@@ -70,48 +62,50 @@ fi
 
 GATEWAY_URL="${GATEWAY_URL%/}"
 
+# =========================================================
+# Tag files at repo root level
+# =========================================================
+TAGS_FILE="$PROJECT_ROOT/tags/tags.json"
+UDTS_FILE="$PROJECT_ROOT/tags/udts.json"
+TAGS_PROVIDER="default"
+
 echo "=========================================="
-echo "Deploying Tags: $PROJECT_NAME"
-echo "Environment:    $ENVIRONMENT"
-echo "Gateway:        $GATEWAY_URL"
-echo "jq:             $($JQ --version)"
+echo "Deploying Tags"
+echo "Environment : $ENVIRONMENT"
+echo "Gateway     : $GATEWAY_URL"
+echo "Tags file   : $TAGS_FILE"
+echo "UDTs file   : $UDTS_FILE"
+echo "jq          : $($JQ --version)"
 echo "=========================================="
 echo ""
 
 # =========================================================
-# Find tags.json
+# VALIDATE files exist
 # =========================================================
-TAGS_FILE=""
-if [ -f "$PROJECT_PATH/ignition/tags/tags.json" ]; then
-  TAGS_FILE="$PROJECT_PATH/ignition/tags/tags.json"
-elif [ -f "$PROJECT_PATH/tags/tags.json" ]; then
-  TAGS_FILE="$PROJECT_PATH/tags/tags.json"
-fi
-
-if [ -z "$TAGS_FILE" ]; then
-  echo "No tags.json found in:"
-  echo "  $PROJECT_PATH/ignition/tags/tags.json"
-  echo "  $PROJECT_PATH/tags/tags.json"
-  echo "Tag deployment skipped for $PROJECT_NAME"
+if [ ! -f "$TAGS_FILE" ] && [ ! -f "$UDTS_FILE" ]; then
+  echo "No tags/tags.json or tags/udts.json found"
+  echo "Tag deployment skipped"
   exit 0
 fi
 
-echo "Found tags file: $TAGS_FILE"
-
-# =========================================================
-# VALIDATE JSON
-# =========================================================
-if ! "$JQ" empty "$TAGS_FILE" 2>/dev/null; then
-  echo "[FAIL] tags.json is invalid JSON"
-  exit 1
+# Validate tags.json
+if [ -f "$TAGS_FILE" ]; then
+  if ! "$JQ" empty "$TAGS_FILE" 2>/dev/null; then
+    echo "[FAIL] tags/tags.json is invalid JSON"
+    exit 1
+  fi
+  echo "tags/tags.json valid: OK"
 fi
-echo "tags.json valid: OK"
 
-TAGS_PROVIDER=$("$JQ" -r '.provider // empty' "$TAGS_FILE" 2>/dev/null || echo "")
-if [ -z "$TAGS_PROVIDER" ]; then
-  TAGS_PROVIDER="default"
+# Validate udts.json
+if [ -f "$UDTS_FILE" ]; then
+  if ! "$JQ" empty "$UDTS_FILE" 2>/dev/null; then
+    echo "[FAIL] tags/udts.json is invalid JSON"
+    exit 1
+  fi
+  echo "tags/udts.json valid: OK"
 fi
-echo "Tags Provider:  $TAGS_PROVIDER"
+
 echo ""
 
 # =========================================================
@@ -189,7 +183,6 @@ echo ""
 
 if [ "$EXPORT_CODE" != "200" ]; then
   echo "[FAIL] Cannot export tags from gateway (HTTP $EXPORT_CODE)"
-  echo "       Tag deployment skipped"
   exit 1
 fi
 
@@ -203,28 +196,27 @@ echo "  Gateway tags found: $GATEWAY_TAG_COUNT"
 echo ""
 
 # =========================================================
-# STEP 1 - UDT DEFINITIONS
+# STEP 1 - UDT DEFINITIONS from tags/udts.json
 # =========================================================
 echo "=========================================="
 echo "STEP 1 - UDT Definitions"
 echo "=========================================="
 
-HAS_TYPES=$("$JQ" -r '[.tags[] | select(.name == "_types_")] | length' "$TAGS_FILE")
-
-if [ "$HAS_TYPES" = "0" ]; then
-  echo "  No _types_ found - skipping STEP 1"
+if [ ! -f "$UDTS_FILE" ]; then
+  echo "  No tags/udts.json found - skipping STEP 1"
 else
-  echo "  Found _types_ in tags.json"
-
   UDT_IMPORTED=0
   UDT_SKIPPED=0
   UDT_FAILED=0
 
-  TAG_TYPE=$("$JQ" -r '.tagType' "$TAGS_FILE")
-
+  # Get UDT names already on gateway
   GATEWAY_UDT_NAMES=$("$JQ" -r '
     (.tags[] | select(.name == "_types_") | .tags[]?.name) // empty
   ' "$GATEWAY_EXPORT_FILE" 2>/dev/null || echo "")
+
+  # Get UDT names from udts.json
+  UDT_COUNT=$("$JQ" -r '.tags | length' "$UDTS_FILE" 2>/dev/null || echo "0")
+  echo "  UDTs in udts.json: $UDT_COUNT"
 
   while IFS= read -r UDT_NAME; do
     [ -z "$UDT_NAME" ] && continue
@@ -236,14 +228,14 @@ else
     else
       echo "  [IMPORT] UDT: $UDT_NAME"
       UDT_FILE="$TEMP_DIR/udt_${UDT_NAME// /_}.json"
-      "$JQ" --arg name "$UDT_NAME" --arg tagtype "$TAG_TYPE" '{
-        tagType: $tagtype,
+      "$JQ" --arg name "$UDT_NAME" '{
+        tagType: "Provider",
         tags: [{
           name: "_types_",
           tagType: "Folder",
-          tags: [.tags[] | select(.name == "_types_") | .tags[] | select(.name == $name)]
+          tags: [.tags[] | select(.name == $name)]
         }]
-      }' "$TAGS_FILE" > "$UDT_FILE"
+      }' "$UDTS_FILE" > "$UDT_FILE"
 
       do_import "UDT: $UDT_NAME" "$UDT_FILE" "$TAGS_PROVIDER"
       if [ $? -eq 0 ]; then
@@ -253,7 +245,7 @@ else
       fi
     fi
 
-  done < <("$JQ" -r '.tags[] | select(.name == "_types_") | .tags[]?.name' "$TAGS_FILE" 2>/dev/null)
+  done < <("$JQ" -r '.tags[].name' "$UDTS_FILE" 2>/dev/null)
 
   echo ""
   echo "  UDT Summary:"
@@ -273,18 +265,25 @@ else
 fi
 
 # =========================================================
-# STEP 2 - TAG BY TAG IMPORT
+# STEP 2 - TAG BY TAG IMPORT from tags/tags.json
 # =========================================================
 echo ""
 echo "=========================================="
 echo "STEP 2 - Tag by Tag Import"
 echo "=========================================="
 
+if [ ! -f "$TAGS_FILE" ]; then
+  echo "  No tags/tags.json found - skipping STEP 2"
+  echo ""
+  echo "=========================================="
+  echo "Tag deployment completed"
+  echo "=========================================="
+  exit 0
+fi
+
 IMPORTED=0
 SKIPPED=0
 FAILED=0
-
-TAG_TYPE=$("$JQ" -r '.tagType' "$TAGS_FILE")
 
 GATEWAY_TAG_NAMES=$("$JQ" -r '.tags[].name' "$GATEWAY_EXPORT_FILE")
 
@@ -299,8 +298,8 @@ while IFS= read -r TAG_NAME; do
   else
     echo "  [IMPORT] $TAG_NAME"
     TAG_FILE="$TEMP_DIR/tag_${TAG_NAME// /_}.json"
-    "$JQ" --arg name "$TAG_NAME" --arg tagtype "$TAG_TYPE" '{
-      tagType: $tagtype,
+    "$JQ" --arg name "$TAG_NAME" '{
+      tagType: "Provider",
       tags: [.tags[] | select(.name == $name)]
     }' "$TAGS_FILE" > "$TAG_FILE"
 
@@ -328,6 +327,6 @@ fi
 
 echo ""
 echo "=========================================="
-echo "Tag deployment completed for $PROJECT_NAME"
+echo "Tag deployment completed"
 echo "=========================================="
 exit 0
