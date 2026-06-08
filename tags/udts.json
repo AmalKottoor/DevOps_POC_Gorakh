@@ -3,6 +3,149 @@
   "tagType": "Folder",
   "tags": [
     {
+      "name": "AlertModel",
+      "tagType": "UdtType",
+      "tags": [
+        {
+          "dataType": "String",
+          "name": "AlertSourceName",
+          "tagType": "AtomicTag",
+          "valueSource": "expr"
+        },
+        {
+          "dataType": "Boolean",
+          "name": "Alert",
+          "tagType": "AtomicTag",
+          "valueSource": "expr"
+        },
+        {
+          "dataType": "String",
+          "name": "AlertDescription",
+          "tagType": "AtomicTag",
+          "valueSource": "expr"
+        },
+        {
+          "dataType": "String",
+          "name": "AlertSourceType",
+          "tagType": "AtomicTag",
+          "valueSource": "expr"
+        }
+      ]
+    },
+    {
+      "name": "Alert",
+      "parameters": {
+        "Temp_HI": {
+          "dataType": "Integer"
+        },
+        "Temp_HI_HI": {
+          "dataType": "Integer"
+        },
+        "Temp_LO": {
+          "dataType": "Integer"
+        },
+        "Temp_LO_LO": {
+          "dataType": "Integer"
+        }
+      },
+      "tagType": "UdtType"
+    },
+    {
+      "name": "Motor Definition",
+      "parameters": {
+        "MotorNumber": {
+          "dataType": "Integer"
+        }
+      },
+      "tagType": "UdtType",
+      "tags": [
+        {
+          "dataType": "Float8",
+          "name": "Amps",
+          "opcItemPath": {
+            "bindType": "parameter",
+            "binding": "ns\u003d1;s\u003d[Dairy]_Meta:Overview/Motor {MotorNumber}/Amps"
+          },
+          "opcServer": "Ignition OPC UA Server",
+          "tagType": "AtomicTag",
+          "valueSource": "opc"
+        },
+        {
+          "dataType": "Int2",
+          "name": "HOA",
+          "opcItemPath": {
+            "bindType": "parameter",
+            "binding": "ns\u003d1;s\u003d[Dairy]_Meta:Overview/Motor {MotorNumber}/HOA"
+          },
+          "opcServer": "Ignition OPC UA Server",
+          "tagType": "AtomicTag",
+          "valueSource": "opc"
+        }
+      ]
+    },
+    {
+      "name": "CSV_Parser",
+      "parameters": {
+        "Column_add": {
+          "dataType": "Integer"
+        },
+        "Column_header": {
+          "dataType": "String"
+        },
+        "Param_Device_name": {
+          "dataType": "String",
+          "value": ""
+        },
+        "Path": {
+          "dataType": "String",
+          "value": ""
+        },
+        "Row_add": {
+          "dataType": "Integer"
+        },
+        "Value": {
+          "dataType": "Integer",
+          "value": 0
+        },
+        "csv_tag_name": {
+          "dataType": "String"
+        }
+      },
+      "tagType": "UdtType",
+      "tags": [
+        {
+          "dataType": "String",
+          "name": "Device Name",
+          "tagType": "AtomicTag",
+          "value": {
+            "bindType": "parameter",
+            "binding": "{Param_Device_name}"
+          },
+          "valueSource": "memory"
+        },
+        {
+          "name": "Device_Value",
+          "sourceTagPath": {
+            "bindType": "parameter",
+            "binding": "{Path}[{Row_add},{Column_add}]"
+          },
+          "tagType": "AtomicTag",
+          "valueSource": "reference"
+        },
+        {
+          "dataType": "DateTime",
+          "formatString": "yyyy-MM-dd h:mm:ss aa",
+          "name": "Time_Stamp",
+          "sourceTagPath": {
+            "bindType": "parameter",
+            "binding": "{Path}[{Row_add},1]"
+          },
+          "tagType": "AtomicTag",
+          "valueSource": "reference"
+        }
+      ]
+    },
+    {
       "name": "Sensor_AI",
       "parameters": {
         "Param_HI": {
@@ -110,231 +253,6 @@
           },
           "tagType": "AtomicTag",
           "valueSource": "opc"
-        }
-      ]
-    },
-    {
-      "name": "Overall_Machine_UDT",
-      "tagType": "UdtType",
-      "tags": [
-        {
-          "name": "Machine",
-          "tagType": "UdtInstance",
-          "tags": [
-            {
-              "name": "MachineName",
-              "tagType": "AtomicTag"
-            },
-            {
-              "name": "Product entry permitted",
-              "tagType": "AtomicTag"
-            },
-            {
-              "name": "Process_EndTime",
-              "tagType": "AtomicTag"
-            },
-            {
-              "name": "Machine_Alert",
-              "tagType": "AtomicTag"
-            },
-            {
-              "name": "Process_EndSignal",
-              "tagType": "AtomicTag"
-            },
-            {
-              "name": "UNS_ReadTime",
-              "tagType": "AtomicTag"
-            },
-            {
-              "name": "MachineID",
-              "tagType": "AtomicTag"
-            },
-            {
-              "name": "Edge_ReadTime",
-              "tagType": "AtomicTag"
-            },
-            {
-              "name": "Machine_Running",
-              "tagType": "AtomicTag"
-            },
-            {
-              "name": "Alert",
-              "tagType": "UdtInstance",
-              "tags": [
-                {
-                  "name": "AlertDescription",
-                  "tagType": "AtomicTag"
-                },
-                {
-                  "name": "Alert",
-                  "tagType": "AtomicTag"
-                },
-                {
-                  "name": "AlertSourceType",
-                  "tagType": "AtomicTag"
-                },
-                {
-                  "name": "AlertSourceName",
-                  "tagType": "AtomicTag"
-                }
-              ]
-            },
-            {
-              "name": "Product take out permitted",
-              "tagType": "AtomicTag"
-            },
-            {
-              "name": "Manual_mode",
-              "tagType": "AtomicTag"
-            },
-            {
-              "name": "ProductCategory_3",
-              "tagType": "AtomicTag"
-            },
-            {
-              "name": "ProductCategory_1",
-              "tagType": "AtomicTag"
-            },
-            {
-              "name": "Machine_Type",
-              "tagType": "AtomicTag"
-            },
-            {
-              "name": "ProductCategory_2",
-              "tagType": "AtomicTag"
-            }
-          ],
-          "typeId": "MachineBase"
-        },
-        {
-          "name": "Sensor",
-          "tagType": "UdtInstance",
-          "tags": [
-            {
-              "name": "ID",
-              "tagType": "AtomicTag"
-            },
-            {
-              "name": "LO",
-              "tagType": "AtomicTag"
-            },
-            {
-              "name": "HI",
-              "tagType": "AtomicTag"
-            },
-            {
-              "name": "EdgeRead_Time",
-              "tagType": "AtomicTag"
-            },
-            {
-              "name": "HealthStatus",
-              "tagType": "AtomicTag"
-            },
-            {
-              "name": "LO_LO",
-              "tagType": "AtomicTag"
-            },
-            {
-              "name": "Lock",
-              "tagType": "AtomicTag"
-            },
-            {
-              "name": "SensorType",
-              "tagType": "AtomicTag"
-            },
-            {
-              "name": "HI_HI",
-              "tagType": "AtomicTag"
-            },
-            {
-              "name": "SensorInfo",
-              "tagType": "AtomicTag"
-            },
-            {
-              "name": "ValveCloseAlert",
-              "tagType": "AtomicTag"
-            },
-            {
-              "name": "Alert",
-              "tagType": "AtomicTag"
-            },
-            {
-              "name": "Unit",
-              "tagType": "AtomicTag"
-            },
-            {
-              "name": "UNSRead_Time",
-              "tagType": "AtomicTag"
-            },
-            {
-              "name": "AlertType",
-              "tagType": "AtomicTag"
-            },
-            {
-              "name": "Raw_Value",
-              "tagType": "AtomicTag"
-            },
-            {
-              "name": "SensorName",
-              "tagType": "AtomicTag"
-            },
-            {
-              "name": "HighLimit",
-              "tagType": "AtomicTag"
-            },
-            {
-              "name": "AlertDescription",
-              "tagType": "AtomicTag"
-            },
-            {
-              "name": "ValveOpenAlert",
-              "tagType": "AtomicTag"
-            },
-            {
-              "name": "LowLimit",
-              "tagType": "AtomicTag"
-            }
-          ],
-          "typeId": "SensorBase"
-        },
-        {
-          "name": "Equipment",
-          "tagType": "UdtInstance",
-          "tags": [
-            {
-              "name": "EdgeReadTime",
-              "tagType": "AtomicTag"
-            },
-            {
-              "name": "OverloadAlert",
-              "tagType": "AtomicTag"
-            },
-            {
-              "name": "EquipmentName",
-              "tagType": "AtomicTag"
-            },
-            {
-              "name": "ID",
-              "tagType": "AtomicTag"
-            },
-            {
-              "name": "EquipmentType",
-              "tagType": "AtomicTag"
-            },
-            {
-              "name": "UNSReadTime",
-              "tagType": "AtomicTag"
-            },
-            {
-              "name": "RunningStatus",
-              "tagType": "AtomicTag"
-            },
-            {
-              "name": "BreakerStatus",
-              "tagType": "AtomicTag"
-            }
-          ],
-          "typeId": "EquipmentBase"
         }
       ]
     },
@@ -460,149 +378,6 @@
         }
       ],
       "tooltip": ""
-    },
-    {
-      "name": "Motor Definition",
-      "parameters": {
-        "MotorNumber": {
-          "dataType": "Integer"
-        }
-      },
-      "tagType": "UdtType",
-      "tags": [
-        {
-          "dataType": "Float8",
-          "name": "Amps",
-          "opcItemPath": {
-            "bindType": "parameter",
-            "binding": "ns\u003d1;s\u003d[Dairy]_Meta:Overview/Motor {MotorNumber}/Amps"
-          },
-          "opcServer": "Ignition OPC UA Server",
-          "tagType": "AtomicTag",
-          "valueSource": "opc"
-        },
-        {
-          "dataType": "Int2",
-          "name": "HOA",
-          "opcItemPath": {
-            "bindType": "parameter",
-            "binding": "ns\u003d1;s\u003d[Dairy]_Meta:Overview/Motor {MotorNumber}/HOA"
-          },
-          "opcServer": "Ignition OPC UA Server",
-          "tagType": "AtomicTag",
-          "valueSource": "opc"
-        }
-      ]
-    },
-    {
-      "name": "AlertModel",
-      "tagType": "UdtType",
-      "tags": [
-        {
-          "dataType": "String",
-          "name": "AlertSourceName",
-          "tagType": "AtomicTag",
-          "valueSource": "expr"
-        },
-        {
-          "dataType": "Boolean",
-          "name": "Alert",
-          "tagType": "AtomicTag",
-          "valueSource": "expr"
-        },
-        {
-          "dataType": "String",
-          "name": "AlertDescription",
-          "tagType": "AtomicTag",
-          "valueSource": "expr"
-        },
-        {
-          "dataType": "String",
-          "name": "AlertSourceType",
-          "tagType": "AtomicTag",
-          "valueSource": "expr"
-        }
-      ]
-    },
-    {
-      "name": "CSV_Parser",
-      "parameters": {
-        "Column_add": {
-          "dataType": "Integer"
-        },
-        "Column_header": {
-          "dataType": "String"
-        },
-        "Param_Device_name": {
-          "dataType": "String",
-          "value": ""
-        },
-        "Path": {
-          "dataType": "String",
-          "value": ""
-        },
-        "Row_add": {
-          "dataType": "Integer"
-        },
-        "Value": {
-          "dataType": "Integer",
-          "value": 0
-        },
-        "csv_tag_name": {
-          "dataType": "String"
-        }
-      },
-      "tagType": "UdtType",
-      "tags": [
-        {
-          "dataType": "String",
-          "name": "Device Name",
-          "tagType": "AtomicTag",
-          "value": {
-            "bindType": "parameter",
-            "binding": "{Param_Device_name}"
-          },
-          "valueSource": "memory"
-        },
-        {
-          "name": "Device_Value",
-          "sourceTagPath": {
-            "bindType": "parameter",
-            "binding": "{Path}[{Row_add},{Column_add}]"
-          },
-          "tagType": "AtomicTag",
-          "valueSource": "reference"
-        },
-        {
-          "dataType": "DateTime",
-          "formatString": "yyyy-MM-dd h:mm:ss aa",
-          "name": "Time_Stamp",
-          "sourceTagPath": {
-            "bindType": "parameter",
-            "binding": "{Path}[{Row_add},1]"
-          },
-          "tagType": "AtomicTag",
-          "valueSource": "reference"
-        }
-      ]
-    },
-    {
-      "name": "Alert",
-      "parameters": {
-        "Temp_HI": {
-          "dataType": "Integer"
-        },
-        "Temp_HI_HI": {
-          "dataType": "Integer"
-        },
-        "Temp_LO": {
-          "dataType": "Integer"
-        },
-        "Temp_LO_LO": {
-          "dataType": "Integer"
-        }
-      },
-      "tagType": "UdtType"
     },
     {
       "name": "Equipment",
@@ -1564,6 +1339,231 @@
         }
       ],
       "typeId": ""
+    },
+    {
+      "name": "Overall_Machine_UDT",
+      "tagType": "UdtType",
+      "tags": [
+        {
+          "name": "Machine",
+          "tagType": "UdtInstance",
+          "tags": [
+            {
+              "name": "MachineName",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "Product entry permitted",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "Process_EndTime",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "Machine_Alert",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "Process_EndSignal",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "UNS_ReadTime",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "MachineID",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "Edge_ReadTime",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "Machine_Running",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "Alert",
+              "tagType": "UdtInstance",
+              "tags": [
+                {
+                  "name": "AlertDescription",
+                  "tagType": "AtomicTag"
+                },
+                {
+                  "name": "Alert",
+                  "tagType": "AtomicTag"
+                },
+                {
+                  "name": "AlertSourceType",
+                  "tagType": "AtomicTag"
+                },
+                {
+                  "name": "AlertSourceName",
+                  "tagType": "AtomicTag"
+                }
+              ]
+            },
+            {
+              "name": "Product take out permitted",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "Manual_mode",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "ProductCategory_3",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "ProductCategory_1",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "Machine_Type",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "ProductCategory_2",
+              "tagType": "AtomicTag"
+            }
+          ],
+          "typeId": "MachineBase"
+        },
+        {
+          "name": "Sensor",
+          "tagType": "UdtInstance",
+          "tags": [
+            {
+              "name": "ID",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "LO",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "HI",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "EdgeRead_Time",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "HealthStatus",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "LO_LO",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "Lock",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "SensorType",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "HI_HI",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "SensorInfo",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "ValveCloseAlert",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "Alert",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "Unit",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "UNSRead_Time",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "AlertType",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "Raw_Value",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "SensorName",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "HighLimit",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "AlertDescription",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "ValveOpenAlert",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "LowLimit",
+              "tagType": "AtomicTag"
+            }
+          ],
+          "typeId": "SensorBase"
+        },
+        {
+          "name": "Equipment",
+          "tagType": "UdtInstance",
+          "tags": [
+            {
+              "name": "EdgeReadTime",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "OverloadAlert",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "EquipmentName",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "ID",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "EquipmentType",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "UNSReadTime",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "RunningStatus",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "BreakerStatus",
+              "tagType": "AtomicTag"
+            }
+          ],
+          "typeId": "EquipmentBase"
+        }
+      ]
     }
   ]
 }
