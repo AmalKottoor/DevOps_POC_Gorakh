@@ -1,0 +1,1569 @@
+{
+  "name": "_types_",
+  "tagType": "Folder",
+  "tags": [
+    {
+      "name": "Sensor_AI",
+      "parameters": {
+        "Param_HI": {
+          "dataType": "String",
+          "value": ""
+        },
+        "Param_HI_HI": {
+          "dataType": "String"
+        },
+        "Param_ID": {
+          "dataType": "Integer",
+          "value": 1
+        },
+        "Param_LO": {
+          "dataType": "String"
+        },
+        "Param_LO_LO": {
+          "dataType": "String",
+          "value": ""
+        },
+        "Param_Raw_Value": {
+          "dataType": "String",
+          "value": ""
+        },
+        "Param_Server_Name": {
+          "dataType": "String",
+          "value": "Ignition OPC UA Server"
+        },
+        "Param_address": {
+          "dataType": "String",
+          "value": "ns\u003d1;s\u003d[Toyota PLC]"
+        }
+      },
+      "tagType": "UdtType",
+      "tags": [
+        {
+          "dataType": "Boolean",
+          "name": "HI",
+          "opcItemPath": {
+            "bindType": "parameter",
+            "binding": "{Param_address}Sensor{Param_ID}/{Param_HI}"
+          },
+          "opcServer": {
+            "bindType": "parameter",
+            "binding": "{Param_Server_Name}"
+          },
+          "tagType": "AtomicTag",
+          "valueSource": "opc"
+        },
+        {
+          "dataType": "Boolean",
+          "name": "LO",
+          "opcItemPath": {
+            "bindType": "parameter",
+            "binding": "{Param_address}Sensor{Param_ID}/{Param_LO}"
+          },
+          "opcServer": {
+            "bindType": "parameter",
+            "binding": "{Param_Server_Name}"
+          },
+          "tagType": "AtomicTag",
+          "valueSource": "opc"
+        },
+        {
+          "dataType": "Boolean",
+          "name": "ID",
+          "tagType": "AtomicTag",
+          "value": {
+            "bindType": "parameter",
+            "binding": "{Param_ID}"
+          },
+          "valueSource": "memory"
+        },
+        {
+          "dataType": "Boolean",
+          "name": "LO_LO",
+          "opcItemPath": {
+            "bindType": "parameter",
+            "binding": "{Param_address}Sensor{Param_ID}/{Param_LO_LO}"
+          },
+          "opcServer": {
+            "bindType": "parameter",
+            "binding": "{Param_Server_Name}"
+          },
+          "tagType": "AtomicTag",
+          "valueSource": "opc"
+        },
+        {
+          "dataType": "String",
+          "name": "Server_Name",
+          "tagType": "AtomicTag",
+          "value": "",
+          "valueSource": "memory"
+        },
+        {
+          "dataType": "Boolean",
+          "name": "HI_HI",
+          "opcItemPath": {
+            "bindType": "parameter",
+            "binding": "{Param_address}Sensor{Param_ID}/{Param_HI_HI}"
+          },
+          "opcServer": {
+            "bindType": "parameter",
+            "binding": "{Param_Server_Name}"
+          },
+          "tagType": "AtomicTag",
+          "valueSource": "opc"
+        }
+      ]
+    },
+    {
+      "name": "Overall_Machine_UDT",
+      "tagType": "UdtType",
+      "tags": [
+        {
+          "name": "Machine",
+          "tagType": "UdtInstance",
+          "tags": [
+            {
+              "name": "MachineName",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "Product entry permitted",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "Process_EndTime",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "Machine_Alert",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "Process_EndSignal",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "UNS_ReadTime",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "MachineID",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "Edge_ReadTime",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "Machine_Running",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "Alert",
+              "tagType": "UdtInstance",
+              "tags": [
+                {
+                  "name": "AlertDescription",
+                  "tagType": "AtomicTag"
+                },
+                {
+                  "name": "Alert",
+                  "tagType": "AtomicTag"
+                },
+                {
+                  "name": "AlertSourceType",
+                  "tagType": "AtomicTag"
+                },
+                {
+                  "name": "AlertSourceName",
+                  "tagType": "AtomicTag"
+                }
+              ]
+            },
+            {
+              "name": "Product take out permitted",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "Manual_mode",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "ProductCategory_3",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "ProductCategory_1",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "Machine_Type",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "ProductCategory_2",
+              "tagType": "AtomicTag"
+            }
+          ],
+          "typeId": "MachineBase"
+        },
+        {
+          "name": "Sensor",
+          "tagType": "UdtInstance",
+          "tags": [
+            {
+              "name": "ID",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "LO",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "HI",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "EdgeRead_Time",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "HealthStatus",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "LO_LO",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "Lock",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "SensorType",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "HI_HI",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "SensorInfo",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "ValveCloseAlert",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "Alert",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "Unit",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "UNSRead_Time",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "AlertType",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "Raw_Value",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "SensorName",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "HighLimit",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "AlertDescription",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "ValveOpenAlert",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "LowLimit",
+              "tagType": "AtomicTag"
+            }
+          ],
+          "typeId": "SensorBase"
+        },
+        {
+          "name": "Equipment",
+          "tagType": "UdtInstance",
+          "tags": [
+            {
+              "name": "EdgeReadTime",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "OverloadAlert",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "EquipmentName",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "ID",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "EquipmentType",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "UNSReadTime",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "RunningStatus",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "BreakerStatus",
+              "tagType": "AtomicTag"
+            }
+          ],
+          "typeId": "EquipmentBase"
+        }
+      ]
+    },
+    {
+      "documentation": "",
+      "name": "EquipmentBase",
+      "parameters": {
+        "Metadata_EquipmentName": {
+          "dataType": "String"
+        },
+        "Metadata_EquipmentType": {
+          "dataType": "String"
+        },
+        "Param_Address": {
+          "dataType": "String",
+          "value": "ns\u003d1;s\u003d[Toyota PLC]"
+        },
+        "Param_Breaker_ON": {
+          "dataType": "String"
+        },
+        "Param_ID": {
+          "dataType": "Integer",
+          "value": 1
+        },
+        "Param_Running": {
+          "dataType": "String"
+        },
+        "Parm_Overload": {
+          "dataType": "String"
+        },
+        "Server_name": {
+          "dataType": "String",
+          "value": "Ignition OPC UA Server"
+        }
+      },
+      "tagType": "UdtType",
+      "tags": [
+        {
+          "dataType": "Boolean",
+          "name": "OverloadAlert",
+          "opcItemPath": {
+            "bindType": "parameter",
+            "binding": "{Param_Address}Equipment{Param_ID}/{Parm_Overload}"
+          },
+          "opcServer": {
+            "bindType": "parameter",
+            "binding": "{Server_name}"
+          },
+          "tagType": "AtomicTag",
+          "valueSource": "opc"
+        },
+        {
+          "dataType": "String",
+          "name": "EquipmentType",
+          "tagType": "AtomicTag",
+          "value": {
+            "bindType": "parameter",
+            "binding": "{Metadata_EquipmentType}"
+          },
+          "valueSource": "expr"
+        },
+        {
+          "dataType": "DateTime",
+          "formatString": "yyyy-MM-dd h:mm:ss aa",
+          "name": "EdgeReadTime",
+          "tagType": "AtomicTag",
+          "valueSource": "expr"
+        },
+        {
+          "dataType": "Int4",
+          "name": "ID",
+          "tagType": "AtomicTag",
+          "value": {
+            "bindType": "parameter",
+            "binding": "{Param_ID}"
+          },
+          "valueSource": "memory"
+        },
+        {
+          "dataType": "Boolean",
+          "name": "RunningStatus",
+          "opcItemPath": {
+            "bindType": "parameter",
+            "binding": "{Param_Address}Equipment{Param_ID}/{Param_Running}"
+          },
+          "opcServer": {
+            "bindType": "parameter",
+            "binding": "{Server_name}"
+          },
+          "tagType": "AtomicTag",
+          "valueSource": "opc"
+        },
+        {
+          "dataType": "DateTime",
+          "formatString": "yyyy-MM-dd h:mm:ss aa",
+          "name": "UNSReadTime",
+          "tagType": "AtomicTag",
+          "valueSource": "expr"
+        },
+        {
+          "dataType": "Boolean",
+          "name": "BreakerStatus",
+          "opcItemPath": {
+            "bindType": "parameter",
+            "binding": "{Param_Address}Equipment{Param_ID}/{Param_Breaker_ON}"
+          },
+          "opcServer": {
+            "bindType": "parameter",
+            "binding": "{Server_name}"
+          },
+          "tagType": "AtomicTag",
+          "valueSource": "expr"
+        },
+        {
+          "dataType": "String",
+          "name": "EquipmentName",
+          "tagType": "AtomicTag",
+          "value": {
+            "bindType": "parameter",
+            "binding": "{Metadata_EquipmentName}"
+          },
+          "valueSource": "expr"
+        }
+      ],
+      "tooltip": ""
+    },
+    {
+      "name": "Motor Definition",
+      "parameters": {
+        "MotorNumber": {
+          "dataType": "Integer"
+        }
+      },
+      "tagType": "UdtType",
+      "tags": [
+        {
+          "dataType": "Float8",
+          "name": "Amps",
+          "opcItemPath": {
+            "bindType": "parameter",
+            "binding": "ns\u003d1;s\u003d[Dairy]_Meta:Overview/Motor {MotorNumber}/Amps"
+          },
+          "opcServer": "Ignition OPC UA Server",
+          "tagType": "AtomicTag",
+          "valueSource": "opc"
+        },
+        {
+          "dataType": "Int2",
+          "name": "HOA",
+          "opcItemPath": {
+            "bindType": "parameter",
+            "binding": "ns\u003d1;s\u003d[Dairy]_Meta:Overview/Motor {MotorNumber}/HOA"
+          },
+          "opcServer": "Ignition OPC UA Server",
+          "tagType": "AtomicTag",
+          "valueSource": "opc"
+        }
+      ]
+    },
+    {
+      "name": "AlertModel",
+      "tagType": "UdtType",
+      "tags": [
+        {
+          "dataType": "String",
+          "name": "AlertSourceName",
+          "tagType": "AtomicTag",
+          "valueSource": "expr"
+        },
+        {
+          "dataType": "Boolean",
+          "name": "Alert",
+          "tagType": "AtomicTag",
+          "valueSource": "expr"
+        },
+        {
+          "dataType": "String",
+          "name": "AlertDescription",
+          "tagType": "AtomicTag",
+          "valueSource": "expr"
+        },
+        {
+          "dataType": "String",
+          "name": "AlertSourceType",
+          "tagType": "AtomicTag",
+          "valueSource": "expr"
+        }
+      ]
+    },
+    {
+      "name": "CSV_Parser",
+      "parameters": {
+        "Column_add": {
+          "dataType": "Integer"
+        },
+        "Column_header": {
+          "dataType": "String"
+        },
+        "Param_Device_name": {
+          "dataType": "String",
+          "value": ""
+        },
+        "Path": {
+          "dataType": "String",
+          "value": ""
+        },
+        "Row_add": {
+          "dataType": "Integer"
+        },
+        "Value": {
+          "dataType": "Integer",
+          "value": 0
+        },
+        "csv_tag_name": {
+          "dataType": "String"
+        }
+      },
+      "tagType": "UdtType",
+      "tags": [
+        {
+          "dataType": "String",
+          "name": "Device Name",
+          "tagType": "AtomicTag",
+          "value": {
+            "bindType": "parameter",
+            "binding": "{Param_Device_name}"
+          },
+          "valueSource": "memory"
+        },
+        {
+          "name": "Device_Value",
+          "sourceTagPath": {
+            "bindType": "parameter",
+            "binding": "{Path}[{Row_add},{Column_add}]"
+          },
+          "tagType": "AtomicTag",
+          "valueSource": "reference"
+        },
+        {
+          "dataType": "DateTime",
+          "formatString": "yyyy-MM-dd h:mm:ss aa",
+          "name": "Time_Stamp",
+          "sourceTagPath": {
+            "bindType": "parameter",
+            "binding": "{Path}[{Row_add},1]"
+          },
+          "tagType": "AtomicTag",
+          "valueSource": "reference"
+        }
+      ]
+    },
+    {
+      "name": "Alert",
+      "parameters": {
+        "Temp_HI": {
+          "dataType": "Integer"
+        },
+        "Temp_HI_HI": {
+          "dataType": "Integer"
+        },
+        "Temp_LO": {
+          "dataType": "Integer"
+        },
+        "Temp_LO_LO": {
+          "dataType": "Integer"
+        }
+      },
+      "tagType": "UdtType"
+    },
+    {
+      "name": "Equipment",
+      "parameters": {
+        "Param_Address": {
+          "dataType": "String",
+          "value": "ns\u003d1;s\u003d[Toyota PLC]"
+        },
+        "Param_Breaker_ON": {
+          "dataType": "String"
+        },
+        "Param_ID": {
+          "dataType": "Integer",
+          "value": 1
+        },
+        "Param_Running": {
+          "dataType": "String"
+        },
+        "Parm_Overload": {
+          "dataType": "String"
+        },
+        "Server_name": {
+          "dataType": "String",
+          "value": "Ignition OPC UA Server"
+        }
+      },
+      "tagType": "UdtType",
+      "tags": [
+        {
+          "dataType": "Int4",
+          "name": "ID",
+          "tagType": "AtomicTag",
+          "value": {
+            "bindType": "parameter",
+            "binding": "{Param_ID}"
+          },
+          "valueSource": "memory"
+        },
+        {
+          "dataType": "Boolean",
+          "name": "Breaker_On",
+          "opcItemPath": {
+            "bindType": "parameter",
+            "binding": "{Param_Address}Equipment{Param_ID}/{Param_Breaker_ON}"
+          },
+          "opcServer": {
+            "bindType": "parameter",
+            "binding": "{Server_name}"
+          },
+          "tagType": "AtomicTag",
+          "valueSource": "opc"
+        },
+        {
+          "dataType": "Boolean",
+          "name": "Overload",
+          "opcItemPath": {
+            "bindType": "parameter",
+            "binding": "{Param_Address}Equipment{Param_ID}/{Parm_Overload}"
+          },
+          "opcServer": {
+            "bindType": "parameter",
+            "binding": "{Server_name}"
+          },
+          "tagType": "AtomicTag",
+          "valueSource": "opc"
+        },
+        {
+          "dataType": "Boolean",
+          "name": "Running",
+          "opcItemPath": {
+            "bindType": "parameter",
+            "binding": "{Param_Address}Equipment{Param_ID}/{Param_Running}"
+          },
+          "opcServer": {
+            "bindType": "parameter",
+            "binding": "{Server_name}"
+          },
+          "tagType": "AtomicTag",
+          "valueSource": "opc"
+        }
+      ]
+    },
+    {
+      "documentation": "Temperatura",
+      "name": "SensorBase",
+      "parameters": {
+        "Metadata_HealthStatus": {
+          "dataType": "String"
+        },
+        "Metadata_HiLimit": {
+          "dataType": "Integer"
+        },
+        "Metadata_LowLimit": {
+          "dataType": "Integer"
+        },
+        "Metadata_SensorName": {
+          "dataType": "Integer"
+        },
+        "Metadata_SensorType": {
+          "dataType": "String"
+        },
+        "Metadata_Unit": {
+          "dataType": "Integer"
+        },
+        "Param_HI": {
+          "dataType": "String",
+          "value": ""
+        },
+        "Param_HI_HI": {
+          "dataType": "String"
+        },
+        "Param_ID": {
+          "dataType": "Integer",
+          "value": 0
+        },
+        "Param_LO": {
+          "dataType": "String"
+        },
+        "Param_LO_LO": {
+          "dataType": "String",
+          "value": ""
+        },
+        "Param_Raw_Value": {
+          "dataType": "String",
+          "value": ""
+        },
+        "Param_Server_Name": {
+          "dataType": "String",
+          "value": "Ignition OPC UA Server"
+        },
+        "Param_address": {
+          "dataType": "String",
+          "value": "[default]Test_Enterprise/To/Teiho/Battery1/1 Material/Cell1/Test_ZR1512/Value."
+        }
+      },
+      "tagType": "UdtType",
+      "tags": [
+        {
+          "dataType": "DateTime",
+          "formatString": "yyyy-MM-dd h:mm:ss aa",
+          "name": "EdgeRead_Time",
+          "tagType": "AtomicTag",
+          "valueSource": "memory"
+        },
+        {
+          "dataType": "Boolean",
+          "name": "HI",
+          "opcItemPath": {
+            "bindType": "parameter",
+            "binding": "{Param_address}Sensor{Param_ID}/{Param_HI}"
+          },
+          "opcServer": {
+            "bindType": "parameter",
+            "binding": "{Param_Server_Name}"
+          },
+          "tagType": "AtomicTag",
+          "valueSource": "memory"
+        },
+        {
+          "dataType": "Boolean",
+          "name": "LO_LO",
+          "opcItemPath": {
+            "bindType": "parameter",
+            "binding": "{Param_address}Sensor{Param_ID}/{Param_LO_LO}"
+          },
+          "opcServer": {
+            "bindType": "parameter",
+            "binding": "{Param_Server_Name}"
+          },
+          "tagType": "AtomicTag",
+          "valueSource": "memory"
+        },
+        {
+          "dataType": "Boolean",
+          "name": "ID",
+          "tagType": "AtomicTag",
+          "value": {
+            "bindType": "parameter",
+            "binding": "{Param_ID}"
+          },
+          "valueSource": "memory"
+        },
+        {
+          "dataType": "Boolean",
+          "name": "LO",
+          "opcItemPath": {
+            "bindType": "parameter",
+            "binding": "{Param_address}Sensor{Param_ID}/{Param_LO}"
+          },
+          "opcServer": {
+            "bindType": "parameter",
+            "binding": "{Param_Server_Name}"
+          },
+          "tagType": "AtomicTag",
+          "valueSource": "memory"
+        },
+        {
+          "dataType": "Boolean",
+          "name": "Lock",
+          "tagType": "AtomicTag",
+          "valueSource": "memory"
+        },
+        {
+          "dataType": "String",
+          "name": "SensorInfo",
+          "tagType": "AtomicTag",
+          "valueSource": "memory"
+        },
+        {
+          "dataType": "String",
+          "name": "AlertType",
+          "tagType": "AtomicTag",
+          "valueSource": "memory"
+        },
+        {
+          "dataType": "Boolean",
+          "name": "HI_HI",
+          "opcItemPath": {
+            "bindType": "parameter",
+            "binding": "{Param_address}Sensor{Param_ID}/{Param_HI_HI}"
+          },
+          "opcServer": {
+            "bindType": "parameter",
+            "binding": "{Param_Server_Name}"
+          },
+          "tagType": "AtomicTag",
+          "valueSource": "memory"
+        },
+        {
+          "dataType": "Boolean",
+          "name": "Alert",
+          "tagType": "AtomicTag",
+          "valueSource": "memory"
+        },
+        {
+          "dataType": "Boolean",
+          "name": "ValveCloseAlert",
+          "tagType": "AtomicTag",
+          "valueSource": "memory"
+        },
+        {
+          "dataType": "String",
+          "name": "AlertDescription",
+          "tagType": "AtomicTag",
+          "valueSource": "memory"
+        },
+        {
+          "dataType": "Boolean",
+          "name": "ValveOpenAlert",
+          "tagType": "AtomicTag",
+          "valueSource": "memory"
+        },
+        {
+          "dataType": "String",
+          "name": "SensorName",
+          "tagType": "AtomicTag",
+          "value": {
+            "bindType": "parameter",
+            "binding": "{Metadata_SensorName}"
+          },
+          "valueSource": "memory"
+        },
+        {
+          "dataType": "String",
+          "name": "Unit",
+          "tagType": "AtomicTag",
+          "valueSource": "memory"
+        },
+        {
+          "dataType": "String",
+          "name": "SensorType",
+          "tagType": "AtomicTag",
+          "value": {
+            "bindType": "parameter",
+            "binding": "{Metadata_SensorType}"
+          },
+          "valueSource": "memory"
+        },
+        {
+          "name": "HighLimit",
+          "tagType": "AtomicTag",
+          "value": {
+            "bindType": "parameter",
+            "binding": "{Metadata_HiLimit}"
+          },
+          "valueSource": "memory"
+        },
+        {
+          "dataType": "Boolean",
+          "name": "HealthStatus",
+          "tagType": "AtomicTag",
+          "value": {
+            "bindType": "parameter",
+            "binding": "{Metadata_HealthStatus}"
+          },
+          "valueSource": "memory"
+        },
+        {
+          "dataType": "Int2Array",
+          "name": "Raw_Value",
+          "sourceTagPath": {
+            "bindType": "parameter",
+            "binding": "{Param_Raw_Value}"
+          },
+          "tagType": "AtomicTag",
+          "value": {
+            "bindType": "parameter",
+            "binding": "{Param_address}value"
+          },
+          "valueSource": "reference"
+        },
+        {
+          "name": "LowLimit",
+          "tagType": "AtomicTag",
+          "value": {
+            "bindType": "parameter",
+            "binding": "{Metadata_LowLimit}"
+          },
+          "valueSource": "memory"
+        },
+        {
+          "dataType": "DateTime",
+          "formatString": "yyyy-MM-dd h:mm:ss aa",
+          "name": "UNSRead_Time",
+          "tagType": "AtomicTag",
+          "valueSource": "memory"
+        }
+      ]
+    },
+    {
+      "documentation": "",
+      "name": "MachineBase",
+      "parameters": {
+        "Device": {
+          "dataType": "String",
+          "value": "Ignition OPC UA Server"
+        },
+        "Machine_ID": {
+          "dataType": "Integer",
+          "value": 1
+        },
+        "Machine_Type": {
+          "dataType": "String",
+          "value": "Dryer"
+        },
+        "Metadata_MachineName": {
+          "dataType": "String",
+          "value": "XXX_Drying Machine"
+        },
+        "OPC_Server_Name": {
+          "dataType": "String",
+          "value": "ns\u003d1;s\u003d[Toyota PLC]"
+        },
+        "Param_Alert": {
+          "dataType": "String",
+          "value": "Machine_Alert"
+        },
+        "Param_Entry": {
+          "dataType": "String",
+          "value": "Product entry permitted"
+        },
+        "Param_Mode": {
+          "dataType": "String",
+          "value": "Manual_mode"
+        },
+        "Param_Permit": {
+          "dataType": "String",
+          "value": "Product take out permitted"
+        },
+        "Param_Run": {
+          "dataType": "String",
+          "value": "Machine_Run"
+        },
+        "ProductCategory1": {
+          "dataType": "String"
+        },
+        "ProductCategory2": {
+          "dataType": "String"
+        },
+        "ProductCategory3": {
+          "dataType": "String"
+        }
+      },
+      "tagType": "UdtType",
+      "tags": [
+        {
+          "dataType": "String",
+          "name": "MachineID",
+          "tagType": "AtomicTag",
+          "value": {
+            "bindType": "parameter",
+            "binding": "\"M \"{Machine_ID}"
+          },
+          "valueSource": "memory"
+        },
+        {
+          "dataType": "String",
+          "name": "ProductCategory_3",
+          "tagType": "AtomicTag",
+          "value": {
+            "bindType": "parameter",
+            "binding": "{ProductCategory3}"
+          },
+          "valueSource": "memory"
+        },
+        {
+          "dataType": "Boolean",
+          "name": "Manual_mode",
+          "opcItemPath": {
+            "bindType": "parameter",
+            "binding": "{OPC_Server_Name}Machine{Machine_ID}/{Param_Mode}"
+          },
+          "opcServer": {
+            "bindType": "parameter",
+            "binding": "{Device}"
+          },
+          "tagType": "AtomicTag",
+          "valueSource": "opc"
+        },
+        {
+          "dataType": "Boolean",
+          "name": "Product entry permitted",
+          "opcItemPath": {
+            "bindType": "parameter",
+            "binding": "{OPC_Server_Name}Machine{Machine_ID}/{Param_Entry}"
+          },
+          "opcServer": {
+            "bindType": "parameter",
+            "binding": "{Device}"
+          },
+          "tagType": "AtomicTag",
+          "valueSource": "opc"
+        },
+        {
+          "dataType": "String",
+          "name": "ProductCategory_2",
+          "tagType": "AtomicTag",
+          "value": {
+            "bindType": "parameter",
+            "binding": "{ProductCategory2}"
+          },
+          "valueSource": "memory"
+        },
+        {
+          "dataType": "String",
+          "name": "MachineName",
+          "tagType": "AtomicTag",
+          "value": {
+            "bindType": "parameter",
+            "binding": "{Metadata_MachineName}"
+          },
+          "valueSource": "memory"
+        },
+        {
+          "dataType": "Boolean",
+          "name": "Product take out permitted",
+          "opcItemPath": {
+            "bindType": "parameter",
+            "binding": "{OPC_Server_Name}Machine{Machine_ID}/{Param_Permit}"
+          },
+          "opcServer": {
+            "bindType": "parameter",
+            "binding": "{Device}"
+          },
+          "tagType": "AtomicTag",
+          "valueSource": "opc"
+        },
+        {
+          "dataType": "DateTime",
+          "formatString": "yyyy-MM-dd h:mm:ss aa",
+          "name": "Process_EndTime",
+          "tagType": "AtomicTag",
+          "valueSource": "memory"
+        },
+        {
+          "dataType": "String",
+          "name": "Machine_Type",
+          "tagType": "AtomicTag",
+          "valueSource": "memory"
+        },
+        {
+          "name": "Alert",
+          "tagType": "UdtInstance",
+          "tags": [
+            {
+              "name": "AlertSourceName",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "Alert",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "AlertDescription",
+              "tagType": "AtomicTag"
+            },
+            {
+              "name": "AlertSourceType",
+              "tagType": "AtomicTag"
+            }
+          ],
+          "typeId": "AlertModel"
+        },
+        {
+          "dataType": "Boolean",
+          "name": "Process_EndSignal",
+          "tagType": "AtomicTag",
+          "valueSource": "memory"
+        },
+        {
+          "dataType": "String",
+          "name": "ProductCategory_1",
+          "tagType": "AtomicTag",
+          "value": {
+            "bindType": "parameter",
+            "binding": "{ProductCategory1}"
+          },
+          "valueSource": "memory"
+        },
+        {
+          "dataType": "Boolean",
+          "documentation": "Machine_RPM",
+          "name": "Machine_Running",
+          "opcItemPath": {
+            "bindType": "parameter",
+            "binding": "{OPC_Server_Name}Machine{Machine_ID}/{Param_Run}"
+          },
+          "opcServer": {
+            "bindType": "parameter",
+            "binding": "{Device}"
+          },
+          "tagType": "AtomicTag",
+          "valueSource": "opc"
+        },
+        {
+          "dataType": "DateTime",
+          "formatString": "yyyy-MM-dd h:mm:ss aa",
+          "name": "Edge_ReadTime",
+          "tagType": "AtomicTag",
+          "valueSource": "memory"
+        },
+        {
+          "dataType": "Boolean",
+          "name": "Machine_Alert",
+          "opcItemPath": {
+            "bindType": "parameter",
+            "binding": "{OPC_Server_Name}Machine{Machine_ID}/{Param_Alert}"
+          },
+          "opcServer": {
+            "bindType": "parameter",
+            "binding": "{Device}"
+          },
+          "tagType": "AtomicTag",
+          "value": {
+            "bindType": "parameter",
+            "binding": "{Param_Alert}"
+          },
+          "valueSource": "opc"
+        },
+        {
+          "dataType": "DateTime",
+          "formatString": "yyyy-MM-dd h:mm:ss aa",
+          "name": "UNS_ReadTime",
+          "tagType": "AtomicTag",
+          "valueSource": "memory"
+        }
+      ],
+      "typeId": ""
+    },
+    {
+      "name": "Cupfilling",
+      "parameters": {
+        "Device": {
+          "dataType": "String"
+        },
+        "OPCServer": {
+          "dataType": "String"
+        },
+        "Operation_HeatsOn": {
+          "dataType": "String"
+        }
+      },
+      "tagType": "UdtType",
+      "tags": [
+        {
+          "name": "Machine Specs",
+          "tagType": "Folder",
+          "tags": [
+            {
+              "name": "Manufacturer",
+              "tagType": "AtomicTag",
+              "valueSource": "memory"
+            },
+            {
+              "name": "AssetActivationDate",
+              "tagType": "AtomicTag",
+              "valueSource": "memory"
+            },
+            {
+              "name": "AssetID",
+              "tagType": "AtomicTag",
+              "valueSource": "memory"
+            },
+            {
+              "name": "SerialNumber",
+              "tagType": "AtomicTag",
+              "valueSource": "memory"
+            },
+            {
+              "name": "Model",
+              "tagType": "AtomicTag",
+              "valueSource": "memory"
+            },
+            {
+              "name": "ControllerType",
+              "tagType": "AtomicTag",
+              "valueSource": "memory"
+            }
+          ]
+        },
+        {
+          "name": "Operation",
+          "tagType": "Folder",
+          "tags": [
+            {
+              "dataType": "Boolean",
+              "name": "HeatsOn",
+              "opcItemPath": {
+                "bindType": "parameter",
+                "binding": "{Device}{Operation_HeatsOn}"
+              },
+              "opcServer": {
+                "bindType": "parameter",
+                "binding": "{OPCServer}"
+              },
+              "tagType": "AtomicTag",
+              "valueSource": "opc"
+            },
+            {
+              "dataType": "String",
+              "name": "CurrentWorkorder",
+              "tagType": "AtomicTag",
+              "valueSource": "opc"
+            },
+            {
+              "dataType": "String",
+              "name": "ScheduleDown",
+              "tagType": "AtomicTag",
+              "valueSource": "opc"
+            },
+            {
+              "dataType": "String",
+              "name": "FaultCode",
+              "tagType": "AtomicTag",
+              "valueSource": "opc"
+            },
+            {
+              "dataType": "String",
+              "name": "PartNumber",
+              "tagType": "AtomicTag",
+              "valueSource": "memory"
+            },
+            {
+              "dataType": "String",
+              "name": "DueDate",
+              "tagType": "AtomicTag",
+              "valueSource": "memory"
+            },
+            {
+              "dataType": "String",
+              "name": "Down",
+              "tagType": "AtomicTag",
+              "valueSource": "opc"
+            },
+            {
+              "dataType": "Boolean",
+              "name": "NoPower",
+              "tagType": "AtomicTag",
+              "valueSource": "opc"
+            },
+            {
+              "dataType": "Int4",
+              "name": "GoodQuantity",
+              "tagType": "AtomicTag",
+              "valueSource": "opc"
+            },
+            {
+              "dataType": "Int4",
+              "name": "DefectQuantity",
+              "tagType": "AtomicTag",
+              "valueSource": "opc"
+            },
+            {
+              "dataType": "Boolean",
+              "name": "Powered",
+              "tagType": "AtomicTag",
+              "valueSource": "opc"
+            },
+            {
+              "dataType": "Boolean",
+              "name": "Idle",
+              "tagType": "AtomicTag",
+              "valueSource": "opc"
+            },
+            {
+              "dataType": "Boolean",
+              "name": "MachineState",
+              "tagType": "AtomicTag",
+              "valueSource": "memory"
+            },
+            {
+              "dataType": "Int4",
+              "name": "PlannedQuantity",
+              "tagType": "AtomicTag",
+              "valueSource": "opc"
+            },
+            {
+              "dataType": "Boolean",
+              "name": "Stop",
+              "tagType": "AtomicTag",
+              "valueSource": "opc"
+            },
+            {
+              "dataType": "Boolean",
+              "name": "HeatsReady",
+              "tagType": "AtomicTag",
+              "valueSource": "opc"
+            },
+            {
+              "dataType": "Boolean",
+              "name": "Running",
+              "tagType": "AtomicTag",
+              "valueSource": "opc"
+            },
+            {
+              "dataType": "String",
+              "name": "NextWorkorder",
+              "tagType": "AtomicTag",
+              "valueSource": "memory"
+            },
+            {
+              "dataType": "Int4",
+              "name": "WOComplete",
+              "tagType": "AtomicTag",
+              "valueSource": "memory"
+            },
+            {
+              "dataType": "Boolean",
+              "name": "Production",
+              "tagType": "AtomicTag",
+              "valueSource": "opc"
+            }
+          ]
+        },
+        {
+          "name": "Planning",
+          "tagType": "Folder",
+          "tags": [
+            {
+              "dataType": "String",
+              "name": "Program",
+              "tagType": "AtomicTag",
+              "valueSource": "memory"
+            }
+          ]
+        },
+        {
+          "name": "Equipment Monitoring",
+          "tagType": "Folder"
+        },
+        {
+          "name": "KPIs",
+          "tagType": "Folder",
+          "tags": [
+            {
+              "name": "ActualDuration",
+              "tagType": "AtomicTag",
+              "valueSource": "memory"
+            },
+            {
+              "name": "Yield",
+              "tagType": "AtomicTag",
+              "valueSource": "memory"
+            },
+            {
+              "name": "PlannedDuration",
+              "tagType": "AtomicTag",
+              "valueSource": "memory"
+            },
+            {
+              "name": "OEE",
+              "tagType": "AtomicTag",
+              "valueSource": "memory"
+            },
+            {
+              "name": "TotalScrap",
+              "tagType": "AtomicTag",
+              "valueSource": "memory"
+            },
+            {
+              "name": "SetupDuration",
+              "tagType": "AtomicTag",
+              "valueSource": "memory"
+            },
+            {
+              "name": "Downtime",
+              "tagType": "AtomicTag",
+              "valueSource": "memory"
+            },
+            {
+              "name": "TotalDowntime",
+              "tagType": "AtomicTag",
+              "valueSource": "memory"
+            },
+            {
+              "name": "WorkorderDuration",
+              "tagType": "AtomicTag",
+              "valueSource": "memory"
+            },
+            {
+              "name": "LineClearanceDuration",
+              "tagType": "AtomicTag",
+              "valueSource": "memory"
+            },
+            {
+              "name": "Availability",
+              "tagType": "AtomicTag",
+              "valueSource": "memory"
+            }
+          ]
+        },
+        {
+          "name": "Maintanace",
+          "tagType": "Folder"
+        }
+      ]
+    },
+    {
+      "name": "Machine",
+      "parameters": {
+        "Device": {
+          "dataType": "String",
+          "value": "Ignition OPC UA Server"
+        },
+        "Machine_ID": {
+          "dataType": "Integer",
+          "value": 1
+        },
+        "OPC_Server_Name": {
+          "dataType": "String",
+          "value": "ns\u003d1;s\u003d[Toyota PLC]"
+        },
+        "Param_Alert": {
+          "dataType": "String",
+          "value": "Machine_Alert"
+        },
+        "Param_Entry": {
+          "dataType": "String",
+          "value": "Product entry permitted"
+        },
+        "Param_Mode": {
+          "dataType": "String",
+          "value": "Manual_mode"
+        },
+        "Param_Permit": {
+          "dataType": "String",
+          "value": "Product take out permitted"
+        },
+        "Param_Run": {
+          "dataType": "String",
+          "value": "Machine_Run"
+        }
+      },
+      "tagType": "UdtType",
+      "tags": [
+        {
+          "dataType": "Boolean",
+          "name": "Product take out permitted",
+          "opcItemPath": {
+            "bindType": "parameter",
+            "binding": "{OPC_Server_Name}Machine{Machine_ID}/{Param_Permit}"
+          },
+          "opcServer": {
+            "bindType": "parameter",
+            "binding": "{Device}"
+          },
+          "tagType": "AtomicTag",
+          "valueSource": "opc"
+        },
+        {
+          "dataType": "Boolean",
+          "name": "Machine_Running",
+          "opcItemPath": {
+            "bindType": "parameter",
+            "binding": "{OPC_Server_Name}Machine{Machine_ID}/{Param_Run}"
+          },
+          "opcServer": {
+            "bindType": "parameter",
+            "binding": "{Device}"
+          },
+          "tagType": "AtomicTag",
+          "valueSource": "opc"
+        },
+        {
+          "dataType": "Boolean",
+          "name": "Product entry permitted",
+          "opcItemPath": {
+            "bindType": "parameter",
+            "binding": "{OPC_Server_Name}Machine{Machine_ID}/{Param_Entry}"
+          },
+          "opcServer": {
+            "bindType": "parameter",
+            "binding": "{Device}"
+          },
+          "tagType": "AtomicTag",
+          "valueSource": "opc"
+        },
+        {
+          "dataType": "String",
+          "name": "ID",
+          "tagType": "AtomicTag",
+          "value": {
+            "bindType": "parameter",
+            "binding": "Machine {Machine_ID}"
+          },
+          "valueSource": "memory"
+        },
+        {
+          "dataType": "Boolean",
+          "name": "Machine_Alert",
+          "opcItemPath": {
+            "bindType": "parameter",
+            "binding": "{OPC_Server_Name}Machine{Machine_ID}/{Param_Alert}"
+          },
+          "opcServer": {
+            "bindType": "parameter",
+            "binding": "{Device}"
+          },
+          "tagType": "AtomicTag",
+          "value": {
+            "bindType": "parameter",
+            "binding": "{Param_Alert}"
+          },
+          "valueSource": "opc"
+        },
+        {
+          "dataType": "Boolean",
+          "name": "Manual_mode",
+          "opcItemPath": {
+            "bindType": "parameter",
+            "binding": "{OPC_Server_Name}Machine{Machine_ID}/{Param_Mode}"
+          },
+          "opcServer": {
+            "bindType": "parameter",
+            "binding": "{Device}"
+          },
+          "tagType": "AtomicTag",
+          "valueSource": "opc"
+        }
+      ],
+      "typeId": ""
+    }
+  ]
+}
