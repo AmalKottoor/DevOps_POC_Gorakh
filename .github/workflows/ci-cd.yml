@@ -1,4 +1,4 @@
-# # deploying 
+# deploying 
 name: Local Pipeline
 
 permissions:
@@ -93,9 +93,8 @@ jobs:
 
 # =========================================================
 # SETUP PERMISSIONS
-# Grants NETWORK SERVICE write access to required folders
+# Uses icacls — works even with limited PowerShell rights
 # Safe to run every time — idempotent
-# Handles fresh installations automatically
 # =========================================================
       - name: Setup Permissions
         shell: powershell
@@ -105,59 +104,72 @@ jobs:
           Write-Host "Setting up NETWORK SERVICE permissions..."
           Write-Host "=========================================="
 
-          # Projects folder
-          $projectsPath = "C:\Program Files\Inductive Automation\Ignition\data\projects"
-          if (Test-Path $projectsPath) {
-            try {
-              $acl = Get-Acl $projectsPath
-              $rule = New-Object System.Security.AccessControl.FileSystemAccessRule(
-                "NETWORK SERVICE", "FullControl",
-                "ContainerInherit,ObjectInherit", "None", "Allow")
-              $acl.SetAccessRule($rule)
-              Set-Acl $projectsPath $acl
-              Write-Host "[OK] Projects folder permission set"
-            } catch {
-              Write-Host "[WARN] Could not set projects folder permission: $_"
-            }
-          } else {
-            Write-Host "[WARN] Projects folder not found: $projectsPath"
-          }
+          $paths = @(
+            "C:\Program Files\Inductive Automation\Ignition\data\projects",
+            "C:\Program Files\Inductive Automation\Ignition\data\config",
+            "C:\actions-runner"
+          )
 
-          # Tag config folder
-          $tagConfigPath = "C:\Program Files\Inductive Automation\Ignition\data\config\resources\core\ignition\tag-definition\default"
-          if (Test-Path $tagConfigPath) {
-            try {
-              $acl = Get-Acl $tagConfigPath
-              $rule = New-Object System.Security.AccessControl.FileSystemAccessRule(
-                "NETWORK SERVICE", "FullControl",
-                "ContainerInherit,ObjectInherit", "None", "Allow")
-              $acl.SetAccessRule($rule)
-              Set-Acl $tagConfigPath $acl
-              Write-Host "[OK] Tag config folder permission set"
-            } catch {
-              Write-Host "[WARN] Could not set tag config folder permission: $_"
-            }
-          } else {
-            Write-Host "[WARN] Tag config folder not found: $tagConfigPath"
-          }
-
-          # Actions runner temp folder
-          $runnerPath = "C:\actions-runner"
-          if (Test-Path $runnerPath) {
-            try {
-              $acl = Get-Acl $runnerPath
-              $rule = New-Object System.Security.AccessControl.FileSystemAccessRule(
-                "NETWORK SERVICE", "FullControl",
-                "ContainerInherit,ObjectInherit", "None", "Allow")
-              $acl.SetAccessRule($rule)
-              Set-Acl $runnerPath $acl
-              Write-Host "[OK] Actions runner folder permission set"
-            } catch {
-              Write-Host "[WARN] Could not set runner folder permission: $_"
+          foreach ($path in $paths) {
+            if (Test-Path $path) {
+              $result = & icacls $path /grant "NETWORK SERVICE:(OI)(CI)F" /T 2>&1
+              if ($LASTEXITCODE -eq 0) {
+                Write-Host "[OK] Permission set: $path"
+              } else {
+                Write-Host "[WARN] Could not set permission: $path"
+              }
+            } else {
+              Write-Host "[WARN] Path not found: $path"
             }
           }
-
           Write-Host "[OK] Permissions setup complete"
+          Write-Host "=========================================="
+
+# =========================================================
+# DETECT FIRST DEPLOYMENT
+# If gateway projects folder is empty → clear hash cache
+# Forces full redeploy so projects appear in Designer
+# =========================================================
+      - name: Detect First Deployment
+        shell: powershell
+        continue-on-error: true
+        run: |
+          Write-Host "=========================================="
+          Write-Host "Checking deployment state..."
+          Write-Host "=========================================="
+
+          $projectsPath = "C:\Program Files\Inductive Automation\Ignition\data\projects"
+          $cachePath    = "C:\actions-runner\project-state\local"
+
+          $isFirstDeploy = $true
+
+          # Check if any project exists and has files on gateway
+          $repoProjects = Get-ChildItem '.\projects' -Directory -ErrorAction SilentlyContinue
+          foreach ($project in $repoProjects) {
+            $gatewayProject = Join-Path $projectsPath $project.Name
+            if (Test-Path $gatewayProject) {
+              $files = Get-ChildItem $gatewayProject -Recurse -File -ErrorAction SilentlyContinue
+              if ($null -ne $files -and $files.Count -gt 0) {
+                $isFirstDeploy = $false
+                Write-Host "[OK] Existing deployment found: $($project.Name) ($($files.Count) files)"
+                break
+              }
+            }
+          }
+
+          if ($isFirstDeploy) {
+            Write-Host "[INFO] Fresh installation detected — clearing hash cache"
+            Write-Host "[INFO] Full deployment will run for all projects"
+            if (Test-Path $cachePath) {
+              Remove-Item "$cachePath\*" -Force -Recurse -ErrorAction SilentlyContinue
+              Write-Host "[OK] Hash cache cleared"
+            } else {
+              New-Item -ItemType Directory -Path $cachePath -Force | Out-Null
+              Write-Host "[OK] Hash cache directory created"
+            }
+          } else {
+            Write-Host "[OK] Existing installation — incremental deploy will run"
+          }
           Write-Host "=========================================="
 
       - name: Debug Tags and Paths
@@ -281,7 +293,7 @@ jobs:
           $cmd = "LOCAL_GATEWAY_URL='${{ secrets.DEV_GATEWAY_URL }}' " +
                  "LOCAL_GATEWAY_API_KEY='${{ secrets.DEV_GATEWAY_API_KEY }}' " +
                  "LOCAL_GATEWAY_PASS='${{ secrets.DEV_GATEWAY_PASS }}' " +
-                 "LOCAL_GATEWAY_USER='${{ secrets.DEV_GATEWAY_URL }}' " +
+                 "LOCAL_GATEWAY_USER='${{ secrets.DEV_GATEWAY_USER }}' " +
                  "./scripts/deploy-tags.sh local"
           & 'C:\Program Files\Git\bin\bash.exe' -c $cmd
           if ($LASTEXITCODE -eq 0) {
@@ -305,6 +317,7 @@ jobs:
           Write-Host "  [+] Build and Validation"
           Write-Host "  [+] Python Tests"
           Write-Host "  [+] Setup Permissions       (NETWORK SERVICE access)"
+          Write-Host "  [+] Detect First Deployment (cache clear if fresh install)"
           Write-Host "  [+] Database Setup          (db-setup.ps1)"
           Write-Host "       - psql install check"
           Write-Host "       - connection validation"
