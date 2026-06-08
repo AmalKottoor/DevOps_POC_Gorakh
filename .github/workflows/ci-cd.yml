@@ -120,13 +120,6 @@ jobs:
 
 # =========================================================
 # DATABASE SETUP
-# Script : scripts/db-setup.ps1
-# Section 1 — Install psql if missing
-# Section 2 — Validate TCP + psql connection
-# Section 3 — Create DB if not exists
-# Section 4 — Create app schema if not exists
-# Section 5 — Create app.migrations table if not exists
-# Section 6 — Run *.up.sql files, skip already applied
 # =========================================================
       - name: Database Setup
         shell: powershell
@@ -154,7 +147,7 @@ jobs:
           }
           $modlFiles = Get-ChildItem $modulesDir -Filter "*.modl" -ErrorAction SilentlyContinue
           if ($null -eq $modlFiles -or $modlFiles.Count -eq 0) {
-            Write-Host "[INFO] No .modl files in third-party-modules/ - skipping"
+            Write-Host "[INFO] No .modl files - skipping"
             exit 0
           }
           Write-Host "Found $($modlFiles.Count) module(s):"
@@ -203,38 +196,30 @@ jobs:
 
 # =========================================================
 # DEPLOY TAGS
-# python3 handled internally by deploy-tags.sh
-# at /c/tools/python/python.exe
+# Reads from tags/tags.json and tags/udts.json
+# tags/ folder is outside projects/ — never reset by scan
 # =========================================================
       - name: Deploy Tags
         shell: powershell
         run: |
           $ErrorActionPreference = "Continue"
-
-          $projects = Get-ChildItem -Path '.\projects' -Directory -ErrorAction SilentlyContinue
-          if ($null -eq $projects -or $projects.Count -eq 0) {
-            Write-Host "No projects - skipping tag deploy"
+          if (-not (Test-Path '.\tags')) {
+            Write-Host "[SKIP] No tags/ folder found - skipping"
             exit 0
           }
-
-          $failed = 0
-          foreach ($project in $projects) {
-            $name = $project.Name
-            Write-Host "Deploying tags: $name"
-            $cmd = "LOCAL_GATEWAY_URL='${{ secrets.DEV_GATEWAY_URL }}' " +
-                   "LOCAL_GATEWAY_API_KEY='${{ secrets.DEV_GATEWAY_API_KEY }}' " +
-                   "LOCAL_GATEWAY_PASS='${{ secrets.DEV_GATEWAY_PASS }}' " +
-                   "LOCAL_GATEWAY_USER='${{ secrets.DEV_GATEWAY_USER }}' " +
-                   "./scripts/deploy-tags.sh local 'projects/$name'"
-            & 'C:\Program Files\Git\bin\bash.exe' -c $cmd
-            if ($LASTEXITCODE -eq 0) {
-              Write-Host "[OK] Tags deployed: $name"
-            } else {
-              Write-Host "[FAIL] Tags failed: $name"
-              $failed++
-            }
+          Write-Host "Deploying tags from tags/tags.json and tags/udts.json"
+          $cmd = "LOCAL_GATEWAY_URL='${{ secrets.DEV_GATEWAY_URL }}' " +
+                 "LOCAL_GATEWAY_API_KEY='${{ secrets.DEV_GATEWAY_API_KEY }}' " +
+                 "LOCAL_GATEWAY_PASS='${{ secrets.DEV_GATEWAY_PASS }}' " +
+                 "LOCAL_GATEWAY_USER='${{ secrets.DEV_GATEWAY_USER }}' " +
+                 "./scripts/deploy-tags.sh local"
+          & 'C:\Program Files\Git\bin\bash.exe' -c $cmd
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host "[OK] Tags deployed"
+          } else {
+            Write-Host "[FAIL] Tags failed"
+            exit 1
           }
-          if ($failed -gt 0) { exit 1 }
 
 # =========================================================
 # SUMMARY
@@ -255,8 +240,8 @@ jobs:
           Write-Host "       - DB / schema / app.migrations ensure"
           Write-Host "       - migrations run"
           Write-Host "  [+] Module Deployment       (third-party-modules/)"
-          Write-Host "  [+] Project Deployment"
-          Write-Host "  [+] Tag Deployment"
+          Write-Host "  [+] Project Deployment      (views, scripts, named queries)"
+          Write-Host "  [+] Tag Deployment          (tags/tags.json + tags/udts.json)"
           Write-Host ""
           Write-Host "Platform: self-hosted (Windows + Git Bash)"
           Write-Host "Timestamp: $(Get-Date)"
