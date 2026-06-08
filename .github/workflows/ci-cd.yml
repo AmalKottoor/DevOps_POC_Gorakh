@@ -91,6 +91,75 @@ jobs:
           Write-Host "Platform: Local (Windows + Git Bash)"
           Write-Host "=========================================="
 
+# =========================================================
+# SETUP PERMISSIONS
+# Grants NETWORK SERVICE write access to required folders
+# Safe to run every time — idempotent
+# Handles fresh installations automatically
+# =========================================================
+      - name: Setup Permissions
+        shell: powershell
+        continue-on-error: true
+        run: |
+          Write-Host "=========================================="
+          Write-Host "Setting up NETWORK SERVICE permissions..."
+          Write-Host "=========================================="
+
+          # Projects folder
+          $projectsPath = "C:\Program Files\Inductive Automation\Ignition\data\projects"
+          if (Test-Path $projectsPath) {
+            try {
+              $acl = Get-Acl $projectsPath
+              $rule = New-Object System.Security.AccessControl.FileSystemAccessRule(
+                "NETWORK SERVICE", "FullControl",
+                "ContainerInherit,ObjectInherit", "None", "Allow")
+              $acl.SetAccessRule($rule)
+              Set-Acl $projectsPath $acl
+              Write-Host "[OK] Projects folder permission set"
+            } catch {
+              Write-Host "[WARN] Could not set projects folder permission: $_"
+            }
+          } else {
+            Write-Host "[WARN] Projects folder not found: $projectsPath"
+          }
+
+          # Tag config folder
+          $tagConfigPath = "C:\Program Files\Inductive Automation\Ignition\data\config\resources\core\ignition\tag-definition\default"
+          if (Test-Path $tagConfigPath) {
+            try {
+              $acl = Get-Acl $tagConfigPath
+              $rule = New-Object System.Security.AccessControl.FileSystemAccessRule(
+                "NETWORK SERVICE", "FullControl",
+                "ContainerInherit,ObjectInherit", "None", "Allow")
+              $acl.SetAccessRule($rule)
+              Set-Acl $tagConfigPath $acl
+              Write-Host "[OK] Tag config folder permission set"
+            } catch {
+              Write-Host "[WARN] Could not set tag config folder permission: $_"
+            }
+          } else {
+            Write-Host "[WARN] Tag config folder not found: $tagConfigPath"
+          }
+
+          # Actions runner temp folder
+          $runnerPath = "C:\actions-runner"
+          if (Test-Path $runnerPath) {
+            try {
+              $acl = Get-Acl $runnerPath
+              $rule = New-Object System.Security.AccessControl.FileSystemAccessRule(
+                "NETWORK SERVICE", "FullControl",
+                "ContainerInherit,ObjectInherit", "None", "Allow")
+              $acl.SetAccessRule($rule)
+              Set-Acl $runnerPath $acl
+              Write-Host "[OK] Actions runner folder permission set"
+            } catch {
+              Write-Host "[WARN] Could not set runner folder permission: $_"
+            }
+          }
+
+          Write-Host "[OK] Permissions setup complete"
+          Write-Host "=========================================="
+
       - name: Debug Tags and Paths
         shell: powershell
         run: |
@@ -212,7 +281,7 @@ jobs:
           $cmd = "LOCAL_GATEWAY_URL='${{ secrets.DEV_GATEWAY_URL }}' " +
                  "LOCAL_GATEWAY_API_KEY='${{ secrets.DEV_GATEWAY_API_KEY }}' " +
                  "LOCAL_GATEWAY_PASS='${{ secrets.DEV_GATEWAY_PASS }}' " +
-                 "LOCAL_GATEWAY_USER='${{ secrets.DEV_GATEWAY_USER }}' " +
+                 "LOCAL_GATEWAY_USER='${{ secrets.DEV_GATEWAY_URL }}' " +
                  "./scripts/deploy-tags.sh local"
           & 'C:\Program Files\Git\bin\bash.exe' -c $cmd
           if ($LASTEXITCODE -eq 0) {
@@ -235,6 +304,7 @@ jobs:
           Write-Host "Pipeline Stages:"
           Write-Host "  [+] Build and Validation"
           Write-Host "  [+] Python Tests"
+          Write-Host "  [+] Setup Permissions       (NETWORK SERVICE access)"
           Write-Host "  [+] Database Setup          (db-setup.ps1)"
           Write-Host "       - psql install check"
           Write-Host "       - connection validation"
