@@ -204,6 +204,7 @@ echo ""
 
 # =========================================================
 # STEP 1 - UDT DEFINITIONS
+# Imported in dependency order — base types first
 # =========================================================
 echo "=========================================="
 echo "STEP 1 - UDT Definitions"
@@ -389,17 +390,25 @@ else
         else
           UDT_DEF=$("$JQ" --arg name "$UDT_NAME" '.tags[] | select(.name == $name)' "$UDTS_FILE" 2>/dev/null)
           if [ -n "$UDT_DEF" ]; then
-            HAS_TYPES=$("$JQ" '[.tags[] | select(.name == "_types_")] | length' "$TEMP_CONFIG")
+            # Check if _types_ folder exists in config
+            HAS_TYPES=$("$JQ" '[.tags[] | select(.name == "_types_")] | length' "$TEMP_CONFIG" 2>/dev/null || echo "0")
             if [ "$HAS_TYPES" = "0" ]; then
-              "$JQ" '.tags += [{"name": "_types_", "tagType": "Folder", "tags": []}]' "$TEMP_CONFIG" > "$TEMP_DIR/merged-temp.json"
+              # Create _types_ folder first
+              "$JQ" '.tags += [{"name": "_types_", "tagType": "Folder", "tags": []}]' \
+                "$TEMP_CONFIG" > "$TEMP_DIR/merged-temp.json"
               mv "$TEMP_DIR/merged-temp.json" "$TEMP_CONFIG"
             fi
+            # Add UDT inside _types_ folder
             "$JQ" --argjson udt "$UDT_DEF" \
               '(.tags[] | select(.name == "_types_") | .tags) += [$udt]' \
-              "$TEMP_CONFIG" > "$TEMP_DIR/merged-temp.json"
-            mv "$TEMP_DIR/merged-temp.json" "$TEMP_CONFIG"
-            echo "  [ADD]  UDT: $UDT_NAME → added to config"
-            ADDED=$((ADDED + 1))
+              "$TEMP_CONFIG" > "$TEMP_DIR/merged-temp.json" 2>/dev/null
+            if [ $? -eq 0 ]; then
+              mv "$TEMP_DIR/merged-temp.json" "$TEMP_CONFIG"
+              echo "  [ADD]  UDT: $UDT_NAME → added to config"
+              ADDED=$((ADDED + 1))
+            else
+              echo "  [WARN] UDT: $UDT_NAME — could not add to config"
+            fi
           fi
         fi
       done < <("$JQ" -r '.tags[].name' "$UDTS_FILE" 2>/dev/null)
@@ -408,7 +417,7 @@ else
     if [ "$ADDED" -gt 0 ]; then
       cp "$TEMP_CONFIG" "$GATEWAY_CONFIG_TAGS"
       echo ""
-      echo "  [OK] Added $ADDED new tags to config file"
+      echo "  [OK] Added $ADDED new tags/UDTs to config file"
       echo "  [OK] Existing tag settings (alarms/history) preserved ✅"
     else
       echo "  [OK] No new tags to add to config file"
