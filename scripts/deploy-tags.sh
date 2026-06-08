@@ -73,8 +73,9 @@ TAGS_FILE="$PROJECT_ROOT/tags/tags.json"
 UDTS_FILE="$PROJECT_ROOT/tags/udts.json"
 TAGS_PROVIDER="default"
 
-# Gateway config file — merged after import
-# Never overwritten — only new tags added
+# Gateway config file — only updated when new tags imported
+# Never overwritten — only new tags merged in
+# Preserves alarms/history/permissions on existing tags
 GATEWAY_CONFIG_TAGS="/c/Program Files/Inductive Automation/Ignition/data/config/resources/core/ignition/tag-definition/default/tags.json"
 
 echo "=========================================="
@@ -203,7 +204,6 @@ echo ""
 
 # =========================================================
 # STEP 1 - UDT DEFINITIONS
-# MergeOverwrite — existing UDTs preserved, new ones added
 # =========================================================
 echo "=========================================="
 echo "STEP 1 - UDT Definitions"
@@ -270,7 +270,6 @@ fi
 
 # =========================================================
 # STEP 2 - TAG BY TAG IMPORT
-# MergeOverwrite — existing tags preserved, new ones added
 # =========================================================
 echo ""
 echo "=========================================="
@@ -326,9 +325,9 @@ fi
 
 # =========================================================
 # STEP 3 - MERGE NEW TAGS INTO GATEWAY CONFIG FILE
-# Works like MergeOverwrite — never deletes existing tags
-# Existing tags keep all settings (alarms/history) ✅
-# Only new tags are added to config file ✅
+# Only runs when new tags were actually imported
+# Never overwrites — only adds new tags to config
+# Preserves alarm/history/permissions on existing tags
 # =========================================================
 echo ""
 echo "=========================================="
@@ -336,84 +335,84 @@ echo "STEP 3 - Merge Tags into Gateway Config File"
 echo "=========================================="
 
 TOTAL_IMPORTED=$((IMPORTED + UDT_IMPORTED))
+echo "  New tags imported this run: $TOTAL_IMPORTED"
 
 if [ "$TOTAL_IMPORTED" -eq 0 ]; then
-  echo "  No new tags imported - skipping config update"
-  echo "  [OK] Config file unchanged — existing settings preserved"
+  echo "  [OK] No new tags — config file NOT touched"
+  echo "  [OK] Timestamps unchanged ✅"
+  echo "  [OK] Existing settings preserved ✅"
 else
-  echo "  New tags/UDTs imported: $TOTAL_IMPORTED"
-  echo "  Merging into config file (MergeOverwrite)..."
+  echo "  New tags/UDTs: $TOTAL_IMPORTED — merging into config file..."
 
   if [ ! -f "$GATEWAY_CONFIG_TAGS" ]; then
     echo "  [WARN] Gateway config file not found: $GATEWAY_CONFIG_TAGS"
+  elif ! "$JQ" empty "$GATEWAY_CONFIG_TAGS" 2>/dev/null; then
+    echo "  [WARN] Existing config file is invalid JSON — skipping merge"
   else
-    # Validate existing config file
-    if ! "$JQ" empty "$GATEWAY_CONFIG_TAGS" 2>/dev/null; then
-      echo "  [WARN] Existing config file is invalid JSON — skipping merge"
+    TEMP_CONFIG="$TEMP_DIR/merged-config.json"
+    cp "$GATEWAY_CONFIG_TAGS" "$TEMP_CONFIG"
+
+    EXISTING_NAMES=$("$JQ" -r '.tags[].name' "$TEMP_CONFIG" 2>/dev/null || echo "")
+    ADDED=0
+
+    # Add new regular tags only
+    if [ -f "$TAGS_FILE" ] && [ "$IMPORTED" -gt 0 ]; then
+      while IFS= read -r TAG_NAME; do
+        [ -z "$TAG_NAME" ] && continue
+        TAG_NAME=$(echo "$TAG_NAME" | tr -d '\r')
+        [ "$TAG_NAME" = "_types_" ] && continue
+
+        if echo "$EXISTING_NAMES" | grep -qx "$TAG_NAME"; then
+          echo "  [SKIP] $TAG_NAME — already in config (settings preserved) ✅"
+        else
+          TAG_DEF=$("$JQ" --arg name "$TAG_NAME" '.tags[] | select(.name == $name)' "$TAGS_FILE" 2>/dev/null)
+          if [ -n "$TAG_DEF" ]; then
+            "$JQ" --argjson tag "$TAG_DEF" '.tags += [$tag]' "$TEMP_CONFIG" > "$TEMP_DIR/merged-temp.json"
+            mv "$TEMP_DIR/merged-temp.json" "$TEMP_CONFIG"
+            echo "  [ADD]  $TAG_NAME → added to config"
+            ADDED=$((ADDED + 1))
+          fi
+        fi
+      done < <("$JQ" -r '.tags[].name' "$TAGS_FILE" 2>/dev/null)
+    fi
+
+    # Add new UDTs only
+    if [ -f "$UDTS_FILE" ] && [ "$UDT_IMPORTED" -gt 0 ]; then
+      EXISTING_UDTS=$("$JQ" -r '(.tags[] | select(.name == "_types_") | .tags[]?.name) // empty' "$TEMP_CONFIG" 2>/dev/null || echo "")
+
+      while IFS= read -r UDT_NAME; do
+        [ -z "$UDT_NAME" ] && continue
+        UDT_NAME=$(echo "$UDT_NAME" | tr -d '\r')
+
+        if echo "$EXISTING_UDTS" | grep -qx "$UDT_NAME"; then
+          echo "  [SKIP] UDT: $UDT_NAME — already in config (settings preserved) ✅"
+        else
+          UDT_DEF=$("$JQ" --arg name "$UDT_NAME" '.tags[] | select(.name == $name)' "$UDTS_FILE" 2>/dev/null)
+          if [ -n "$UDT_DEF" ]; then
+            HAS_TYPES=$("$JQ" '[.tags[] | select(.name == "_types_")] | length' "$TEMP_CONFIG")
+            if [ "$HAS_TYPES" = "0" ]; then
+              "$JQ" '.tags += [{"name": "_types_", "tagType": "Folder", "tags": []}]' "$TEMP_CONFIG" > "$TEMP_DIR/merged-temp.json"
+              mv "$TEMP_DIR/merged-temp.json" "$TEMP_CONFIG"
+            fi
+            "$JQ" --argjson udt "$UDT_DEF" \
+              '(.tags[] | select(.name == "_types_") | .tags) += [$udt]' \
+              "$TEMP_CONFIG" > "$TEMP_DIR/merged-temp.json"
+            mv "$TEMP_DIR/merged-temp.json" "$TEMP_CONFIG"
+            echo "  [ADD]  UDT: $UDT_NAME → added to config"
+            ADDED=$((ADDED + 1))
+          fi
+        fi
+      done < <("$JQ" -r '.tags[].name' "$UDTS_FILE" 2>/dev/null)
+    fi
+
+    if [ "$ADDED" -gt 0 ]; then
+      cp "$TEMP_CONFIG" "$GATEWAY_CONFIG_TAGS"
+      echo ""
+      echo "  [OK] Added $ADDED new tags to config file"
+      echo "  [OK] Existing tag settings (alarms/history) preserved ✅"
     else
-      # Copy config to temp for merging
-      TEMP_CONFIG="$TEMP_DIR/merged-config.json"
-      cp "$GATEWAY_CONFIG_TAGS" "$TEMP_CONFIG"
-
-      EXISTING_NAMES=$("$JQ" -r '.tags[].name' "$TEMP_CONFIG" 2>/dev/null || echo "")
-      ADDED=0
-
-      # Add new regular tags
-      if [ -f "$TAGS_FILE" ] && [ "$IMPORTED" -gt 0 ]; then
-        while IFS= read -r TAG_NAME; do
-          [ -z "$TAG_NAME" ] && continue
-          TAG_NAME=$(echo "$TAG_NAME" | tr -d '\r')
-          [ "$TAG_NAME" = "_types_" ] && continue
-
-          if echo "$EXISTING_NAMES" | grep -qx "$TAG_NAME"; then
-            echo "  [SKIP] $TAG_NAME — already in config (settings preserved)"
-          else
-            TAG_DEF=$("$JQ" --arg name "$TAG_NAME" '.tags[] | select(.name == $name)' "$TAGS_FILE" 2>/dev/null)
-            if [ -n "$TAG_DEF" ]; then
-              "$JQ" --argjson tag "$TAG_DEF" '.tags += [$tag]' "$TEMP_CONFIG" > "$TEMP_DIR/merged-temp.json"
-              mv "$TEMP_DIR/merged-temp.json" "$TEMP_CONFIG"
-              echo "  [ADD]  $TAG_NAME → added to config"
-              ADDED=$((ADDED + 1))
-            fi
-          fi
-        done < <("$JQ" -r '.tags[].name' "$TAGS_FILE" 2>/dev/null)
-      fi
-
-      # Add new UDTs
-      if [ -f "$UDTS_FILE" ] && [ "$UDT_IMPORTED" -gt 0 ]; then
-        EXISTING_UDTS=$("$JQ" -r '(.tags[] | select(.name == "_types_") | .tags[]?.name) // empty' "$TEMP_CONFIG" 2>/dev/null || echo "")
-
-        while IFS= read -r UDT_NAME; do
-          [ -z "$UDT_NAME" ] && continue
-          UDT_NAME=$(echo "$UDT_NAME" | tr -d '\r')
-
-          if echo "$EXISTING_UDTS" | grep -qx "$UDT_NAME"; then
-            echo "  [SKIP] UDT: $UDT_NAME — already in config (settings preserved)"
-          else
-            UDT_DEF=$("$JQ" --arg name "$UDT_NAME" '.tags[] | select(.name == $name)' "$UDTS_FILE" 2>/dev/null)
-            if [ -n "$UDT_DEF" ]; then
-              HAS_TYPES=$("$JQ" '[.tags[] | select(.name == "_types_")] | length' "$TEMP_CONFIG")
-              if [ "$HAS_TYPES" = "0" ]; then
-                "$JQ" '.tags += [{"name": "_types_", "tagType": "Folder", "tags": []}]' "$TEMP_CONFIG" > "$TEMP_DIR/merged-temp.json"
-                mv "$TEMP_DIR/merged-temp.json" "$TEMP_CONFIG"
-              fi
-              "$JQ" --argjson udt "$UDT_DEF" '(.tags[] | select(.name == "_types_") | .tags) += [$udt]' "$TEMP_CONFIG" > "$TEMP_DIR/merged-temp.json"
-              mv "$TEMP_DIR/merged-temp.json" "$TEMP_CONFIG"
-              echo "  [ADD]  UDT: $UDT_NAME → added to config"
-              ADDED=$((ADDED + 1))
-            fi
-          fi
-        done < <("$JQ" -r '.tags[].name' "$UDTS_FILE" 2>/dev/null)
-      fi
-
-      if [ "$ADDED" -gt 0 ]; then
-        cp "$TEMP_CONFIG" "$GATEWAY_CONFIG_TAGS"
-        echo ""
-        echo "  [OK] Added $ADDED new tags to config file"
-        echo "  [OK] Existing tag settings (alarms/history) preserved ✅"
-      else
-        echo "  [OK] No new tags to add to config file"
-      fi
+      echo "  [OK] No new tags to add to config file"
+      echo "  [OK] Config file NOT touched — timestamps unchanged ✅"
     fi
   fi
 fi
