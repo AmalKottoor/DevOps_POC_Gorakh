@@ -1740,6 +1740,14 @@
       "valueSource": "memory"
     },
     {
+      "dataType": "Int4",
+      "defaultValue": 5001,
+      "name": "ProductionCounting",
+      "tagType": "AtomicTag",
+      "value": 121,
+      "valueSource": "memory"
+    },
+    {
       "dataType": "Float4",
       "defaultValue": 55.0,
       "name": "Speed55",
