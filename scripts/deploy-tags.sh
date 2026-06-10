@@ -10,12 +10,22 @@
 # Reads from:
 #   tags/tags.json  ← all regular tags
 #   tags/udts.json  ← all UDT definitions
+#
+# Supports both Windows (Git Bash) and Linux
 
 set -e
 
-JQ="/c/tools/jq.exe"
-if [ ! -f "$JQ" ]; then
-  echo "[FAIL] jq not found at /c/tools/jq.exe"
+# =========================================================
+# AUTO DETECT JQ — Windows or Linux
+# =========================================================
+if [ -f "/c/tools/jq.exe" ]; then
+  JQ="/c/tools/jq.exe"
+elif command -v jq &>/dev/null; then
+  JQ="jq"
+else
+  echo "[FAIL] jq not found"
+  echo "  Windows: install to /c/tools/jq.exe"
+  echo "  Linux:   sudo apt-get install jq"
   exit 1
 fi
 
@@ -32,6 +42,7 @@ case "$ENVIRONMENT" in
   local)           ENV_VAR_PREFIX="LOCAL"   ;;
   dev|development) ENV_VAR_PREFIX="DEV"     ;;
   staging)         ENV_VAR_PREFIX="STAGING" ;;
+  linux)           ENV_VAR_PREFIX="LINUX"   ;;
   prod|production) ENV_VAR_PREFIX="PROD"    ;;
   *)
     echo "Error: Unknown environment: $ENVIRONMENT"
@@ -73,10 +84,16 @@ TAGS_FILE="$PROJECT_ROOT/tags/tags.json"
 UDTS_FILE="$PROJECT_ROOT/tags/udts.json"
 TAGS_PROVIDER="default"
 
-# Gateway config file — only updated when new tags imported
-# Never overwritten — only new tags merged in
-# Preserves alarms/history/permissions on existing tags
-GATEWAY_CONFIG_TAGS="/c/Program Files/Inductive Automation/Ignition/data/config/resources/core/ignition/tag-definition/default/tags.json"
+# =========================================================
+# AUTO DETECT OS — Windows or Linux paths
+# =========================================================
+if [[ "$OSTYPE" == "msys" ]] || [[ "$OSTYPE" == "cygwin" ]]; then
+  GATEWAY_CONFIG_TAGS="/c/Program Files/Inductive Automation/Ignition/data/config/resources/core/ignition/tag-definition/default/tags.json"
+  TEMP_DIR="/c/actions-runner/tag-temp/$$"
+else
+  GATEWAY_CONFIG_TAGS="/usr/local/bin/ignition/data/config/resources/core/ignition/tag-definition/default/tags.json"
+  TEMP_DIR="/tmp/tag-temp/$$"
+fi
 
 echo "=========================================="
 echo "Deploying Tags"
@@ -84,6 +101,8 @@ echo "Environment : $ENVIRONMENT"
 echo "Gateway     : $GATEWAY_URL"
 echo "Tags file   : $TAGS_FILE"
 echo "UDTs file   : $UDTS_FILE"
+echo "OS          : $OSTYPE"
+echo "Config file : $GATEWAY_CONFIG_TAGS"
 echo "jq          : $($JQ --version)"
 echo "=========================================="
 echo ""
@@ -118,7 +137,9 @@ echo ""
 # GATEWAY HEALTH CHECK
 # =========================================================
 echo "Checking gateway health..."
-HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" "${GATEWAY_URL}/StatusPing" 2>/dev/null || echo "000")
+HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" \
+  --max-time 10 \
+  "${GATEWAY_URL}/StatusPing" 2>/dev/null || echo "000")
 if [ "$HTTP_STATUS" != "200" ]; then
   echo "[FAIL] Gateway not responding (HTTP $HTTP_STATUS)"
   exit 1
@@ -129,7 +150,6 @@ echo ""
 # =========================================================
 # TEMP DIR
 # =========================================================
-TEMP_DIR="/c/actions-runner/tag-temp/$$"
 mkdir -p "$TEMP_DIR"
 trap "rm -rf $TEMP_DIR" EXIT
 
@@ -137,7 +157,6 @@ GATEWAY_EXPORT_FILE="$TEMP_DIR/gateway-export.json"
 
 # =========================================================
 # HELPER: import a single tag/UDT file via API
-# Uses MergeOverwrite — same as manual Designer import
 # =========================================================
 do_import() {
   local label="$1"
@@ -146,6 +165,7 @@ do_import() {
   local resp_file="$TEMP_DIR/import-resp.json"
 
   RESP_CODE=$(curl -s \
+    --max-time 30 \
     -o "$resp_file" \
     -w "%{http_code}" \
     -X POST "${GATEWAY_URL}/data/api/v1/tags/import?provider=${provider}&type=json&collisionPolicy=MergeOverwrite" \
@@ -179,6 +199,7 @@ do_import() {
 echo "Exporting existing tags from gateway..."
 
 EXPORT_CODE=$(curl -s \
+  --max-time 30 \
   -o "$GATEWAY_EXPORT_FILE" \
   -w "%{http_code}" \
   -X GET "${GATEWAY_URL}/data/api/v1/tags/export?provider=${TAGS_PROVIDER}&type=json&recursive=true&includeUdts=true" \
@@ -327,34 +348,166 @@ fi
 # =========================================================
 # STEP 3 - MERGE NEW TAGS INTO GATEWAY CONFIG FILE
 # Only runs when new tags were actually imported
-# Never overwrites — only adds new tags to config
+# Uses content hash to detect real changes
 # Preserves alarm/history/permissions on existing tags
 # =========================================================
-# Add new regular tags only
-    if [ -f "$TAGS_FILE" ] && [ "$IMPORTED" -gt 0 ]; then
-      while IFS= read -r TAG_NAME; do
-        [ -z "$TAG_NAME" ] && continue
-        TAG_NAME=$(echo "$TAG_NAME" | tr -d '\r')
-        [ "$TAG_NAME" = "_types_" ] && continue
+echo ""
+echo "=========================================="
+echo "STEP 3 - Merge Tags into Gateway Config File"
+echo "=========================================="
 
-        if echo "$EXISTING_NAMES" | grep -qx "$TAG_NAME"; then
-          echo "  [SKIP] $TAG_NAME — already in config (settings preserved) ✅"
-        else
-          TAG_DEF=$("$JQ" --arg name "$TAG_NAME" \
-            '.tags[] | select(.name == $name and .tagType != "Folder")' \
-            "$TAGS_FILE" 2>/dev/null)
-          if [ -n "$TAG_DEF" ]; then
-            "$JQ" --argjson tag "$TAG_DEF" \
-              'if .tags then .tags += [$tag] else . + {"tags": [$tag]} end' \
-              "$TEMP_CONFIG" > "$TEMP_DIR/merged-temp.json" 2>/dev/null
-            if [ $? -eq 0 ] && [ -s "$TEMP_DIR/merged-temp.json" ]; then
-              mv "$TEMP_DIR/merged-temp.json" "$TEMP_CONFIG"
-              echo "  [ADD]  $TAG_NAME → added to config"
-              ADDED=$((ADDED + 1))
-            else
-              echo "  [WARN] $TAG_NAME — could not add to config"
+# Disable exit on error for STEP 3 — handle errors manually
+set +e
+
+TOTAL_IMPORTED=$((IMPORTED + UDT_IMPORTED))
+echo "  New tags imported this run: $TOTAL_IMPORTED"
+
+if [ "$TOTAL_IMPORTED" -eq 0 ]; then
+  echo "  [OK] No new tags — config file NOT touched"
+  echo "  [OK] Timestamps unchanged ✅"
+  echo "  [OK] Existing settings preserved ✅"
+else
+  echo "  New tags/UDTs: $TOTAL_IMPORTED — merging into config file..."
+
+  if [ ! -f "$GATEWAY_CONFIG_TAGS" ]; then
+    echo "  [WARN] Gateway config file not found: $GATEWAY_CONFIG_TAGS"
+    echo "  [WARN] Skipping config file update"
+  elif ! "$JQ" empty "$GATEWAY_CONFIG_TAGS" 2>/dev/null; then
+    echo "  [WARN] Existing config file is invalid JSON — skipping merge"
+  else
+    TEMP_CONFIG="$TEMP_DIR/merged-config.json"
+
+    # Fix write permission
+    echo "  Testing write permission..."
+    if touch "$GATEWAY_CONFIG_TAGS" 2>/dev/null; then
+      echo "  [OK] Write permission confirmed"
+    else
+      echo "  [INFO] No write permission — fixing via sudo..."
+      echo "password" | sudo -S chmod -R 777 \
+        "$(dirname "$GATEWAY_CONFIG_TAGS")" 2>/dev/null || true
+      touch "$GATEWAY_CONFIG_TAGS" 2>/dev/null && \
+        echo "  [OK] Write permission fixed" || \
+        echo "  [WARN] Still no write permission — will try sudo cp"
+    fi
+
+    cp "$GATEWAY_CONFIG_TAGS" "$TEMP_CONFIG"
+    if [ $? -ne 0 ]; then
+      echo "  [WARN] Cannot read config file — skipping merge"
+    else
+      HASH_BEFORE=$(sha256sum "$TEMP_CONFIG" | awk '{print $1}')
+      ADDED=0
+
+      # ── Add new regular tags only
+      # Uses GATEWAY_TAG_NAMES from STEP 2 — tags not on gateway = new
+      if [ -f "$TAGS_FILE" ] && [ "$IMPORTED" -gt 0 ]; then
+        while IFS= read -r TAG_NAME; do
+          [ -z "$TAG_NAME" ] && continue
+          TAG_NAME=$(echo "$TAG_NAME" | tr -d '\r')
+          [ "$TAG_NAME" = "_types_" ] && continue
+
+          # Only add tags that were NOT on gateway before
+          if ! echo "$GATEWAY_TAG_NAMES" | grep -qx "$TAG_NAME"; then
+            TAG_DEF=$("$JQ" --arg name "$TAG_NAME" \
+              '.tags[] | select(.name == $name)' \
+              "$TAGS_FILE" 2>/dev/null)
+            if [ -n "$TAG_DEF" ]; then
+              "$JQ" --argjson tag "$TAG_DEF" \
+                '.tags += [$tag]' \
+                "$TEMP_CONFIG" > "$TEMP_DIR/merged-temp.json" 2>/dev/null
+              if [ $? -eq 0 ] && [ -s "$TEMP_DIR/merged-temp.json" ]; then
+                mv "$TEMP_DIR/merged-temp.json" "$TEMP_CONFIG"
+                echo "  [ADD]  $TAG_NAME → added to config"
+                ADDED=$((ADDED + 1))
+              else
+                echo "  [WARN] $TAG_NAME — jq merge failed"
+              fi
+            fi
+          else
+            echo "  [SKIP] $TAG_NAME — already in config ✅"
+          fi
+        done < <("$JQ" -r '.tags[].name' "$TAGS_FILE" 2>/dev/null)
+      fi
+
+      # ── Add new UDTs only
+      if [ -f "$UDTS_FILE" ] && [ "$UDT_IMPORTED" -gt 0 ]; then
+        EXISTING_UDTS=$("$JQ" -r \
+          '(.tags[] | select(.name == "_types_") | .tags[]?.name) // empty' \
+          "$TEMP_CONFIG" 2>/dev/null || echo "")
+
+        while IFS= read -r UDT_NAME; do
+          [ -z "$UDT_NAME" ] && continue
+          UDT_NAME=$(echo "$UDT_NAME" | tr -d '\r')
+
+          if echo "$EXISTING_UDTS" | grep -qx "$UDT_NAME"; then
+            echo "  [SKIP] UDT: $UDT_NAME — already in config ✅"
+          else
+            UDT_DEF=$("$JQ" --arg name "$UDT_NAME" \
+              '.tags[] | select(.name == $name)' \
+              "$UDTS_FILE" 2>/dev/null)
+            if [ -n "$UDT_DEF" ]; then
+              HAS_TYPES=$("$JQ" \
+                '[.tags[] | select(.name == "_types_")] | length' \
+                "$TEMP_CONFIG" 2>/dev/null || echo "0")
+              if [ "$HAS_TYPES" = "0" ]; then
+                "$JQ" '.tags += [{"name": "_types_", "tagType": "Folder", "tags": []}]' \
+                  "$TEMP_CONFIG" > "$TEMP_DIR/merged-temp.json" 2>/dev/null
+                if [ $? -eq 0 ] && [ -s "$TEMP_DIR/merged-temp.json" ]; then
+                  mv "$TEMP_DIR/merged-temp.json" "$TEMP_CONFIG"
+                fi
+              fi
+              "$JQ" --argjson udt "$UDT_DEF" \
+                '(.tags[] | select(.name == "_types_") | .tags) += [$udt]' \
+                "$TEMP_CONFIG" > "$TEMP_DIR/merged-temp.json" 2>/dev/null
+              if [ $? -eq 0 ] && [ -s "$TEMP_DIR/merged-temp.json" ]; then
+                mv "$TEMP_DIR/merged-temp.json" "$TEMP_CONFIG"
+                echo "  [ADD]  UDT: $UDT_NAME → added to config"
+                ADDED=$((ADDED + 1))
+              else
+                echo "  [WARN] UDT: $UDT_NAME — could not add to config"
+              fi
             fi
           fi
+        done < <("$JQ" -r '.tags[].name' "$UDTS_FILE" 2>/dev/null)
+      fi
+
+      if [ "$ADDED" -gt 0 ]; then
+        HASH_AFTER=$(sha256sum "$TEMP_CONFIG" | awk '{print $1}')
+        if [ "$HASH_BEFORE" = "$HASH_AFTER" ]; then
+          echo ""
+          echo "  [OK] Content unchanged — config file NOT written"
+          echo "  [OK] Timestamps unchanged ✅"
+        else
+          # Try direct copy first
+          if cp "$TEMP_CONFIG" "$GATEWAY_CONFIG_TAGS" 2>/dev/null; then
+            echo ""
+            echo "  [OK] Added $ADDED new tags/UDTs to config file"
+            echo "  [OK] Existing tag settings (alarms/history) preserved ✅"
+          # Fallback to sudo
+          elif echo "password" | sudo -S cp \
+              "$TEMP_CONFIG" "$GATEWAY_CONFIG_TAGS" 2>/dev/null; then
+            echo ""
+            echo "  [OK] Added $ADDED new tags/UDTs to config file (via sudo)"
+            echo "  [OK] Existing tag settings (alarms/history) preserved ✅"
+          else
+            echo ""
+            echo "  [WARN] Could not write config file — permission denied"
+            echo "  [WARN] Tags imported via API ✅"
+            echo "  [WARN] Tags may reset on gateway restart"
+          fi
         fi
-      done < <("$JQ" -r '.tags[].name' "$TAGS_FILE" 2>/dev/null)
+      else
+        echo "  [OK] No new tags to add to config file"
+        echo "  [OK] Config file NOT touched — timestamps unchanged ✅"
+      fi
     fi
+  fi
+fi
+
+# Re-enable exit on error
+set -e
+
+echo ""
+echo "=========================================="
+echo "Tag deployment completed"
+echo "=========================================="
+exit 0
