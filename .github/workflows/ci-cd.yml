@@ -85,8 +85,8 @@ jobs:
         run: git lfs pull
 
 # =========================================================
-# SETUP — permissions + first deploy detection combined
-# Flag based — only runs once per installation
+# SETUP — permissions + first deploy detection
+# Flag based — permissions only run once per installation
 # =========================================================
       - name: Setup
         shell: powershell
@@ -95,6 +95,7 @@ jobs:
           Write-Host "=========================================="
           $count = (Get-ChildItem '.\projects' -Directory -ErrorAction SilentlyContinue).Count
           Write-Host "Runner: $env:COMPUTERNAME | Projects: $count"
+          Write-Host "Platform: Local (Windows + Git Bash)"
           Write-Host "=========================================="
 
           $flag         = "C:\actions-runner\.ignition-permissions-set"
@@ -102,29 +103,8 @@ jobs:
           $configPath   = "C:\Program Files\Inductive Automation\Ignition\data\config"
           $cachePath    = "C:\actions-runner\project-state\local"
 
-          # ── Permissions — flag based
-          $needPerms = $false
           if (-not (Test-Path $flag)) {
-            $needPerms = $true
-            Write-Host "[INFO] First time — setting permissions..."
-          } elseif (Test-Path $projectsPath) {
-            try {
-              $acl = Get-Acl $projectsPath -ErrorAction Stop
-              $hasAccess = $acl.Access | Where-Object {
-                $_.IdentityReference -like "*NETWORK SERVICE*" -and
-                $_.FileSystemRights -match "FullControl"
-              }
-              if (-not $hasAccess) {
-                $needPerms = $true
-                Write-Host "[INFO] Permissions changed — resetting..."
-                Remove-Item $flag -Force -ErrorAction SilentlyContinue
-              }
-            } catch {
-              $needPerms = $true
-            }
-          }
-
-          if ($needPerms) {
+            Write-Host "[INFO] Setting permissions..."
             foreach ($path in @($projectsPath, $configPath)) {
               if (Test-Path $path) {
                 & icacls $path /grant "NETWORK SERVICE:(OI)(CI)F" /T 2>&1 | Out-Null
@@ -132,12 +112,11 @@ jobs:
               }
             }
             New-Item -ItemType File -Path $flag -Force | Out-Null
-            Write-Host "[OK] Permissions set — flag created"
+            Write-Host "[OK] Permissions set and flag created"
           } else {
             Write-Host "[OK] Permissions already set — skipping"
           }
 
-          # ── Detect first deployment
           $isFirst = $true
           $repoProjects = Get-ChildItem '.\projects' -Directory -ErrorAction SilentlyContinue
           foreach ($project in $repoProjects) {
