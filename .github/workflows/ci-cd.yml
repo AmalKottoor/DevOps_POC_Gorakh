@@ -36,7 +36,6 @@ jobs:
       - name: Package All Projects
         continue-on-error: true
         run: |
-          set -e
           sudo apt-get install -y zip -qq 2>/dev/null || true
           mkdir -p build/
           if [ ! -d "projects" ] || [ -z "$(ls -A projects 2>/dev/null)" ]; then
@@ -87,35 +86,41 @@ jobs:
 
 # =========================================================
 # SETUP — permissions + first deploy detection combined
-# Uses flag file — only runs sudo once per installation
+# Flag based — only runs once per installation
 # =========================================================
       - name: Setup
         shell: powershell
         continue-on-error: true
         run: |
           Write-Host "=========================================="
-          Write-Host "Runner: $env:COMPUTERNAME | Projects: $((Get-ChildItem '.\projects' -Directory -ErrorAction SilentlyContinue).Count)"
+          $count = (Get-ChildItem '.\projects' -Directory -ErrorAction SilentlyContinue).Count
+          Write-Host "Runner: $env:COMPUTERNAME | Projects: $count"
           Write-Host "=========================================="
 
-          # ── Permissions — flag based, runs once per installation
-          $flag = "C:\actions-runner\.ignition-permissions-set"
+          $flag         = "C:\actions-runner\.ignition-permissions-set"
           $projectsPath = "C:\Program Files\Inductive Automation\Ignition\data\projects"
           $configPath   = "C:\Program Files\Inductive Automation\Ignition\data\config"
+          $cachePath    = "C:\actions-runner\project-state\local"
 
+          # ── Permissions — flag based
           $needPerms = $false
           if (-not (Test-Path $flag)) {
             $needPerms = $true
             Write-Host "[INFO] First time — setting permissions..."
           } elseif (Test-Path $projectsPath) {
-            $acl = Get-Acl $projectsPath -ErrorAction SilentlyContinue
-            $hasAccess = $acl.Access | Where-Object {
-              $_.IdentityReference -like "*NETWORK SERVICE*" -and
-              $_.FileSystemRights -match "FullControl"
-            }
-            if (-not $hasAccess) {
+            try {
+              $acl = Get-Acl $projectsPath -ErrorAction Stop
+              $hasAccess = $acl.Access | Where-Object {
+                $_.IdentityReference -like "*NETWORK SERVICE*" -and
+                $_.FileSystemRights -match "FullControl"
+              }
+              if (-not $hasAccess) {
+                $needPerms = $true
+                Write-Host "[INFO] Permissions changed — resetting..."
+                Remove-Item $flag -Force -ErrorAction SilentlyContinue
+              }
+            } catch {
               $needPerms = $true
-              Write-Host "[INFO] Permissions changed — resetting..."
-              Remove-Item $flag -Force -ErrorAction SilentlyContinue
             }
           }
 
@@ -129,16 +134,15 @@ jobs:
             New-Item -ItemType File -Path $flag -Force | Out-Null
             Write-Host "[OK] Permissions set — flag created"
           } else {
-            Write-Host "[OK] Permissions already set — skipping (fast)"
+            Write-Host "[OK] Permissions already set — skipping"
           }
 
           # ── Detect first deployment
-          $cachePath = "C:\actions-runner\project-state\local"
           $isFirst = $true
-
           $repoProjects = Get-ChildItem '.\projects' -Directory -ErrorAction SilentlyContinue
           foreach ($project in $repoProjects) {
-            if (-not (Test-Path "${project.FullName}/project.json" -ErrorAction SilentlyContinue)) { continue }
+            $projJson = Join-Path $project.FullName "project.json"
+            if (-not (Test-Path $projJson)) { continue }
             $gw = Join-Path $projectsPath $project.Name
             if (Test-Path $gw) {
               $fc = (Get-ChildItem $gw -Recurse -File -ErrorAction SilentlyContinue).Count
@@ -178,7 +182,7 @@ jobs:
         run: .\scripts\db-setup.ps1
 
 # =========================================================
-# DEPLOY MODULES — skip upload if already installed
+# DEPLOY MODULES
 # =========================================================
       - name: Deploy Modules
         shell: powershell
@@ -208,7 +212,7 @@ jobs:
           }
 
 # =========================================================
-# DEPLOY PROJECTS — hash based, only changed files
+# DEPLOY PROJECTS
 # =========================================================
       - name: Deploy Projects
         shell: powershell
@@ -219,20 +223,20 @@ jobs:
             Write-Host "No projects found"
             exit 1
           }
+          $url    = "${{ secrets.DEV_GATEWAY_URL }}"
+          $apikey = "${{ secrets.DEV_GATEWAY_API_KEY }}"
+          $pass   = "${{ secrets.DEV_GATEWAY_PASS }}"
+          $user   = "${{ secrets.DEV_GATEWAY_USER }}"
           $failed = 0
           foreach ($project in $projects) {
             $name = $project.Name
-            # Skip non-project folders
-            if (-not (Test-Path ".\projects\$name\project.json")) {
-              Write-Host "Skipping $name — no project.json"
+            $projJson = Join-Path $project.FullName "project.json"
+            if (-not (Test-Path $projJson)) {
+              Write-Host "Skipping $name - no project.json"
               continue
             }
             Write-Host "Deploying: $name"
-            $cmd = "LOCAL_GATEWAY_URL='${{ secrets.DEV_GATEWAY_URL }}' " +
-                   "LOCAL_GATEWAY_API_KEY='${{ secrets.DEV_GATEWAY_API_KEY }}' " +
-                   "LOCAL_GATEWAY_PASS='${{ secrets.DEV_GATEWAY_PASS }}' " +
-                   "LOCAL_GATEWAY_USER='${{ secrets.DEV_GATEWAY_USER }}' " +
-                   "./scripts/deploy-project.sh local 'projects/$name'"
+            $cmd = "LOCAL_GATEWAY_URL='$url' LOCAL_GATEWAY_API_KEY='$apikey' LOCAL_GATEWAY_PASS='$pass' LOCAL_GATEWAY_USER='$user' ./scripts/deploy-project.sh local 'projects/$name'"
             & 'C:\Program Files\Git\bin\bash.exe' -c $cmd
             if ($LASTEXITCODE -eq 0) {
               Write-Host "[OK] SUCCESS: $name"
@@ -244,7 +248,7 @@ jobs:
           if ($failed -gt 0) { exit 1 }
 
 # =========================================================
-# DEPLOY TAGS — skip if already on gateway
+# DEPLOY TAGS
 # =========================================================
       - name: Deploy Tags
         shell: powershell
@@ -254,11 +258,11 @@ jobs:
             Write-Host "[SKIP] No tags/ folder"
             exit 0
           }
-          $cmd = "LOCAL_GATEWAY_URL='${{ secrets.DEV_GATEWAY_URL }}' " +
-                 "LOCAL_GATEWAY_API_KEY='${{ secrets.DEV_GATEWAY_API_KEY }}' " +
-                 "LOCAL_GATEWAY_PASS='${{ secrets.DEV_GATEWAY_PASS }}' " +
-                 "LOCAL_GATEWAY_USER='${{ secrets.DEV_GATEWAY_USER }}' " +
-                 "./scripts/deploy-tags.sh local"
+          $url    = "${{ secrets.DEV_GATEWAY_URL }}"
+          $apikey = "${{ secrets.DEV_GATEWAY_API_KEY }}"
+          $pass   = "${{ secrets.DEV_GATEWAY_PASS }}"
+          $user   = "${{ secrets.DEV_GATEWAY_USER }}"
+          $cmd = "LOCAL_GATEWAY_URL='$url' LOCAL_GATEWAY_API_KEY='$apikey' LOCAL_GATEWAY_PASS='$pass' LOCAL_GATEWAY_USER='$user' ./scripts/deploy-tags.sh local"
           & 'C:\Program Files\Git\bin\bash.exe' -c $cmd
           if ($LASTEXITCODE -eq 0) {
             Write-Host "[OK] Tags deployed"
