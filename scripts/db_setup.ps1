@@ -59,50 +59,64 @@ if ($env:GITHUB_PATH) {
   Write-Host "[OK] $toolsDir added to GITHUB_PATH"
 }
 
-# =============================================================
-# SECTION 2 — VALIDATE CONNECTION
-# =============================================================
 Write-Host ""
 Write-Host "=========================================="
 Write-Host "SECTION 2 — Connection"
 Write-Host "=========================================="
 
-$env:PGPASSWORD = $env:DB_PASSWORD
 $h = $env:DB_HOST
 $p = $env:DB_PORT
 $U = $env:DB_USERNAME
 $d = $env:DB_NAME
+$pw = $env:DB_PASSWORD
 
-if (-not $h -or -not $p -or -not $U -or -not $d -or -not $env:DB_PASSWORD) {
-  Write-Host "[FAIL] Missing one or more required env vars:"
-  Write-Host "       DB_HOST=$h  DB_PORT=$p  DB_USERNAME=$U  DB_NAME=$d  DB_PASSWORD=***"
+if (-not $h -or -not $p -or -not $U -or -not $d -or -not $pw) {
+  Write-Host "[FAIL] Missing required env vars"
   exit 1
 }
+
+# ✅ IMPORTANT: ensure password is always passed
+$env:PGPASSWORD = $pw
 
 Write-Host "Host:     ${h}:${p}"
 Write-Host "User:     $U"
 Write-Host "Database: $d"
 Write-Host ""
 
-# TCP reachability check
+# ✅ TCP Test
 Write-Host "Testing TCP connection..."
 $tcp = Test-NetConnection -ComputerName $h -Port ([int]$p) -WarningAction SilentlyContinue
 if ($tcp.TcpTestSucceeded) {
-  Write-Host "[OK] TCP connection to ${h}:${p} succeeded"
+  Write-Host "[OK] TCP connection succeeded"
 } else {
-  Write-Host "[FAIL] Cannot reach ${h}:${p} - check DB_HOST/DB_PORT and firewall"
+  Write-Host "[FAIL] Cannot reach DB host"
   exit 1
 }
 
-# psql connection check
-Write-Host "Testing psql connection..."
+# ✅ Try connection WITHOUT SSL first
+Write-Host "Testing psql connection (no SSL)..."
 $connTest = & $psql -h $h -p $p -U $U -d postgres -t -c "SELECT 1;" 2>&1
+
 if ($LASTEXITCODE -ne 0) {
-  Write-Host "[FAIL] psql cannot connect to ${h}:${p}"
-  Write-Host "       $connTest"
-  exit 1
+
+  Write-Host "[WARN] Non-SSL connection failed, trying SSL..."
+
+  # ✅ Retry WITH SSL (very common fix)
+  $connTest = & $psql `
+    "host=$h port=$p user=$U password=$pw dbname=postgres sslmode=require" `
+    -t -c "SELECT 1;" 2>&1
+
+  if ($LASTEXITCODE -ne 0) {
+    Write-Host "[FAIL] psql cannot connect (even with SSL)"
+    Write-Host "------ ERROR ------"
+    Write-Host $connTest
+    Write-Host "-------------------"
+    exit 1
+  }
 }
+
 Write-Host "[OK] psql connection successful"
+
 
 # =============================================================
 # SECTION 3 — CREATE DATABASE IF NOT EXISTS
