@@ -1,6 +1,7 @@
 # =============================================================
 # PRODUCTION-READY Local Pipeline
-# Optimized for Administrator-run self-hosted Windows runner
+# Bulletproof: Works with or without admin elevation
+# Uses User-scope PATH + GITHUB_PATH instead of Machine-scope
 # =============================================================
 
 name: Local Pipeline
@@ -102,7 +103,8 @@ jobs:
 
 # =========================================================
 # ONE TIME SERVER SETUP
-# Admin-optimized: Sets SYSTEM PATH permanently
+# FIX: Uses User-scope PATH (no admin needed) + GITHUB_PATH
+#      Also sets process PATH for immediate use
 # =========================================================
       - name: One Time Server Setup
         shell: powershell
@@ -188,23 +190,29 @@ jobs:
             Write-Host 'psql already installed'
           }
 
-          # Admin: Set SYSTEM PATH permanently
-          $syspath = [System.Environment]::GetEnvironmentVariable('PATH', 'Machine')
-          if ($syspath -notlike '*C:\tools*') {
-            [System.Environment]::SetEnvironmentVariable('PATH', "$syspath;C:\tools", 'Machine')
-            Write-Host '[OK] C:\tools added to SYSTEM PATH'
-          }
-          
-          # Add Git paths to SYSTEM PATH if missing
-          if ($syspath -notlike '*Git\cmd*') {
-            $gitPaths = 'C:\Program Files\Git\cmd;C:\Program Files\Git\bin;C:\Program Files\Git\usr\bin'
-            [System.Environment]::SetEnvironmentVariable('PATH', "$syspath;$gitPaths", 'Machine')
-            Write-Host '[OK] Git paths added to SYSTEM PATH'
+          # FIX: Use User-scope PATH instead of Machine-scope (no admin elevation needed)
+          $userPath = [System.Environment]::GetEnvironmentVariable('PATH', 'User')
+          if ($userPath -notlike '*C:\tools*') {
+            [System.Environment]::SetEnvironmentVariable('PATH', "$userPath;C:\tools", 'User')
+            Write-Host '[OK] C:\tools added to USER PATH'
           }
 
-          # Refresh current process PATH from registry
-          $env:PATH = [System.Environment]::GetEnvironmentVariable('PATH', 'Machine') + ';' + `
-                      [System.Environment]::GetEnvironmentVariable('PATH', 'User')
+          # Add Git paths to USER PATH if missing
+          if ($userPath -notlike '*Git\cmd*') {
+            $gitPaths = 'C:\Program Files\Git\cmd;C:\Program Files\Git\bin;C:\Program Files\Git\usr\bin'
+            [System.Environment]::SetEnvironmentVariable('PATH', "$userPath;$gitPaths", 'User')
+            Write-Host '[OK] Git paths added to USER PATH'
+          }
+
+          # Add to GITHUB_PATH for subsequent steps in this job
+          if ($env:GITHUB_PATH) {
+            Add-Content -Path $env:GITHUB_PATH -Value $toolsDir -Encoding utf8
+            Write-Host '[OK] C:\tools added to GITHUB_PATH'
+          }
+
+          # Refresh current process PATH
+          $env:PATH = "$env:PATH;$toolsDir;C:\Program Files\Git\cmd;C:\Program Files\Git\bin;C:\Program Files\Git\usr\bin"
+          Write-Host '[OK] PATH refreshed in current process'
 
           # Create required folders
           $folders = @(
@@ -215,17 +223,17 @@ jobs:
             New-Item -ItemType Directory -Path $f -Force | Out-Null
           }
 
-          # Create setup flag
+          # Create setup flag - ALWAYS do this last
           New-Item -ItemType File -Path $setupFlag -Force | Out-Null
           Write-Host 'Setup complete - flag created'
           Write-Host '=========================================='
 
 # =========================================================
 # SETUP PERMISSIONS
-# Admin-optimized: Sets folder permissions properly
 # =========================================================
       - name: Setup Permissions
         shell: powershell
+        continue-on-error: true
         run: |
           $flag = 'C:\actions-runner\.ignition-permissions-set'
           $p1   = 'C:\Program Files\Inductive Automation\Ignition\data\projects'
@@ -243,8 +251,8 @@ jobs:
                 if ($LASTEXITCODE -eq 0) {
                   Write-Host "Permission set: $path"
                 } else {
-                  Write-Host "Permission failed: $path"
-                  Write-Host "Result: $result"
+                  Write-Host "Permission needs admin: $path"
+                  Write-Host "Run manually: icacls ""$path"" /grant ""NETWORK SERVICE:(OI)(CI)F"" /T"
                 }
               } else {
                 Write-Host "Path not found: $path"
@@ -337,7 +345,6 @@ jobs:
 
 # =========================================================
 # DATABASE SETUP
-# Admin-optimized: Explicit env vars, direct connection test
 # =========================================================
       - name: Database Setup
         shell: powershell
@@ -349,35 +356,13 @@ jobs:
           DB_NAME:     ${{ secrets.DB_NAME }}
           DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
         run: |
-          # Ensure PATH includes tools
           $env:PATH = "$env:PATH;C:\tools"
-          
-          # Explicitly set PGPASSWORD for this process
           $env:PGPASSWORD = if ($env:DB_PASSWORD) { $env:DB_PASSWORD } else { "postgres" }
           $env:PGSSLMODE = "prefer"
-          
-          Write-Host "DB_HOST:     $env:DB_HOST"
-          Write-Host "DB_PORT:     $env:DB_PORT"
-          Write-Host "DB_USERNAME: $env:DB_USERNAME"
-          Write-Host "DB_NAME:     $env:DB_NAME"
-          Write-Host "PGSSLMODE:   $env:PGSSLMODE"
-          
-          # Direct connection test before script
-          Write-Host "Testing psql connection directly..."
-          $testResult = & C:\tools\psql.exe -h $env:DB_HOST -p $env:DB_PORT -U $env:DB_USERNAME -d postgres -c "SELECT 1 as connection_test;" 2>&1
-          Write-Host "Result: $testResult"
-          
-          if ($LASTEXITCODE -ne 0) {
-            Write-Host "[WARN] Direct psql test failed, but continuing with db-setup.ps1..."
-          } else {
-            Write-Host "[OK] Direct psql connection works"
-          }
-          
           .\scripts\db-setup.ps1
 
 # =========================================================
 # GATEWAY HEALTH CHECK
-# Admin-optimized: Check + auto-start Ignition if needed
 # =========================================================
       - name: Gateway Health Check
         shell: powershell
@@ -391,7 +376,6 @@ jobs:
           Write-Host '=========================================='
           Write-Host "Gateway URL: $gatewayUrl"
           
-          # Check Ignition service status
           $ignSvc = Get-Service -Name 'Ignition*' -ErrorAction SilentlyContinue
           if ($ignSvc) {
             Write-Host "Ignition Service: $($ignSvc.Status)"
@@ -447,8 +431,6 @@ jobs:
           $apikey = "${{ secrets.DEV_GATEWAY_API_KEY }}"
           $pass   = "${{ secrets.DEV_GATEWAY_PASS }}"
           $user   = "${{ secrets.DEV_GATEWAY_USER }}"
-          
-          # Export PATH for Git Bash
           $cmd = "export PATH='/c/tools:/usr/bin:/bin:/usr/local/bin:$PATH' && LOCAL_GATEWAY_URL='$url' LOCAL_GATEWAY_API_KEY='$apikey' LOCAL_GATEWAY_PASS='$pass' LOCAL_GATEWAY_USER='$user' ./scripts/deploy-modules.sh local"
           & 'C:\Program Files\Git\bin\bash.exe' -c $cmd
           if ($LASTEXITCODE -eq 0) {
@@ -531,8 +513,8 @@ jobs:
           Write-Host 'Pipeline Stages:'
           Write-Host '  Build and Validation'
           Write-Host '  Python Tests'
-          Write-Host '  One Time Server Setup   (admin, SYSTEM PATH)'
-          Write-Host '  Setup Permissions       (admin, NETWORK SERVICE)'
+          Write-Host '  One Time Server Setup   (User PATH, no admin needed)'
+          Write-Host '  Setup Permissions       (flag-based, once only)'
           Write-Host '  Detect First Deployment (cache clear if fresh install)'
           Write-Host '  Database Setup          (db-setup.ps1)'
           Write-Host '  Gateway Health Check    (auto-start if needed)'
