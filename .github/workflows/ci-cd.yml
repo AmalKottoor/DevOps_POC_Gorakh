@@ -335,6 +335,7 @@ jobs:
 
 # =========================================================
 # DATABASE SETUP
+# FIX: Added PGPASSWORD and PGSSLMODE env vars
 # =========================================================
       - name: Database Setup
         shell: powershell
@@ -347,10 +348,13 @@ jobs:
           DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
         run: |
           $env:PATH = "$env:PATH;C:\tools"
+          $env:PGPASSWORD = $env:DB_PASSWORD
+          $env:PGSSLMODE = "prefer"
           .\scripts\db-setup.ps1
 
 # =========================================================
 # DEPLOY MODULES
+# FIX: Added PATH export for Git Bash so jq is found
 # =========================================================
       - name: Deploy Modules
         shell: powershell
@@ -369,11 +373,12 @@ jobs:
           }
           Write-Host "Found $($modlFiles.Count) module(s):"
           $modlFiles | Select-Object Name | ForEach-Object { Write-Host "  - $($_.Name)" }
-          $env:LOCAL_GATEWAY_URL     = "${{ secrets.DEV_GATEWAY_URL }}"
-          $env:LOCAL_GATEWAY_API_KEY = "${{ secrets.DEV_GATEWAY_API_KEY }}"
-          $env:LOCAL_GATEWAY_USER    = "${{ secrets.DEV_GATEWAY_USER }}"
-          $env:LOCAL_GATEWAY_PASS    = "${{ secrets.DEV_GATEWAY_PASS }}"
-          & 'C:\Program Files\Git\bin\bash.exe' -c './scripts/deploy-modules.sh local'
+          $url    = "${{ secrets.DEV_GATEWAY_URL }}"
+          $apikey = "${{ secrets.DEV_GATEWAY_API_KEY }}"
+          $pass   = "${{ secrets.DEV_GATEWAY_PASS }}"
+          $user   = "${{ secrets.DEV_GATEWAY_USER }}"
+          $cmd = "export PATH='/c/tools:/usr/bin:/bin:/usr/local/bin:$PATH' && LOCAL_GATEWAY_URL='$url' LOCAL_GATEWAY_API_KEY='$apikey' LOCAL_GATEWAY_PASS='$pass' LOCAL_GATEWAY_USER='$user' ./scripts/deploy-modules.sh local"
+          & 'C:\Program Files\Git\bin\bash.exe' -c $cmd
           if ($LASTEXITCODE -eq 0) {
             Write-Host 'Modules deployed successfully'
           } else {
@@ -382,6 +387,7 @@ jobs:
 
 # =========================================================
 # DEPLOY PROJECTS
+# FIX: Added PATH export for Git Bash
 # =========================================================
       - name: Deploy Projects
         shell: powershell
@@ -405,7 +411,7 @@ jobs:
               continue
             }
             Write-Host "Deploying: $name"
-            $cmd = "LOCAL_GATEWAY_URL='$url' LOCAL_GATEWAY_API_KEY='$apikey' LOCAL_GATEWAY_PASS='$pass' LOCAL_GATEWAY_USER='$user' ./scripts/deploy-project.sh local 'projects/$name'"
+            $cmd = "export PATH='/c/tools:/usr/bin:/bin:/usr/local/bin:$PATH' && LOCAL_GATEWAY_URL='$url' LOCAL_GATEWAY_API_KEY='$apikey' LOCAL_GATEWAY_PASS='$pass' LOCAL_GATEWAY_USER='$user' ./scripts/deploy-project.sh local 'projects/$name'"
             & 'C:\Program Files\Git\bin\bash.exe' -c $cmd
             if ($LASTEXITCODE -eq 0) {
               Write-Host "SUCCESS: $name"
@@ -418,6 +424,7 @@ jobs:
 
 # =========================================================
 # DEPLOY TAGS
+# FIX: Added PATH export for Git Bash so jq is found
 # =========================================================
       - name: Deploy Tags
         shell: powershell
@@ -432,7 +439,7 @@ jobs:
           $apikey = "${{ secrets.DEV_GATEWAY_API_KEY }}"
           $pass   = "${{ secrets.DEV_GATEWAY_PASS }}"
           $user   = "${{ secrets.DEV_GATEWAY_USER }}"
-          $cmd = "LOCAL_GATEWAY_URL='$url' LOCAL_GATEWAY_API_KEY='$apikey' LOCAL_GATEWAY_PASS='$pass' LOCAL_GATEWAY_USER='$user' ./scripts/deploy-tags.sh local"
+          $cmd = "export PATH='/c/tools:/usr/bin:/bin:/usr/local/bin:$PATH' && LOCAL_GATEWAY_URL='$url' LOCAL_GATEWAY_API_KEY='$apikey' LOCAL_GATEWAY_PASS='$pass' LOCAL_GATEWAY_USER='$user' ./scripts/deploy-tags.sh local"
           & 'C:\Program Files\Git\bin\bash.exe' -c $cmd
           if ($LASTEXITCODE -eq 0) {
             Write-Host 'Tags deployed successfully'
