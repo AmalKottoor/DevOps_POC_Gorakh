@@ -92,13 +92,134 @@ jobs:
           Write-Host 'Environment Detection'
           Write-Host '=========================================='
           Write-Host "Projects Found: $count"
+          Write-Host "Machine: $env:COMPUTERNAME"
           Write-Host 'Platform: Local (Windows + Git Bash)'
+          Write-Host '=========================================='
+
+# =========================================================
+# ONE TIME SERVER SETUP
+# Runs only when setup flag missing — fresh server
+# Installs psql, jq, sets PATH, sets permissions
+# =========================================================
+      - name: One Time Server Setup
+        shell: powershell
+        continue-on-error: true
+        run: |
+          $setupFlag = 'C:\actions-runner\.server-setup-complete'
+          $toolsDir  = 'C:\tools'
+
+          Write-Host '=========================================='
+          Write-Host 'Server Setup Check...'
+          Write-Host '=========================================='
+
+          if (Test-Path $setupFlag) {
+            Write-Host 'Server already setup - skipping'
+            Write-Host '=========================================='
+            exit 0
+          }
+
+          Write-Host 'Fresh server detected - running one time setup...'
+
+          # Create tools folder
+          New-Item -ItemType Directory -Path $toolsDir -Force | Out-Null
+
+          # Install Chocolatey if missing
+          if (-not (Get-Command choco -ErrorAction SilentlyContinue)) {
+            Write-Host 'Installing Chocolatey...'
+            Set-ExecutionPolicy Bypass -Scope Process -Force
+            [System.Net.ServicePointManager]::SecurityProtocol = `
+              [System.Net.ServicePointManager]::SecurityProtocol -bor 3072
+            Invoke-Expression ((New-Object System.Net.WebClient).DownloadString(
+              'https://community.chocolatey.org/install.ps1'))
+            $env:PATH = [System.Environment]::GetEnvironmentVariable('PATH', 'Machine')
+            Write-Host 'Chocolatey installed'
+          } else {
+            Write-Host 'Chocolatey already installed'
+          }
+
+          # Install jq if missing
+          if (-not (Test-Path "$toolsDir\jq.exe")) {
+            Write-Host 'Installing jq...'
+            Invoke-WebRequest `
+              -Uri 'https://github.com/jqlang/jq/releases/download/jq-1.7.1/jq-windows-amd64.exe' `
+              -OutFile "$toolsDir\jq.exe"
+            Write-Host 'jq installed'
+          } else {
+            Write-Host 'jq already installed'
+          }
+
+          # Install psql if missing
+          if (-not (Test-Path "$toolsDir\psql.exe")) {
+            Write-Host 'Installing PostgreSQL client...'
+            choco install postgresql --params '/Password:postgres' -y --no-progress 2>&1 | Out-Null
+            $pgDir = Get-ChildItem 'C:\Program Files\PostgreSQL' -Directory `
+              -ErrorAction SilentlyContinue |
+              Sort-Object Name -Descending | Select-Object -First 1
+            if ($pgDir) {
+              $bin = "$($pgDir.FullName)\bin"
+              Copy-Item "$bin\psql.exe" "$toolsDir\" -Force
+              $dlls = @(
+                'libpq.dll','libiconv-2.dll','libintl-9.dll',
+                'libssl-3-x64.dll','libcrypto-3-x64.dll',
+                'libssl-1_1-x64.dll','libcrypto-1_1-x64.dll'
+              )
+              foreach ($dll in $dlls) {
+                if (Test-Path "$bin\$dll") {
+                  Copy-Item "$bin\$dll" "$toolsDir\" -Force
+                }
+              }
+              Write-Host 'psql installed'
+            } else {
+              Write-Host 'psql install failed via choco - trying direct...'
+              Invoke-WebRequest `
+                -Uri 'https://get.enterprisedb.com/postgresql/postgresql-15.4-1-windows-x64-binaries.zip' `
+                -OutFile 'C:\pg-client.zip'
+              Add-Type -AssemblyName System.IO.Compression.FileSystem
+              [System.IO.Compression.ZipFile]::ExtractToDirectory('C:\pg-client.zip','C:\pg-temp')
+              Copy-Item 'C:\pg-temp\pgsql\bin\psql.exe' "$toolsDir\" -Force
+              Copy-Item 'C:\pg-temp\pgsql\bin\*.dll' "$toolsDir\" -Force `
+                -ErrorAction SilentlyContinue
+              Remove-Item 'C:\pg-client.zip','C:\pg-temp' -Recurse -Force `
+                -ErrorAction SilentlyContinue
+              Write-Host 'psql installed via direct download'
+            }
+          } else {
+            Write-Host 'psql already installed'
+          }
+
+          # Add C:\tools to SYSTEM PATH
+          $syspath = [System.Environment]::GetEnvironmentVariable('PATH', 'Machine')
+          if ($syspath -notlike '*C:\tools*') {
+            [System.Environment]::SetEnvironmentVariable('PATH', "$syspath;C:\tools", 'Machine')
+            $env:PATH = "$env:PATH;C:\tools"
+            Write-Host 'C:\tools added to PATH'
+          }
+
+          # Add Git to SYSTEM PATH if missing
+          if ($syspath -notlike '*Git\cmd*') {
+            $gitPaths = 'C:\Program Files\Git\cmd;C:\Program Files\Git\bin;C:\Program Files\Git\usr\bin'
+            [System.Environment]::SetEnvironmentVariable('PATH', "$syspath;$gitPaths", 'Machine')
+            $env:PATH = "$env:PATH;$gitPaths"
+            Write-Host 'Git added to PATH'
+          }
+
+          # Create required folders
+          $folders = @(
+            'C:\actions-runner\project-state\local',
+            'C:\tools'
+          )
+          foreach ($f in $folders) {
+            New-Item -ItemType Directory -Path $f -Force | Out-Null
+          }
+
+          # Create setup flag
+          New-Item -ItemType File -Path $setupFlag -Force | Out-Null
+          Write-Host 'Setup complete - flag created'
           Write-Host '=========================================='
 
 # =========================================================
 # SETUP PERMISSIONS
 # Flag based — only runs once per installation
-# Single quotes used to avoid PowerShell [] parse errors
 # =========================================================
       - name: Setup Permissions
         shell: powershell
@@ -116,8 +237,13 @@ jobs:
             Write-Host 'First time setup - setting permissions...'
             foreach ($path in @($p1, $p2)) {
               if (Test-Path $path) {
-                & icacls $path /grant 'NETWORK SERVICE:(OI)(CI)F' /T 2>&1 | Out-Null
-                Write-Host "Permission set: $path"
+                $result = & icacls $path /grant 'NETWORK SERVICE:(OI)(CI)F' /T 2>&1
+                if ($LASTEXITCODE -eq 0) {
+                  Write-Host "Permission set: $path"
+                } else {
+                  Write-Host "Permission needs admin: $path"
+                  Write-Host "Run manually: icacls ""$path"" /grant ""NETWORK SERVICE:(OI)(CI)F"" /T"
+                }
               } else {
                 Write-Host "Path not found: $path"
               }
@@ -201,6 +327,11 @@ jobs:
           } else {
             Write-Host 'third-party-modules NOT FOUND'
           }
+          Write-Host ''
+          Write-Host '=== TOOLS ==='
+          Write-Host "jq:   $(Test-Path 'C:\tools\jq.exe')"
+          Write-Host "psql: $(Test-Path 'C:\tools\psql.exe')"
+          Write-Host "git:  $(Test-Path 'C:\Program Files\Git\cmd\git.exe')"
 
 # =========================================================
 # DATABASE SETUP
@@ -214,7 +345,9 @@ jobs:
           DB_USERNAME: ${{ secrets.DB_USERNAME }}
           DB_NAME:     ${{ secrets.DB_NAME }}
           DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
-        run: .\scripts\db-setup.ps1
+        run: |
+          $env:PATH = "$env:PATH;C:\tools"
+          .\scripts\db-setup.ps1
 
 # =========================================================
 # DEPLOY MODULES
@@ -321,6 +454,7 @@ jobs:
           Write-Host 'Pipeline Stages:'
           Write-Host '  Build and Validation'
           Write-Host '  Python Tests'
+          Write-Host '  One Time Server Setup   (flag-based)'
           Write-Host '  Setup Permissions       (flag-based, once only)'
           Write-Host '  Detect First Deployment (cache clear if fresh install)'
           Write-Host '  Database Setup          (db-setup.ps1)'
@@ -351,6 +485,11 @@ jobs:
           Get-ChildItem '.\scripts' -Filter '*.ps1' -ErrorAction SilentlyContinue | Select-Object Name
           Write-Host 'Modules:'
           Get-ChildItem '.\third-party-modules' -Filter '*.modl' -ErrorAction SilentlyContinue | Select-Object Name
-          Write-Host "psql: $(Test-Path 'C:\tools\psql.exe')"
-          Write-Host "Flag: $(Test-Path 'C:\actions-runner\.ignition-permissions-set')"
+          Write-Host "psql:      $(Test-Path 'C:\tools\psql.exe')"
+          Write-Host "jq:        $(Test-Path 'C:\tools\jq.exe')"
+          Write-Host "PermFlag:  $(Test-Path 'C:\actions-runner\.ignition-permissions-set')"
+          Write-Host "SetupFlag: $(Test-Path 'C:\actions-runner\.server-setup-complete')"
+          Write-Host "Ignition:  $(Test-Path 'C:\Program Files\Inductive Automation\Ignition\data\projects')"
+          $svc = Get-Service -Name 'actions.runner.*' -ErrorAction SilentlyContinue
+          if ($svc) { Write-Host "Runner: $($svc.Status)" }
           Write-Host '=========================================='
