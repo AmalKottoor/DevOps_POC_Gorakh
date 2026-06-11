@@ -9,7 +9,8 @@
 # Section 5 - Create app.migrations table if not exists
 # Section 6 - Run *.up.sql files, skip already applied
 #
-# Required env vars: DB_HOST, DB_PORT, DB_USERNAME, DB_NAME, DB_PASSWORD
+# Required env vars: DB_HOST, DB_PORT, DB_USERNAME, DB_NAME
+# Optional env vars: DB_PASSWORD (default: postgres), PGSSLMODE (default: prefer)
 # =============================================================
 
 $ErrorActionPreference = "Continue"
@@ -54,13 +55,21 @@ Write-Host "=========================================="
 Write-Host "SECTION 2 - Connection"
 Write-Host "=========================================="
 
-$env:PGPASSWORD = $env:DB_PASSWORD
+# Default password to 'postgres' if DB_PASSWORD not set
+$env:PGPASSWORD = if ($env:DB_PASSWORD) { $env:DB_PASSWORD } else { "postgres" }
+
+# Set SSL mode - use 'prefer' to try SSL first, fall back to non-SSL if needed
+# If your server requires SSL, change this to 'require'
+# If you need no SSL at all, change this to 'disable'
+$sslMode = if ($env:PGSSLMODE) { $env:PGSSLMODE } else { "prefer" }
+$env:PGSSLMODE = $sslMode
+
 $h = $env:DB_HOST
 $p = $env:DB_PORT
 $U = $env:DB_USERNAME
 $d = $env:DB_NAME
 
-if (-not $h -or -not $p -or -not $U -or -not $d -or -not $env:DB_PASSWORD) {
+if (-not $h -or -not $p -or -not $U -or -not $d) {
   Write-Host "[FAIL] Missing required env vars - DB_HOST=$h DB_PORT=$p DB_USERNAME=$U DB_NAME=$d"
   exit 1
 }
@@ -68,6 +77,12 @@ if (-not $h -or -not $p -or -not $U -or -not $d -or -not $env:DB_PASSWORD) {
 Write-Host "Host:     $h`:$p"
 Write-Host "User:     $U"
 Write-Host "Database: $d"
+Write-Host "SSL Mode: $sslMode"
+Write-Host ""
+
+# Build connection string for logging (without password)
+$connString = "postgresql://$U@$h`:$p/postgres?sslmode=$sslMode"
+Write-Host "Connection string: $connString"
 Write-Host ""
 
 Write-Host "Testing TCP connection..."
@@ -80,10 +95,18 @@ if ($tcp.TcpTestSucceeded) {
 }
 
 Write-Host "Testing psql connection..."
+# Use -d postgres for the connection test (default admin DB)
 $connTest = & $psql -h $h -p $p -U $U -d postgres -t -c "SELECT 1;" 2>&1
 if ($LASTEXITCODE -ne 0) {
   Write-Host "[FAIL] psql cannot connect to $h`:$p"
+  Write-Host "Error output:"
   Write-Host "$connTest"
+  Write-Host ""
+  Write-Host "Troubleshooting tips:"
+  Write-Host "  - Check DB_PASSWORD is correct (default: postgres)"
+  Write-Host "  - Check DB_USERNAME has permission to connect"
+  Write-Host "  - If SSL error, try setting env PGSSLMODE=disable before running"
+  Write-Host "  - Check pg_hba.conf on server allows connection from this IP"
   exit 1
 }
 Write-Host "[OK] psql connection successful"
