@@ -1,12 +1,13 @@
 # =============================================================
-# db-setup.ps1 - DIAGNOSTIC VERSION
-# Run this first to see exactly what's failing
+# db-setup.ps1
+# Windows equivalent of db-setup.sh
+# Uses PGPASSWORD as native env var (same as Linux bash)
 # =============================================================
 
-$ErrorActionPreference = "Continue"
+$ErrorActionPreference = "Stop"
 
 # ============================================================
-# Set PGPASSWORD at the very top
+# Set PGPASSWORD as native env var at the very top
 # ============================================================
 $env:PGPASSWORD = if ($env:DB_PASSWORD) { $env:DB_PASSWORD } else { "postgres" }
 $env:PGSSLMODE = if ($env:PGSSLMODE) { $env:PGSSLMODE } else { "prefer" }
@@ -15,116 +16,210 @@ $env:PGSSLMODE = if ($env:PGSSLMODE) { $env:PGSSLMODE } else { "prefer" }
 $DB_USER = if ($env:DB_USER) { $env:DB_USER } else { $env:DB_USERNAME }
 
 Write-Host "=========================================="
-Write-Host "DIAGNOSTIC: Environment Variables"
+Write-Host "SECTION 1 - Connection"
 Write-Host "=========================================="
-Write-Host "DB_HOST     = '$($env:DB_HOST)'"
-Write-Host "DB_PORT     = '$($env:DB_PORT)'"
-Write-Host "DB_USER     = '$DB_USER'"
-Write-Host "DB_NAME     = '$($env:DB_NAME)'"
-Write-Host "DB_PASSWORD = '$($env:DB_PASSWORD)'  (length: $($env:DB_PASSWORD.Length))"
-Write-Host "PGPASSWORD  = '$(if ($env:PGPASSWORD) { 'SET' } else { 'NOT SET' })' (length: $($env:PGPASSWORD.Length))"
-Write-Host "PGSSLMODE   = '$($env:PGSSLMODE)'"
+
+if (-not $env:DB_HOST -or -not $env:DB_PORT -or -not $DB_USER -or -not $env:DB_NAME) {
+    Write-Host "[FAIL] Missing required env vars"
+    Write-Host "       DB_HOST=$($env:DB_HOST) DB_PORT=$($env:DB_PORT) DB_USER=$DB_USER DB_NAME=$($env:DB_NAME)"
+    exit 1
+}
+
+Write-Host "Host:     $($env:DB_HOST):$($env:DB_PORT)"
+Write-Host "User:     $DB_USER"
+Write-Host "Database: $($env:DB_NAME)"
+Write-Host "SSL Mode: $($env:PGSSLMODE)"
+Write-Host "PGPASSWORD: $(if ($env:PGPASSWORD) { "SET (length: $($env:PGPASSWORD.Length))" } else { "NOT SET" })"
 Write-Host ""
 
-# Check if psql exists
+Write-Host "Testing connection..."
+$EXISTS = & psql.exe `
+    -h "$($env:DB_HOST)" `
+    -p "$($env:DB_PORT)" `
+    -U "$DB_USER" `
+    -d postgres `
+    -tAc "SELECT 1 FROM pg_database WHERE datname='$($env:DB_NAME)'" 2>&1
+
+$EXISTS = $EXISTS.Trim()
+
+if ([string]::IsNullOrWhiteSpace($EXISTS)) {
+    Write-Host "[FAIL] Cannot connect to postgres at $($env:DB_HOST):$($env:DB_PORT)"
+    Write-Host "Error output: $EXISTS"
+    exit 1
+}
+Write-Host "[OK] Connection successful"
+
+Write-Host ""
 Write-Host "=========================================="
-Write-Host "DIAGNOSTIC: psql Location"
+Write-Host "SECTION 2 - Database"
 Write-Host "=========================================="
-$psqlPath = (Get-Command psql.exe -ErrorAction SilentlyContinue).Source
-if ($psqlPath) {
-    Write-Host "psql found at: $psqlPath"
+
+Write-Host "Checking database '$($env:DB_NAME)'..."
+if ($EXISTS -eq "1") {
+    Write-Host "[OK] Database '$($env:DB_NAME)' already exists - skipping"
 } else {
-    Write-Host "psql NOT FOUND in PATH"
-    Write-Host "PATH = $env:PATH"
-    # Try explicit path
-    if (Test-Path "C:\tools\psql.exe") {
-        Write-Host "Found at C:\tools\psql.exe"
-        $psqlPath = "C:\tools\psql.exe"
+    Write-Host "Creating database '$($env:DB_NAME)'..."
+    & psql.exe `
+        -h "$($env:DB_HOST)" `
+        -p "$($env:DB_PORT)" `
+        -U "$DB_USER" `
+        -d postgres `
+        -c "CREATE DATABASE `"$($env:DB_NAME)`";"
+    Write-Host "[OK] Database '$($env:DB_NAME)' created"
+}
+
+Write-Host ""
+Write-Host "=========================================="
+Write-Host "SECTION 3 - Schema"
+Write-Host "=========================================="
+
+Write-Host "Checking schema 'app'..."
+$SCHEMA_EXISTS = & psql.exe `
+    -h "$($env:DB_HOST)" `
+    -p "$($env:DB_PORT)" `
+    -U "$DB_USER" `
+    -d "$($env:DB_NAME)" `
+    -tAc "SELECT 1 FROM information_schema.schemata WHERE schema_name='app'" 2>&1
+
+$SCHEMA_EXISTS = $SCHEMA_EXISTS.Trim()
+
+if ($SCHEMA_EXISTS -eq "1") {
+    Write-Host "[OK] Schema 'app' already exists - skipping"
+} else {
+    Write-Host "Creating schema 'app'..."
+    & psql.exe `
+        -h "$($env:DB_HOST)" `
+        -p "$($env:DB_PORT)" `
+        -U "$DB_USER" `
+        -d "$($env:DB_NAME)" `
+        -c "CREATE SCHEMA IF NOT EXISTS app;"
+    Write-Host "[OK] Schema 'app' created"
+}
+
+Write-Host ""
+Write-Host "=========================================="
+Write-Host "SECTION 4 - Migration Tracker"
+Write-Host "=========================================="
+
+Write-Host "Checking app.migrations table..."
+$TABLE_EXISTS = & psql.exe `
+    -h "$($env:DB_HOST)" `
+    -p "$($env:DB_PORT)" `
+    -U "$DB_USER" `
+    -d "$($env:DB_NAME)" `
+    -tAc "SELECT 1 FROM information_schema.tables WHERE table_schema='app' AND table_name='migrations'" 2>&1
+
+$TABLE_EXISTS = $TABLE_EXISTS.Trim()
+
+if ($TABLE_EXISTS -eq "1") {
+    Write-Host "[OK] app.migrations table already exists - skipping"
+    $COUNT = & psql.exe `
+        -h "$($env:DB_HOST)" `
+        -p "$($env:DB_PORT)" `
+        -U "$DB_USER" `
+        -d "$($env:DB_NAME)" `
+        -tAc "SELECT COUNT(*) FROM app.migrations" 2>&1
+    $COUNT = $COUNT.Trim()
+    Write-Host "[OK] Migrations already applied: $COUNT"
+} else {
+    Write-Host "Creating app.migrations table..."
+    & psql.exe `
+        -h "$($env:DB_HOST)" `
+        -p "$($env:DB_PORT)" `
+        -U "$DB_USER" `
+        -d "$($env:DB_NAME)" `
+        -c "CREATE TABLE IF NOT EXISTS app.migrations (
+            id SERIAL PRIMARY KEY,
+            filename VARCHAR(255) UNIQUE NOT NULL,
+            applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );"
+    Write-Host "[OK] app.migrations table created"
+}
+
+Write-Host ""
+Write-Host "=========================================="
+Write-Host "SECTION 5 - Migrations"
+Write-Host "=========================================="
+
+if (-not (Test-Path "migrations")) {
+    Write-Host "[INFO] No migrations/ folder found - skipping"
+    Write-Host ""
+    Write-Host "=========================================="
+    Write-Host "[OK] DB Setup Complete"
+    Write-Host "=========================================="
+    exit 0
+}
+
+$migrations = Get-ChildItem -Path "migrations" -Filter "*.up.sql" -ErrorAction SilentlyContinue | Sort-Object Name
+
+if ($null -eq $migrations -or $migrations.Count -eq 0) {
+    Write-Host "[INFO] No .up.sql files found - skipping"
+} else {
+    Write-Host "Found $($migrations.Count) migration file(s):"
+    foreach ($m in $migrations) {
+        Write-Host "  - $($m.Name)"
+    }
+    Write-Host ""
+
+    $APPLIED = 0
+    $SKIPPED = 0
+    $FAILED = 0
+
+    foreach ($m in $migrations) {
+        $fname = $m.Name
+
+        $IS_APPLIED = & psql.exe `
+            -h "$($env:DB_HOST)" `
+            -p "$($env:DB_PORT)" `
+            -U "$DB_USER" `
+            -d "$($env:DB_NAME)" `
+            -tAc "SELECT COUNT(*) FROM app.migrations WHERE filename='$fname'" 2>&1
+
+        $IS_APPLIED = $IS_APPLIED.Trim()
+
+        if ($IS_APPLIED -eq "1") {
+            Write-Host "[SKIP] $fname (already applied)"
+            $SKIPPED++
+            continue
+        }
+
+        Write-Host "[RUN]  $fname ..."
+        & psql.exe `
+            -h "$($env:DB_HOST)" `
+            -p "$($env:DB_PORT)" `
+            -U "$DB_USER" `
+            -d "$($env:DB_NAME)" `
+            -f $m.FullName
+
+        if ($LASTEXITCODE -eq 0) {
+            & psql.exe `
+                -h "$($env:DB_HOST)" `
+                -p "$($env:DB_PORT)" `
+                -U "$DB_USER" `
+                -d "$($env:DB_NAME)" `
+                -c "INSERT INTO app.migrations (filename) VALUES ('$fname') ON CONFLICT DO NOTHING;" | Out-Null
+            Write-Host "[OK]   $fname applied and recorded"
+            $APPLIED++
+        } else {
+            Write-Host "[FAIL] $fname failed - stopping"
+            $FAILED++
+            break
+        }
+    }
+
+    Write-Host ""
+    Write-Host "Migration Summary:"
+    Write-Host "  Applied : $APPLIED"
+    Write-Host "  Skipped : $SKIPPED"
+    Write-Host "  Failed  : $FAILED"
+
+    if ($FAILED -gt 0) {
+        Write-Host "[WARN] Some migrations failed"
+        exit 1
     }
 }
+
 Write-Host ""
-
-# Test 1: TCP connection
 Write-Host "=========================================="
-Write-Host "DIAGNOSTIC: TCP Connection Test"
-Write-Host "=========================================="
-$tcp = Test-NetConnection -ComputerName $env:DB_HOST -Port ([int]$env:DB_PORT) -WarningAction SilentlyContinue
-if ($tcp.TcpTestSucceeded) {
-    Write-Host "[OK] TCP to $($env:DB_HOST):$($env:DB_PORT) succeeded"
-} else {
-    Write-Host "[FAIL] TCP to $($env:DB_HOST):$($env:DB_PORT) failed"
-}
-Write-Host ""
-
-# Test 2: Direct psql with explicit password
-Write-Host "=========================================="
-Write-Host "DIAGNOSTIC: Direct psql Test (with PGPASSWORD)"
-Write-Host "=========================================="
-$test1 = & $psqlPath -h $env:DB_HOST -p $env:DB_PORT -U $DB_USER -d postgres -c "SELECT 1 as test;" 2>&1
-$exit1 = $LASTEXITCODE
-Write-Host "Exit code: $exit1"
-Write-Host "Output: $test1"
-Write-Host ""
-
-# Test 3: Direct psql with connection string
-Write-Host "=========================================="
-Write-Host "DIAGNOSTIC: Direct psql Test (conninfo string)"
-Write-Host "=========================================="
-$test2 = & $psqlPath "host=$($env:DB_HOST) port=$($env:DB_PORT) user=$DB_USER dbname=postgres sslmode=$($env:PGSSLMODE)" -c "SELECT 1 as test2;" 2>&1
-$exit2 = $LASTEXITCODE
-Write-Host "Exit code: $exit2"
-Write-Host "Output: $test2"
-Write-Host ""
-
-# Test 4: Direct psql with password prompt disabled
-Write-Host "=========================================="
-Write-Host "DIAGNOSTIC: Direct psql Test (no password prompt)"
-Write-Host "=========================================="
-$test3 = & $psqlPath -h $env:DB_HOST -p $env:DB_PORT -U $DB_USER -d postgres -w -c "SELECT 1 as test3;" 2>&1
-$exit3 = $LASTEXITCODE
-Write-Host "Exit code: $exit3"
-Write-Host "Output: $test3"
-Write-Host ""
-
-# Test 5: Check if password file works
-Write-Host "=========================================="
-Write-Host "DIAGNOSTIC: pgpass file test"
-Write-Host "=========================================="
-$pgpassDir = "$env:APPDATA\postgresql"
-New-Item -ItemType Directory -Path $pgpassDir -Force | Out-Null
-$pgpassFile = "$pgpassDir\pgpass.conf"
-"$($env:DB_HOST):$($env:DB_PORT):postgres:$DB_USER:$($env:PGPASSWORD)" | Out-File -FilePath $pgpassFile -Encoding utf8 -Force
-$env:PGPASSFILE = $pgpassFile
-Write-Host "Created pgpass file at: $pgpassFile"
-Write-Host "Contents: $(Get-Content $pgpassFile)"
-
-$test4 = & $psqlPath -h $env:DB_HOST -p $env:DB_PORT -U $DB_USER -d postgres -c "SELECT 1 as test4;" 2>&1
-$exit4 = $LASTEXITCODE
-Write-Host "Exit code: $exit4"
-Write-Host "Output: $test4"
-Write-Host ""
-
-# Test 6: Try with sslmode=disable
-Write-Host "=========================================="
-Write-Host "DIAGNOSTIC: Direct psql Test (sslmode=disable)"
-Write-Host "=========================================="
-$test5 = & $psqlPath "host=$($env:DB_HOST) port=$($env:DB_PORT) user=$DB_USER dbname=postgres sslmode=disable" -c "SELECT 1 as test5;" 2>&1
-$exit5 = $LASTEXITCODE
-Write-Host "Exit code: $exit5"
-Write-Host "Output: $test5"
-Write-Host ""
-
-# Test 7: Try with postgres user instead of DB_USERNAME
-Write-Host "=========================================="
-Write-Host "DIAGNOSTIC: Direct psql Test (user=postgres)"
-Write-Host "=========================================="
-$env:PGPASSWORD = "postgres"
-$test6 = & $psqlPath -h $env:DB_HOST -p $env:DB_PORT -U postgres -d postgres -c "SELECT 1 as test6;" 2>&1
-$exit6 = $LASTEXITCODE
-Write-Host "Exit code: $exit6"
-Write-Host "Output: $test6"
-Write-Host ""
-
-Write-Host "=========================================="
-Write-Host "DIAGNOSTIC COMPLETE"
+Write-Host "[OK] DB Setup Complete"
 Write-Host "=========================================="
