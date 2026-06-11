@@ -84,67 +84,126 @@ jobs:
         shell: powershell
         run: git lfs pull
 
+      - name: Detect Environment
+        shell: powershell
+        run: |
+          Write-Host "=========================================="
+          Write-Host "Environment Detection"
+          Write-Host "=========================================="
+          $count = (Get-ChildItem -Path '.\projects' -Directory -ErrorAction SilentlyContinue).Count
+          Write-Host "Projects Found: $count"
+          Write-Host "Platform: Local (Windows + Git Bash)"
+          Write-Host "=========================================="
+
 # =========================================================
-# SETUP — permissions + first deploy detection
-# Flag based — permissions only run once per installation
+# SETUP PERMISSIONS
+# Flag based — only runs once per installation
 # =========================================================
-      - name: Setup
+      - name: Setup Permissions
         shell: powershell
         continue-on-error: true
         run: |
           Write-Host "=========================================="
-          $count = (Get-ChildItem '.\projects' -Directory -ErrorAction SilentlyContinue).Count
-          Write-Host "Runner: $env:COMPUTERNAME | Projects: $count"
-          Write-Host "Platform: Local (Windows + Git Bash)"
+          Write-Host "Setting up NETWORK SERVICE permissions..."
           Write-Host "=========================================="
 
-          $flag         = "C:\actions-runner\.ignition-permissions-set"
-          $projectsPath = "C:\Program Files\Inductive Automation\Ignition\data\projects"
-          $configPath   = "C:\Program Files\Inductive Automation\Ignition\data\config"
-          $cachePath    = "C:\actions-runner\project-state\local"
+          $flag = "C:\actions-runner\.ignition-permissions-set"
 
           if (-not (Test-Path $flag)) {
-            Write-Host "[INFO] Setting permissions..."
-            foreach ($path in @($projectsPath, $configPath)) {
+            Write-Host "[INFO] First time setup — setting permissions..."
+            $paths = @(
+              "C:\Program Files\Inductive Automation\Ignition\data\projects",
+              "C:\Program Files\Inductive Automation\Ignition\data\config"
+            )
+            foreach ($path in $paths) {
               if (Test-Path $path) {
                 & icacls $path /grant "NETWORK SERVICE:(OI)(CI)F" /T 2>&1 | Out-Null
                 Write-Host "[OK] Permission set: $path"
+              } else {
+                Write-Host "[WARN] Path not found: $path"
               }
             }
             New-Item -ItemType File -Path $flag -Force | Out-Null
-            Write-Host "[OK] Permissions set and flag created"
+            Write-Host "[OK] Permissions set — flag created"
           } else {
-            Write-Host "[OK] Permissions already set — skipping"
+            Write-Host "[OK] Permissions already set — skipping (fast)"
           }
 
-          $isFirst = $true
+          Write-Host "[OK] Permissions setup complete"
+          Write-Host "=========================================="
+
+# =========================================================
+# DETECT FIRST DEPLOYMENT
+# If gateway projects empty → clear hash cache → full deploy
+# =========================================================
+      - name: Detect First Deployment
+        shell: powershell
+        continue-on-error: true
+        run: |
+          Write-Host "=========================================="
+          Write-Host "Checking deployment state..."
+          Write-Host "=========================================="
+
+          $projectsPath = "C:\Program Files\Inductive Automation\Ignition\data\projects"
+          $cachePath    = "C:\actions-runner\project-state\local"
+          $isFirstDeploy = $true
+
           $repoProjects = Get-ChildItem '.\projects' -Directory -ErrorAction SilentlyContinue
           foreach ($project in $repoProjects) {
             $projJson = Join-Path $project.FullName "project.json"
             if (-not (Test-Path $projJson)) { continue }
-            $gw = Join-Path $projectsPath $project.Name
-            if (Test-Path $gw) {
-              $fc = (Get-ChildItem $gw -Recurse -File -ErrorAction SilentlyContinue).Count
-              if ($fc -gt 0) {
-                $isFirst = $false
-                Write-Host "[OK] Existing: $($project.Name) ($fc files)"
+            $gatewayProject = Join-Path $projectsPath $project.Name
+            if (Test-Path $gatewayProject) {
+              $files = Get-ChildItem $gatewayProject -Recurse -File -ErrorAction SilentlyContinue
+              if ($null -ne $files -and $files.Count -gt 0) {
+                $isFirstDeploy = $false
+                Write-Host "[OK] Existing deployment found: $($project.Name) ($($files.Count) files)"
                 break
               }
             }
           }
 
-          if ($isFirst) {
-            Write-Host "[INFO] Fresh install — clearing cache"
+          if ($isFirstDeploy) {
+            Write-Host "[INFO] Fresh installation detected — clearing hash cache"
             if (Test-Path $cachePath) {
               Remove-Item "$cachePath\*" -Force -Recurse -ErrorAction SilentlyContinue
+              Write-Host "[OK] Hash cache cleared"
             } else {
               New-Item -ItemType Directory -Path $cachePath -Force | Out-Null
+              Write-Host "[OK] Hash cache directory created"
             }
-            Write-Host "[OK] Cache cleared — full deploy will run"
           } else {
-            Write-Host "[OK] Existing install — incremental deploy"
+            Write-Host "[OK] Existing installation — incremental deploy will run"
           }
           Write-Host "=========================================="
+
+      - name: Debug Tags and Paths
+        shell: powershell
+        run: |
+          Write-Host "=== PROJECTS FOLDER ==="
+          if (Test-Path '.\projects') {
+            Get-ChildItem '.\projects' -Directory | Select-Object Name
+          } else {
+            Write-Host "projects NOT FOUND"
+          }
+          Write-Host ""
+          Write-Host "=== SERVER DEPLOY ROOT ==="
+          $deployRoot = 'C:\Program Files\Inductive Automation\Ignition\data\projects'
+          Write-Host "deploy_root exists: $(Test-Path $deployRoot)"
+          if (Test-Path $deployRoot) {
+            Get-ChildItem $deployRoot -Directory | Select-Object Name
+          }
+          Write-Host ""
+          Write-Host "=== SERVER TAGS ROOT ==="
+          $tagsRoot = 'C:\Program Files\Inductive Automation\Ignition\data\config\resources\core\ignition\tag-definition\default'
+          Write-Host "tags_root exists: $(Test-Path $tagsRoot)"
+          Write-Host ""
+          Write-Host "=== THIRD PARTY MODULES ==="
+          if (Test-Path '.\third-party-modules') {
+            Get-ChildItem '.\third-party-modules' -Filter "*.modl" | Select-Object Name
+          } else {
+            Write-Host "third-party-modules NOT FOUND"
+          }
 
 # =========================================================
 # DATABASE SETUP
@@ -170,15 +229,16 @@ jobs:
           $ErrorActionPreference = "Continue"
           $modulesDir = "third-party-modules"
           if (-not (Test-Path $modulesDir)) {
-            Write-Host "[SKIP] No modules directory"
+            Write-Host "[INFO] No third-party-modules directory found - skipping"
             exit 0
           }
           $modlFiles = Get-ChildItem $modulesDir -Filter "*.modl" -ErrorAction SilentlyContinue
           if ($null -eq $modlFiles -or $modlFiles.Count -eq 0) {
-            Write-Host "[SKIP] No .modl files"
+            Write-Host "[INFO] No .modl files - skipping"
             exit 0
           }
-          Write-Host "Found $($modlFiles.Count) module(s)"
+          Write-Host "Found $($modlFiles.Count) module(s):"
+          $modlFiles | Select-Object Name | ForEach-Object { Write-Host "  - $($_.Name)" }
           $env:LOCAL_GATEWAY_URL     = "${{ secrets.DEV_GATEWAY_URL }}"
           $env:LOCAL_GATEWAY_API_KEY = "${{ secrets.DEV_GATEWAY_API_KEY }}"
           $env:LOCAL_GATEWAY_USER    = "${{ secrets.DEV_GATEWAY_USER }}"
@@ -234,9 +294,10 @@ jobs:
         run: |
           $ErrorActionPreference = "Continue"
           if (-not (Test-Path '.\tags')) {
-            Write-Host "[SKIP] No tags/ folder"
+            Write-Host "[SKIP] No tags/ folder found - skipping"
             exit 0
           }
+          Write-Host "Deploying tags from tags/tags.json and tags/udts.json"
           $url    = "${{ secrets.DEV_GATEWAY_URL }}"
           $apikey = "${{ secrets.DEV_GATEWAY_API_KEY }}"
           $pass   = "${{ secrets.DEV_GATEWAY_PASS }}"
@@ -260,13 +321,19 @@ jobs:
           Write-Host "=========================================="
           Write-Host "Local Deployment Summary"
           Write-Host "=========================================="
+          Write-Host "Pipeline Stages:"
           Write-Host "  [+] Build and Validation"
           Write-Host "  [+] Python Tests"
-          Write-Host "  [+] Setup (perms + first deploy)"
-          Write-Host "  [+] Database Setup"
-          Write-Host "  [+] Module Deployment"
-          Write-Host "  [+] Project Deployment (hash-based)"
-          Write-Host "  [+] Tag Deployment"
+          Write-Host "  [+] Setup Permissions       (flag-based, once only)"
+          Write-Host "  [+] Detect First Deployment (cache clear if fresh install)"
+          Write-Host "  [+] Database Setup          (db-setup.ps1)"
+          Write-Host "       - psql install check"
+          Write-Host "       - connection validation"
+          Write-Host "       - DB / schema / app.migrations ensure"
+          Write-Host "       - migrations run"
+          Write-Host "  [+] Module Deployment       (third-party-modules/)"
+          Write-Host "  [+] Project Deployment      (views, scripts, named queries)"
+          Write-Host "  [+] Tag Deployment          (tags/tags.json + tags/udts.json)"
           Write-Host ""
           Write-Host "Platform: self-hosted (Windows + Git Bash)"
           Write-Host "Timestamp: $(Get-Date)"
@@ -282,11 +349,16 @@ jobs:
         continue-on-error: true
         run: |
           Write-Host "=========================================="
-          Write-Host "Troubleshooting"
+          Write-Host "Troubleshooting Information"
           Write-Host "=========================================="
+          Write-Host "Projects:"
           Get-ChildItem '.\projects' -Directory -ErrorAction SilentlyContinue | Select-Object Name
+          Write-Host "Scripts:"
           Get-ChildItem '.\scripts' -Filter "*.sh"  -ErrorAction SilentlyContinue | Select-Object Name
+          Get-ChildItem '.\scripts' -Filter "*.ps1" -ErrorAction SilentlyContinue | Select-Object Name
+          Write-Host "Modules:"
           Get-ChildItem '.\third-party-modules' -Filter "*.modl" -ErrorAction SilentlyContinue | Select-Object Name
-          Write-Host "psql: $(Test-Path 'C:\tools\psql.exe')"
-          Write-Host "Flag: $(Test-Path 'C:\actions-runner\.ignition-permissions-set')"
+          Write-Host "DB Tools:"
+          Write-Host "  psql : $(Test-Path 'C:\tools\psql.exe')"
+          Write-Host "  Flag : $(Test-Path 'C:\actions-runner\.ignition-permissions-set')"
           Write-Host "=========================================="
