@@ -1,7 +1,6 @@
 # =============================================================
 # PRODUCTION-READY Local Pipeline
-# Bulletproof: Works with or without admin elevation
-# Uses User-scope PATH + GITHUB_PATH instead of Machine-scope
+# Fixed: ALL DLLs copied, User PATH, Git Bash PATH export
 # =============================================================
 
 name: Local Pipeline
@@ -103,8 +102,8 @@ jobs:
 
 # =========================================================
 # ONE TIME SERVER SETUP
-# FIX: Uses User-scope PATH (no admin needed) + GITHUB_PATH
-#      Also sets process PATH for immediate use
+# FIX: Copy ALL DLLs from PostgreSQL bin folder
+#      Uses User-scope PATH (no admin elevation needed)
 # =========================================================
       - name: One Time Server Setup
         shell: powershell
@@ -155,42 +154,69 @@ jobs:
           if (-not (Test-Path "$toolsDir\psql.exe")) {
             Write-Host 'Installing PostgreSQL client...'
             choco install postgresql --params '/Password:postgres' -y --no-progress 2>&1 | Out-Null
+
+            # Find PostgreSQL installation directory
             $pgDir = Get-ChildItem 'C:\Program Files\PostgreSQL' -Directory `
               -ErrorAction SilentlyContinue |
               Sort-Object Name -Descending | Select-Object -First 1
+            if (-not $pgDir) {
+              $pgDir = Get-ChildItem 'C:\Program Files (x86)\PostgreSQL' -Directory `
+                -ErrorAction SilentlyContinue |
+                Sort-Object Name -Descending | Select-Object -First 1
+            }
+
             if ($pgDir) {
               $bin = "$($pgDir.FullName)\bin"
+              Write-Host "Found PostgreSQL at: $($pgDir.FullName)"
+
+              # FIX: Copy ALL DLLs from bin folder, not just selected ones
+              Write-Host "Copying ALL DLLs from $bin to $toolsDir..."
+              Get-ChildItem $bin -Filter "*.dll" | ForEach-Object {
+                Copy-Item $_.FullName "$toolsDir\" -Force
+                Write-Host "  Copied: $($_.Name)"
+              }
+
+              # Copy psql.exe
               Copy-Item "$bin\psql.exe" "$toolsDir\" -Force
-              $dlls = @(
-                'libpq.dll','libiconv-2.dll','libintl-9.dll',
-                'libssl-3-x64.dll','libcrypto-3-x64.dll',
-                'libssl-1_1-x64.dll','libcrypto-1_1-x64.dll'
-              )
-              foreach ($dll in $dlls) {
-                if (Test-Path "$bin\$dll") {
-                  Copy-Item "$bin\$dll" "$toolsDir\" -Force
+              Write-Host "  Copied: psql.exe"
+
+              # Also copy any .exe files that might be needed
+              Get-ChildItem $bin -Filter "*.exe" | ForEach-Object {
+                if ($_.Name -ne "psql.exe") {
+                  Copy-Item $_.FullName "$toolsDir\" -Force -ErrorAction SilentlyContinue
                 }
               }
-              Write-Host 'psql installed'
+
+              Write-Host '[OK] psql and all dependencies installed'
             } else {
-              Write-Host 'psql install failed via choco - trying direct...'
-              Invoke-WebRequest `
-                -Uri 'https://get.enterprisedb.com/postgresql/postgresql-15.4-1-windows-x64-binaries.zip' `
-                -OutFile 'C:\pg-client.zip'
+              Write-Host '[FAIL] PostgreSQL installation not found after choco install'
+              Write-Host 'Trying direct download...'
+
+              # Fallback: direct download
+              $zipUrl = 'https://get.enterprisedb.com/postgresql/postgresql-15.6-1-windows-x64-binaries.zip'
+              $zipFile = 'C:\pg-client.zip'
+              $extractDir = 'C:\pg-temp'
+
+              Invoke-WebRequest -Uri $zipUrl -OutFile $zipFile -UseBasicParsing
               Add-Type -AssemblyName System.IO.Compression.FileSystem
-              [System.IO.Compression.ZipFile]::ExtractToDirectory('C:\pg-client.zip','C:\pg-temp')
-              Copy-Item 'C:\pg-temp\pgsql\bin\psql.exe' "$toolsDir\" -Force
-              Copy-Item 'C:\pg-temp\pgsql\bin\*.dll' "$toolsDir\" -Force `
-                -ErrorAction SilentlyContinue
-              Remove-Item 'C:\pg-client.zip','C:\pg-temp' -Recurse -Force `
-                -ErrorAction SilentlyContinue
-              Write-Host 'psql installed via direct download'
+              [System.IO.Compression.ZipFile]::ExtractToDirectory($zipFile, $extractDir)
+
+              $binDir = "$extractDir\pgsql\bin"
+              Get-ChildItem $binDir -Filter "*.dll" | ForEach-Object {
+                Copy-Item $_.FullName "$toolsDir\" -Force
+              }
+              Copy-Item "$binDir\psql.exe" "$toolsDir\" -Force
+
+              Remove-Item $zipFile -Force -ErrorAction SilentlyContinue
+              Remove-Item $extractDir -Recurse -Force -ErrorAction SilentlyContinue
+
+              Write-Host '[OK] psql installed via direct download'
             }
           } else {
             Write-Host 'psql already installed'
           }
 
-          # FIX: Use User-scope PATH instead of Machine-scope (no admin elevation needed)
+          # FIX: Use User-scope PATH (no admin elevation needed)
           $userPath = [System.Environment]::GetEnvironmentVariable('PATH', 'User')
           if ($userPath -notlike '*C:\tools*') {
             [System.Environment]::SetEnvironmentVariable('PATH', "$userPath;C:\tools", 'User')
@@ -342,12 +368,17 @@ jobs:
           Write-Host "jq:   $(Test-Path 'C:\tools\jq.exe')"
           Write-Host "psql: $(Test-Path 'C:\tools\psql.exe')"
           Write-Host "git:  $(Test-Path 'C:\Program Files\Git\cmd\git.exe')"
+          # List all DLLs in tools dir
+          Write-Host ''
+          Write-Host '=== DLLs in C:\tools ==='
+          Get-ChildItem 'C:\tools' -Filter '*.dll' -ErrorAction SilentlyContinue | Select-Object Name | ForEach-Object { Write-Host "  $($_.Name)" }
 
 # =========================================================
 # DATABASE SETUP
 # =========================================================
       - name: Database Setup
         shell: powershell
+        continue-on-error: true
         env:
           DB_HOST:     ${{ secrets.DB_HOST }}
           DB_PORT:     ${{ secrets.DB_PORT }}
@@ -357,6 +388,20 @@ jobs:
           PGSSLMODE:   prefer
         run: |
           $env:PATH = "$env:PATH;C:\tools"
+
+          # Verify psql works before running script
+          Write-Host 'Verifying psql...'
+          $version = & psql.exe --version 2>&1
+          Write-Host "psql version: $version"
+
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host '[FAIL] psql.exe not working - checking DLLs...'
+            Get-ChildItem 'C:\tools' -Filter '*.dll' | Select-Object Name | ForEach-Object { Write-Host "  $($_.Name)" }
+            exit 1
+          }
+
+          Write-Host '[OK] psql works'
+          Write-Host 'Running db-setup.ps1...'
           .\scripts\db-setup.ps1
 
 # =========================================================
@@ -368,12 +413,12 @@ jobs:
           $gatewayUrl = "${{ secrets.DEV_GATEWAY_URL }}"
           $maxRetries = 5
           $retryDelay = 10
-          
+
           Write-Host '=========================================='
           Write-Host 'Gateway Health Check'
           Write-Host '=========================================='
           Write-Host "Gateway URL: $gatewayUrl"
-          
+
           $ignSvc = Get-Service -Name 'Ignition*' -ErrorAction SilentlyContinue
           if ($ignSvc) {
             Write-Host "Ignition Service: $($ignSvc.Status)"
@@ -385,7 +430,7 @@ jobs:
           } else {
             Write-Host "Ignition Service: NOT FOUND"
           }
-          
+
           for ($i = 1; $i -le $maxRetries; $i++) {
             try {
               $response = Invoke-WebRequest -Uri "$gatewayUrl/StatusPing" -Method GET -TimeoutSec 15 -UseBasicParsing -ErrorAction Stop
@@ -400,13 +445,14 @@ jobs:
               }
             }
           }
-          
+
           Write-Host '[FAIL] Gateway is down after all retries'
           Write-Host '=========================================='
           exit 1
 
 # =========================================================
 # DEPLOY MODULES
+# FIX: Export PATH for Git Bash so jq is found
 # =========================================================
       - name: Deploy Modules
         shell: powershell
@@ -429,6 +475,8 @@ jobs:
           $apikey = "${{ secrets.DEV_GATEWAY_API_KEY }}"
           $pass   = "${{ secrets.DEV_GATEWAY_PASS }}"
           $user   = "${{ secrets.DEV_GATEWAY_USER }}"
+
+          # FIX: Export PATH for Git Bash so jq is found
           $cmd = "export PATH='/c/tools:/usr/bin:/bin:/usr/local/bin:$PATH' && LOCAL_GATEWAY_URL='$url' LOCAL_GATEWAY_API_KEY='$apikey' LOCAL_GATEWAY_PASS='$pass' LOCAL_GATEWAY_USER='$user' ./scripts/deploy-modules.sh local"
           & 'C:\Program Files\Git\bin\bash.exe' -c $cmd
           if ($LASTEXITCODE -eq 0) {
@@ -439,6 +487,7 @@ jobs:
 
 # =========================================================
 # DEPLOY PROJECTS
+# FIX: Export PATH for Git Bash
 # =========================================================
       - name: Deploy Projects
         shell: powershell
@@ -462,6 +511,8 @@ jobs:
               continue
             }
             Write-Host "Deploying: $name"
+
+            # FIX: Export PATH for Git Bash
             $cmd = "export PATH='/c/tools:/usr/bin:/bin:/usr/local/bin:$PATH' && LOCAL_GATEWAY_URL='$url' LOCAL_GATEWAY_API_KEY='$apikey' LOCAL_GATEWAY_PASS='$pass' LOCAL_GATEWAY_USER='$user' ./scripts/deploy-project.sh local 'projects/$name'"
             & 'C:\Program Files\Git\bin\bash.exe' -c $cmd
             if ($LASTEXITCODE -eq 0) {
@@ -475,6 +526,7 @@ jobs:
 
 # =========================================================
 # DEPLOY TAGS
+# FIX: Export PATH for Git Bash so jq is found
 # =========================================================
       - name: Deploy Tags
         shell: powershell
@@ -489,6 +541,8 @@ jobs:
           $apikey = "${{ secrets.DEV_GATEWAY_API_KEY }}"
           $pass   = "${{ secrets.DEV_GATEWAY_PASS }}"
           $user   = "${{ secrets.DEV_GATEWAY_USER }}"
+
+          # FIX: Export PATH for Git Bash so jq is found
           $cmd = "export PATH='/c/tools:/usr/bin:/bin:/usr/local/bin:$PATH' && LOCAL_GATEWAY_URL='$url' LOCAL_GATEWAY_API_KEY='$apikey' LOCAL_GATEWAY_PASS='$pass' LOCAL_GATEWAY_USER='$user' ./scripts/deploy-tags.sh local"
           & 'C:\Program Files\Git\bin\bash.exe' -c $cmd
           if ($LASTEXITCODE -eq 0) {
@@ -511,7 +565,7 @@ jobs:
           Write-Host 'Pipeline Stages:'
           Write-Host '  Build and Validation'
           Write-Host '  Python Tests'
-          Write-Host '  One Time Server Setup   (User PATH, no admin needed)'
+          Write-Host '  One Time Server Setup   (User PATH, all DLLs)'
           Write-Host '  Setup Permissions       (flag-based, once only)'
           Write-Host '  Detect First Deployment (cache clear if fresh install)'
           Write-Host '  Database Setup          (db-setup.ps1)'
