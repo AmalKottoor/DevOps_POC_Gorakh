@@ -1,4 +1,8 @@
-# deploying 
+# =============================================================
+# PRODUCTION-READY Local Pipeline
+# Optimized for Administrator-run self-hosted Windows runner
+# =============================================================
+
 name: Local Pipeline
 
 permissions:
@@ -98,12 +102,10 @@ jobs:
 
 # =========================================================
 # ONE TIME SERVER SETUP
-# Runs only when setup flag missing — fresh server
-# Installs psql, jq, sets PATH, sets permissions
+# Admin-optimized: Sets SYSTEM PATH permanently
 # =========================================================
       - name: One Time Server Setup
         shell: powershell
-        continue-on-error: true
         run: |
           $setupFlag = 'C:\actions-runner\.server-setup-complete'
           $toolsDir  = 'C:\tools'
@@ -131,7 +133,6 @@ jobs:
               [System.Net.ServicePointManager]::SecurityProtocol -bor 3072
             Invoke-Expression ((New-Object System.Net.WebClient).DownloadString(
               'https://community.chocolatey.org/install.ps1'))
-            $env:PATH = [System.Environment]::GetEnvironmentVariable('PATH', 'Machine')
             Write-Host 'Chocolatey installed'
           } else {
             Write-Host 'Chocolatey already installed'
@@ -187,21 +188,23 @@ jobs:
             Write-Host 'psql already installed'
           }
 
-          # Add C:\tools to SYSTEM PATH
+          # Admin: Set SYSTEM PATH permanently
           $syspath = [System.Environment]::GetEnvironmentVariable('PATH', 'Machine')
           if ($syspath -notlike '*C:\tools*') {
             [System.Environment]::SetEnvironmentVariable('PATH', "$syspath;C:\tools", 'Machine')
-            $env:PATH = "$env:PATH;C:\tools"
-            Write-Host 'C:\tools added to PATH'
+            Write-Host '[OK] C:\tools added to SYSTEM PATH'
           }
-
-          # Add Git to SYSTEM PATH if missing
+          
+          # Add Git paths to SYSTEM PATH if missing
           if ($syspath -notlike '*Git\cmd*') {
             $gitPaths = 'C:\Program Files\Git\cmd;C:\Program Files\Git\bin;C:\Program Files\Git\usr\bin'
             [System.Environment]::SetEnvironmentVariable('PATH', "$syspath;$gitPaths", 'Machine')
-            $env:PATH = "$env:PATH;$gitPaths"
-            Write-Host 'Git added to PATH'
+            Write-Host '[OK] Git paths added to SYSTEM PATH'
           }
+
+          # Refresh current process PATH from registry
+          $env:PATH = [System.Environment]::GetEnvironmentVariable('PATH', 'Machine') + ';' + `
+                      [System.Environment]::GetEnvironmentVariable('PATH', 'User')
 
           # Create required folders
           $folders = @(
@@ -219,11 +222,10 @@ jobs:
 
 # =========================================================
 # SETUP PERMISSIONS
-# Flag based — only runs once per installation
+# Admin-optimized: Sets folder permissions properly
 # =========================================================
       - name: Setup Permissions
         shell: powershell
-        continue-on-error: true
         run: |
           $flag = 'C:\actions-runner\.ignition-permissions-set'
           $p1   = 'C:\Program Files\Inductive Automation\Ignition\data\projects'
@@ -241,8 +243,8 @@ jobs:
                 if ($LASTEXITCODE -eq 0) {
                   Write-Host "Permission set: $path"
                 } else {
-                  Write-Host "Permission needs admin: $path"
-                  Write-Host "Run manually: icacls ""$path"" /grant ""NETWORK SERVICE:(OI)(CI)F"" /T"
+                  Write-Host "Permission failed: $path"
+                  Write-Host "Result: $result"
                 }
               } else {
                 Write-Host "Path not found: $path"
@@ -335,7 +337,7 @@ jobs:
 
 # =========================================================
 # DATABASE SETUP
-# FIX: Added PGPASSWORD and PGSSLMODE env vars
+# Admin-optimized: Explicit env vars, direct connection test
 # =========================================================
       - name: Database Setup
         shell: powershell
@@ -347,14 +349,82 @@ jobs:
           DB_NAME:     ${{ secrets.DB_NAME }}
           DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
         run: |
+          # Ensure PATH includes tools
           $env:PATH = "$env:PATH;C:\tools"
-          $env:PGPASSWORD = $env:DB_PASSWORD
+          
+          # Explicitly set PGPASSWORD for this process
+          $env:PGPASSWORD = if ($env:DB_PASSWORD) { $env:DB_PASSWORD } else { "postgres" }
           $env:PGSSLMODE = "prefer"
+          
+          Write-Host "DB_HOST:     $env:DB_HOST"
+          Write-Host "DB_PORT:     $env:DB_PORT"
+          Write-Host "DB_USERNAME: $env:DB_USERNAME"
+          Write-Host "DB_NAME:     $env:DB_NAME"
+          Write-Host "PGSSLMODE:   $env:PGSSLMODE"
+          
+          # Direct connection test before script
+          Write-Host "Testing psql connection directly..."
+          $testResult = & C:\tools\psql.exe -h $env:DB_HOST -p $env:DB_PORT -U $env:DB_USERNAME -d postgres -c "SELECT 1 as connection_test;" 2>&1
+          Write-Host "Result: $testResult"
+          
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "[WARN] Direct psql test failed, but continuing with db-setup.ps1..."
+          } else {
+            Write-Host "[OK] Direct psql connection works"
+          }
+          
           .\scripts\db-setup.ps1
 
 # =========================================================
+# GATEWAY HEALTH CHECK
+# Admin-optimized: Check + auto-start Ignition if needed
+# =========================================================
+      - name: Gateway Health Check
+        shell: powershell
+        run: |
+          $gatewayUrl = "${{ secrets.DEV_GATEWAY_URL }}"
+          $maxRetries = 5
+          $retryDelay = 10
+          
+          Write-Host '=========================================='
+          Write-Host 'Gateway Health Check'
+          Write-Host '=========================================='
+          Write-Host "Gateway URL: $gatewayUrl"
+          
+          # Check Ignition service status
+          $ignSvc = Get-Service -Name 'Ignition*' -ErrorAction SilentlyContinue
+          if ($ignSvc) {
+            Write-Host "Ignition Service: $($ignSvc.Status)"
+            if ($ignSvc.Status -ne 'Running') {
+              Write-Host "Starting Ignition service..."
+              Start-Service $ignSvc.Name
+              Start-Sleep -Seconds 15
+            }
+          } else {
+            Write-Host "Ignition Service: NOT FOUND"
+          }
+          
+          for ($i = 1; $i -le $maxRetries; $i++) {
+            try {
+              $response = Invoke-WebRequest -Uri "$gatewayUrl/StatusPing" -Method GET -TimeoutSec 15 -UseBasicParsing -ErrorAction Stop
+              Write-Host "[OK] Gateway responding (HTTP $($response.StatusCode)) on attempt $i"
+              Write-Host '=========================================='
+              exit 0
+            } catch {
+              Write-Host "[WARN] Gateway not responding on attempt $i/$maxRetries : $($_.Exception.Message)"
+              if ($i -lt $maxRetries) {
+                Write-Host "Waiting $retryDelay seconds before retry..."
+                Start-Sleep -Seconds $retryDelay
+              }
+            }
+          }
+          
+          Write-Host '[FAIL] Gateway is down after all retries'
+          Write-Host '=========================================='
+          exit 1
+
+# =========================================================
 # DEPLOY MODULES
-# FIX: Added PATH export for Git Bash so jq is found
 # =========================================================
       - name: Deploy Modules
         shell: powershell
@@ -377,6 +447,8 @@ jobs:
           $apikey = "${{ secrets.DEV_GATEWAY_API_KEY }}"
           $pass   = "${{ secrets.DEV_GATEWAY_PASS }}"
           $user   = "${{ secrets.DEV_GATEWAY_USER }}"
+          
+          # Export PATH for Git Bash
           $cmd = "export PATH='/c/tools:/usr/bin:/bin:/usr/local/bin:$PATH' && LOCAL_GATEWAY_URL='$url' LOCAL_GATEWAY_API_KEY='$apikey' LOCAL_GATEWAY_PASS='$pass' LOCAL_GATEWAY_USER='$user' ./scripts/deploy-modules.sh local"
           & 'C:\Program Files\Git\bin\bash.exe' -c $cmd
           if ($LASTEXITCODE -eq 0) {
@@ -387,7 +459,6 @@ jobs:
 
 # =========================================================
 # DEPLOY PROJECTS
-# FIX: Added PATH export for Git Bash
 # =========================================================
       - name: Deploy Projects
         shell: powershell
@@ -424,7 +495,6 @@ jobs:
 
 # =========================================================
 # DEPLOY TAGS
-# FIX: Added PATH export for Git Bash so jq is found
 # =========================================================
       - name: Deploy Tags
         shell: powershell
@@ -461,10 +531,11 @@ jobs:
           Write-Host 'Pipeline Stages:'
           Write-Host '  Build and Validation'
           Write-Host '  Python Tests'
-          Write-Host '  One Time Server Setup   (flag-based)'
-          Write-Host '  Setup Permissions       (flag-based, once only)'
+          Write-Host '  One Time Server Setup   (admin, SYSTEM PATH)'
+          Write-Host '  Setup Permissions       (admin, NETWORK SERVICE)'
           Write-Host '  Detect First Deployment (cache clear if fresh install)'
           Write-Host '  Database Setup          (db-setup.ps1)'
+          Write-Host '  Gateway Health Check    (auto-start if needed)'
           Write-Host '  Module Deployment       (third-party-modules/)'
           Write-Host '  Project Deployment      (views, scripts, named queries)'
           Write-Host '  Tag Deployment          (tags/tags.json + tags/udts.json)'
@@ -499,4 +570,10 @@ jobs:
           Write-Host "Ignition:  $(Test-Path 'C:\Program Files\Inductive Automation\Ignition\data\projects')"
           $svc = Get-Service -Name 'actions.runner.*' -ErrorAction SilentlyContinue
           if ($svc) { Write-Host "Runner: $($svc.Status)" }
+          $ignSvc = Get-Service -Name 'Ignition*' -ErrorAction SilentlyContinue
+          if ($ignSvc) { 
+            Write-Host "Ignition Service: $($ignSvc.Status)"
+          } else {
+            Write-Host "Ignition Service: NOT FOUND"
+          }
           Write-Host '=========================================='
