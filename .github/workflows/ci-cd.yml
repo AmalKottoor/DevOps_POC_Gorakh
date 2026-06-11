@@ -348,17 +348,15 @@ jobs:
 # =========================================================
       - name: Database Setup
         shell: powershell
-        continue-on-error: true
         env:
           DB_HOST:     ${{ secrets.DB_HOST }}
           DB_PORT:     ${{ secrets.DB_PORT }}
           DB_USERNAME: ${{ secrets.DB_USERNAME }}
           DB_NAME:     ${{ secrets.DB_NAME }}
           DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          PGSSLMODE:   prefer
         run: |
           $env:PATH = "$env:PATH;C:\tools"
-          $env:PGPASSWORD = if ($env:DB_PASSWORD) { $env:DB_PASSWORD } else { "postgres" }
-          $env:PGSSLMODE = "prefer"
           .\scripts\db-setup.ps1
 
 # =========================================================
