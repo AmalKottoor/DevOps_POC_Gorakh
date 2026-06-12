@@ -1,0 +1,215 @@
+{
+  "custom": {},
+  "params": {},
+  "props": {
+    "defaultSize": {
+      "height": 1024,
+      "width": 1024
+    }
+  },
+  "root": {
+    "children": [
+      {
+        "meta": {
+          "name": "Title"
+        },
+        "position": {
+          "height": 0.0495,
+          "shrink": 0,
+          "width": 0.998
+        },
+        "props": {
+          "params": {
+            "icon": "home_work",
+            "text": "Cupfilling Machine 1"
+          },
+          "path": "Page/Embedded/Title"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "Cupfilling_Tab"
+        },
+        "position": {
+          "height": 0.9463,
+          "width": 0.998,
+          "y": 0.0512
+        },
+        "props": {
+          "path": "Page/Cupfilling_Tab"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "events": {
+          "dom": {
+            "onClick": [
+              {
+                "config": {
+                  "script": "\t\t# this script is condiguring on gateway event script to test auto update from tulip\n\t\t\n\tfrom java.net import URLEncoder\n\timport ast\n\timport json\n\t\n\t#\tsequenceNumber \u003d \"\" \n\t# Create HTTP client with authentication\n\t\n\tclient \u003d system.net.httpClient(username\u003d\"apikey.2_j2MbqkyrhbksTvmiK\", password\u003d\"0sPmg-DACft-hWS8Qy78h775r1wC18oBkTiAU0kRT9y\")\n\t \n\t# JSON filter string\n\tfilter_json \u003d \u0027[{\"field\":\"zcdyp_machine_name\",\"functionType\":\"equal\",\"arg\":\"Cupfiller1\"}]\u0027\n\t\n\t \n\t# URL-encode the filter string using Java\u0027s URLEncoder\n\tencoded_filter \u003d URLEncoder.encode(filter_json, \"UTF-8\")\n\t \n\t# Construct the full URL\n\tbase_url \u003d \"https://partner-cognizant.tulip.co/api/v3/w/brcWYXN9kqAEfwusM/tables/t8C8LAwqHQdsqvnWz/records\"\n\t#\"https://partner-cognizant.tulip.co/api/v3/tables/t8C8LAwqHQdsqvnWz/records\"\n\turl \u003d base_url  +  \"?filters\u003d\"  + encoded_filter + \u0027\u0026limit\u003d100\u0027\n\t \n\t\n\t# Make the GET request\n\tresponse \u003d client.get(url)\n\t#print response\n\t#\tself.getSibling(\"Label\").props.text \u003d response.text\n\tdata \u003d json.loads(response.text)\n\tsequenceNumber \u003d 0\n\t#print response.text\n\theaders \u003d [\"Workorder ID\",\"Status\",\"Machine Name\",\"Order Type\",\"Product Name\",\"Start Date\",\"End Date\",\"Workorder Duration\",\"shift\",\"Setup Duration\",\"LineClearance Duration\",\"Workorder Duration\",\"Downtime(Sec.)\",\"Operator ID\",\"Defect Qty\",\"Good Qty\",\"Total Qty\",\"Target Qty\",\"OEE(%)\",\"Availability(%)\",\"Performance(%)\",\"Quality(%)\"]\n\t\t\n\t \n\t# Then create an empty list, this will house our data.\n\tdata1 \u003d []\n\tdata_list \u003d data\n\t#print (data_list)\n\t##print data\n\t#sequenceNumber \u003d \"\"\n\tfor item in data_list:\n\t#\tprint item.items\n\t\t\n\t    for key, value in item.items():\n\t        if key \u003d\u003d \u0027_createdAt\u0027:\n\t        \tcreatedAt \u003d value\n\t#        \tprint createdAt       \t\n\t        if key \u003d\u003d \u0027_sequenceNumber\u0027:\n\t        \tsequenceNumber \u003d value\n\t#        \tprint sequenceNumber\n\t        if key \u003d\u003d \u0027_updatedAt\u0027:\n\t        \tupdatedAt \u003d value\n\t#        \tprint updatedAt\n\t        if key \u003d\u003d \u0027acywj_timeworkorderresumed\u0027:\n\t        \ttimeworkorderresumed \u003d value\n\t        if key \u003d\u003d \u0027bjfrz_performance\u0027:\n\t        \tperformance \u003d value\n\t        if key \u003d\u003d \u0027dgvox_order_type\u0027:\n\t        \torder_type \u003d value\n\t        if key \u003d\u003d \u0027djijq_operator_id\u0027:\n\t        \toperator_id \u003d value\n\t        if key \u003d\u003d \u0027esgsg_line_clearanceduration\u0027:\n\t        \tline_clearanceduration \u003d value\n\t        if key \u003d\u003d \u0027evsfu_downtime_end\u0027:\n\t        \tdowntime_end \u003d value\n\t        if key \u003d\u003d \u0027ewxux_downtime_start\u0027:\n\t        \tdowntime_start \u003d value\n\t        if key \u003d\u003d \u0027eyvaa_shift\u0027:\n\t        \tshift \u003d value\n\t#        \tprint createdAt       \t\n\t        if key \u003d\u003d \u0027eyvhj_actual_work_orderduration\u0027:\n\t        \tactual_work_orderduration \u003d value\n\t        if key \u003d\u003d \u0027fcqwr_qty_scrap\u0027:\n\t        \tqty_scrap \u003d value\n\t        if key \u003d\u003d \u0027flbae_product_name\u0027:\n\t        \tproduct_name \u003d value\n\t        if key \u003d\u003d \u0027ftnlk_qty_complete\u0027:\n\t        \tqty_complete \u003d value\n\t        if key \u003d\u003d \u0027gffzd_manufacture_date\u0027:\n\t        \tmanufacture_date \u003d value\n\t        if key \u003d\u003d \u0027id\u0027:\n\t        \tID \u003d value\n\t        if key \u003d\u003d \u0027jmwzf_program_number\u0027:\n\t        \tprogram_number \u003d value\n\t        if key \u003d\u003d \u0027ldmuw_availability\u0027:\n\t        \tavailability \u003d value\n\t        if key \u003d\u003d \u0027levog_status\u0027:\n\t        \tstatus \u003d value\n\t        if key \u003d\u003d \u0027lzwyu_order_id\u0027:\n\t        \torder_id \u003d value\n\t        if key \u003d\u003d \u0027mhwba_setup_duration\u0027:\n\t        \tsetup_duration \u003d value\n\t        if key \u003d\u003d \u0027muwkf_customer_id\u0027:\n\t        \tcustomer_id \u003d value\n\t        if key \u003d\u003d \u0027nmqnv_complete_date\u0027:\n\t        \tcomplete_date \u003d value\n\t        if key \u003d\u003d \u0027odalh_notes\u0027:\n\t        \tnotes \u003d value\n\t#        \tprint createdAt       \t\n\t        if key \u003d\u003d \u0027ortdm_good_quantity\u0027:\n\t        \tgood_quantity \u003d value\n\t        if key \u003d\u003d \u0027osxgx_uptime_end\u0027:\n\t        \tuptime_end \u003d value\n\t        if key \u003d\u003d \u0027ovxwy_setup_clock_end\u0027:\n\t        \tsetup_clock_end \u003d value\n\t        if key \u003d\u003d \u0027owkvl_work_order_duration\u0027:\n\t        \twork_order_duration \u003d value\n\t        if key \u003d\u003d \u0027pomnb_qty_scrap\u0027:\n\t        \tqty_scrap \u003d value\n\t        if key \u003d\u003d \u0027qdbue_downtimeduration\u0027:\n\t        \tdowntimeduration \u003d value\n\t        if key \u003d\u003d \u0027qnnbg_target_cycle_time\u0027:\n\t        \ttarget_cycle_time \u003d value\n\t        if key \u003d\u003d \u0027rcjpp_qty_complete\u0027:\n\t        \tqty_complete \u003d value\n\t        if key \u003d\u003d \u0027reavb_qty_required\u0027:\n\t        \tqty_required \u003d value\n\t        if key \u003d\u003d \u0027rmzpp_uptime_start\u0027:\n\t        \tuptime_start \u003d value\n\t        if key \u003d\u003d \u0027scegz_work_order_start\u0027:\n\t        \twork_order_start \u003d value\n\t        if key \u003d\u003d \u0027scnql_setup_clock_start\u0027:\n\t        \tsetup_clock_start \u003d value\n\t        if key \u003d\u003d \u0027ssiio_location\u0027:\n\t        \tlocation \u003d value\n\t        if key \u003d\u003d \u0027lnadh_oee\u0027:#\u0027\u0027vhdmn_oee\u0027:\n\t        \tif value !\u003d None:\n\t        \t\toee \u003d int(value)\n\t        \telse:\n\t        \t\toee \u003d 0\n\t#        \tprint createdAt       \t\n\t        if key \u003d\u003d \u0027wbttt_operator\u0027:\n\t        \toperator \u003d value\n\t        if key \u003d\u003d \u0027xftmo_quality\u0027:\n\t        \tquality \u003d value\n\t        if key \u003d\u003d \u0027xjcvp_setupconfirmationimage\u0027:\n\t        \tsetupconfirmationimage \u003d value\n\t        if key \u003d\u003d \u0027yhyzQ5ENH3ygcpXzf_link_right_column\u0027:\n\t        \tlink_right_column \u003d value\n\t        if key \u003d\u003d \u0027zcdyp_machine_name\u0027:\n\t        \tmachine_name \u003d value\n\t        if key \u003d\u003d \u0027zziwa_startdate\u0027:\n\t        \tstartdate \u003d value \n\t#\t    data1.append([ID,machine_name,product_name,work_order_start,order_type,status,complete_date,createdAt,sequenceNumber,updatedAt,operator_id,qty_scrap,good_quantity,qty_complete,work_order_duration,shift,setup_duration,line_clearanceduration,actual_work_orderduration,target_cycle_time,downtimeduration,oee,float(availability),float(performance),float(quality)])    \t\n\t    data1.append([ID,status,machine_name,order_type,product_name,work_order_start,complete_date,actual_work_orderduration,shift,setup_duration,line_clearanceduration,work_order_duration,downtimeduration,operator_id,qty_scrap,good_quantity,qty_complete,qty_required,oee,availability,performance,quality])\n\tTulipTable \u003d system.dataset.toDataSet(headers, data1)\n\tsystem.tag.writeBlocking([\"[Tulip_Test]TableData_M1\"], [TulipTable])\t\n\t#system.tag.writeBlocking([\"[Tulip_Test]TableData_M1\"], [TulipTable])\t"
+                },
+                "scope": "G",
+                "type": "script"
+              },
+              {
+                "config": {
+                  "script": "\tfrom java.net import URLEncoder\n\timport ast\n\timport json\n\t\n\t#\tsequenceNumber \u003d \"\" \n\t# Create HTTP client with authentication\n\t\n\tclient \u003d system.net.httpClient(username\u003d\"apikey.2_j2MbqkyrhbksTvmiK\", password\u003d\"0sPmg-DACft-hWS8Qy78h775r1wC18oBkTiAU0kRT9y\")\n\t \n\t# JSON filter string\n\tfilter_json \u003d \u0027[{\"field\":\"zcdyp_machine_name\",\"functionType\":\"equal\",\"arg\":\"Cupfiller1\"}]\u0027\n\t#,{\"field\":\"levog_status\",\"functionType\":\"equal\",\"arg\":\"Done\"}]\u0027\n\t \n\t# URL-encode the filter string using Java\u0027s URLEncoder\n\tencoded_filter \u003d URLEncoder.encode(filter_json, \"UTF-8\")\n\t \n\t# Construct the full URL\n\tbase_url \u003d \"https://partner-cognizant.tulip.co/api/v3/w/brcWYXN9kqAEfwusM/tables/t8C8LAwqHQdsqvnWz/records\"\n\t#\"https://partner-cognizant.tulip.co/api/v3/tables/t8C8LAwqHQdsqvnWz/records\"\n\turl \u003d base_url + \"?filters\u003d\" + encoded_filter\n\t \n\t\n\t# Make the GET request\n\tresponse \u003d client.get(url)\n\t#print response\n\t#\tself.getSibling(\"Label\").props.text \u003d response.text\n\tdata \u003d json.loads(response.text)\n\tsequenceNumber \u003d 0\n\t#print response.text\n\theaders \u003d [\"Workorder ID\",\"Status\",\"Machine Name\",\"Order Type\",\"Product Name\",\"Start Date\",\"End Date\",\"Workorder Duration\",\"shift\",\"Setup Duration\",\"LineClearance Duration\",\"Workorder Duration\",\"Downtime(Sec.)\",\"Operator ID\",\"Defect Qty\",\"Good Qty\",\"Total Qty\",\"Target Qty\",\"OEE(%)\",\"Availability(%)\",\"Performance(%)\",\"Quality(%)\"]\n\t\t\n\t \n\t# Then create an empty list, this will house our data.\n\tdata1 \u003d []\n\tdata_list \u003d data\n\t#print (data_list)\n\t##print data\n\t#sequenceNumber \u003d \"\"\n\tfor item in data_list:\n\t#\tprint item.items\n\t\t\n\t    for key, value in item.items():\n\t        if key \u003d\u003d \u0027_createdAt\u0027:\n\t        \tcreatedAt \u003d value\n\t#        \tprint createdAt       \t\n\t        if key \u003d\u003d \u0027_sequenceNumber\u0027:\n\t        \tsequenceNumber \u003d value\n\t#        \tprint sequenceNumber\n\t        if key \u003d\u003d \u0027_updatedAt\u0027:\n\t        \tupdatedAt \u003d value\n\t#        \tprint updatedAt\n\t        if key \u003d\u003d \u0027acywj_timeworkorderresumed\u0027:\n\t        \ttimeworkorderresumed \u003d value\n\t        if key \u003d\u003d \u0027bjfrz_performance\u0027:\n\t        \tperformance \u003d value\n\t        if key \u003d\u003d \u0027dgvox_order_type\u0027:\n\t        \torder_type \u003d value\n\t        if key \u003d\u003d \u0027djijq_operator_id\u0027:\n\t        \toperator_id \u003d value\n\t        if key \u003d\u003d \u0027esgsg_line_clearanceduration\u0027:\n\t        \tline_clearanceduration \u003d value\n\t        if key \u003d\u003d \u0027evsfu_downtime_end\u0027:\n\t        \tdowntime_end \u003d value\n\t        if key \u003d\u003d \u0027ewxux_downtime_start\u0027:\n\t        \tdowntime_start \u003d value\n\t        if key \u003d\u003d \u0027eyvaa_shift\u0027:\n\t        \tshift \u003d value\n\t#        \tprint createdAt       \t\n\t        if key \u003d\u003d \u0027eyvhj_actual_work_orderduration\u0027:\n\t        \tactual_work_orderduration \u003d value\n\t        if key \u003d\u003d \u0027fcqwr_qty_scrap\u0027:\n\t        \tqty_scrap \u003d value\n\t        if key \u003d\u003d \u0027flbae_product_name\u0027:\n\t        \tproduct_name \u003d value\n\t        if key \u003d\u003d \u0027ftnlk_qty_complete\u0027:\n\t        \tqty_complete \u003d value\n\t        if key \u003d\u003d \u0027gffzd_manufacture_date\u0027:\n\t        \tmanufacture_date \u003d value\n\t        if key \u003d\u003d \u0027id\u0027:\n\t        \tID \u003d value\n\t        if key \u003d\u003d \u0027jmwzf_program_number\u0027:\n\t        \tprogram_number \u003d value\n\t        if key \u003d\u003d \u0027ldmuw_availability\u0027:\n\t        \tavailability \u003d value\n\t        if key \u003d\u003d \u0027levog_status\u0027:\n\t        \tstatus \u003d value\n\t        if key \u003d\u003d \u0027lzwyu_order_id\u0027:\n\t        \torder_id \u003d value\n\t        if key \u003d\u003d \u0027mhwba_setup_duration\u0027:\n\t        \tsetup_duration \u003d value\n\t        if key \u003d\u003d \u0027muwkf_customer_id\u0027:\n\t        \tcustomer_id \u003d value\n\t        if key \u003d\u003d \u0027nmqnv_complete_date\u0027:\n\t        \tcomplete_date \u003d value\n\t        if key \u003d\u003d \u0027odalh_notes\u0027:\n\t        \tnotes \u003d value\n\t#        \tprint createdAt       \t\n\t        if key \u003d\u003d \u0027ortdm_good_quantity\u0027:\n\t        \tgood_quantity \u003d value\n\t        if key \u003d\u003d \u0027osxgx_uptime_end\u0027:\n\t        \tuptime_end \u003d value\n\t        if key \u003d\u003d \u0027ovxwy_setup_clock_end\u0027:\n\t        \tsetup_clock_end \u003d value\n\t        if key \u003d\u003d \u0027owkvl_work_order_duration\u0027:\n\t        \twork_order_duration \u003d value\n\t        if key \u003d\u003d \u0027pomnb_qty_scrap\u0027:\n\t        \tqty_scrap \u003d value\n\t        if key \u003d\u003d \u0027qdbue_downtimeduration\u0027:\n\t        \tdowntimeduration \u003d value\n\t        if key \u003d\u003d \u0027qnnbg_target_cycle_time\u0027:\n\t        \ttarget_cycle_time \u003d value\n\t        if key \u003d\u003d \u0027rcjpp_qty_complete\u0027:\n\t        \tqty_complete \u003d value\n\t        if key \u003d\u003d \u0027reavb_qty_required\u0027:\n\t        \tqty_required \u003d value\n\t        if key \u003d\u003d \u0027rmzpp_uptime_start\u0027:\n\t        \tuptime_start \u003d value\n\t        if key \u003d\u003d \u0027scegz_work_order_start\u0027:\n\t        \twork_order_start \u003d value\n\t        if key \u003d\u003d \u0027scnql_setup_clock_start\u0027:\n\t        \tsetup_clock_start \u003d value\n\t        if key \u003d\u003d \u0027ssiio_location\u0027:\n\t        \tlocation \u003d value\n\t        if key \u003d\u003d \u0027lnadh_oee\u0027:#\u0027\u0027vhdmn_oee\u0027:\n\t        \tif value !\u003d None:\n\t        \t\toee \u003d int(value)\n\t        \telse:\n\t        \t\toee \u003d 0\n\t#        \tprint createdAt       \t\n\t        if key \u003d\u003d \u0027wbttt_operator\u0027:\n\t        \toperator \u003d value\n\t        if key \u003d\u003d \u0027xftmo_quality\u0027:\n\t        \tquality \u003d value\n\t        if key \u003d\u003d \u0027xjcvp_setupconfirmationimage\u0027:\n\t        \tsetupconfirmationimage \u003d value\n\t        if key \u003d\u003d \u0027yhyzQ5ENH3ygcpXzf_link_right_column\u0027:\n\t        \tlink_right_column \u003d value\n\t        if key \u003d\u003d \u0027zcdyp_machine_name\u0027:\n\t        \tmachine_name \u003d value\n\t        if key \u003d\u003d \u0027zziwa_startdate\u0027:\n\t        \tstartdate \u003d value \n\t#\t    data1.append([ID,machine_name,product_name,work_order_start,order_type,status,complete_date,createdAt,sequenceNumber,updatedAt,operator_id,qty_scrap,good_quantity,qty_complete,work_order_duration,shift,setup_duration,line_clearanceduration,actual_work_orderduration,target_cycle_time,downtimeduration,oee,float(availability),float(performance),float(quality)])    \t\n\t    data1.append([ID,status,machine_name,order_type,product_name,work_order_start,complete_date,actual_work_orderduration,shift,setup_duration,line_clearanceduration,work_order_duration,downtimeduration,operator_id,qty_scrap,good_quantity,qty_complete,qty_required,oee,availability,performance,quality])\n\tTulipTable \u003d system.dataset.toDataSet(headers, data1)\n\t\n\tx\u003d system.dataset.toPyDataSet (TulipTable)\n#\tprint x[2][3]\n\tsystem.tag.writeBlocking([\"[Tulip_Test]TableData_M1\"], x)\t\n\t#system.tag.writeBlocking([\"[Tulip_Test]TableData_M1\"], [TulipTable])\t"
+                },
+                "enabled": false,
+                "scope": "G",
+                "type": "script"
+              },
+              {
+                "config": {
+                  "script": "\tfrom java.net import URLEncoder\n\timport ast\n\timport json\n\t#\tsequenceNumber \u003d \"\" \n\t# Create HTTP client with authentication\n\tclient \u003d system.net.httpClient(username\u003d\"apikey.2_j2MbqkyrhbksTvmiK\", password\u003d\"0sPmg-DACft-hWS8Qy78h775r1wC18oBkTiAU0kRT9y\")\n\t \n\t# JSON filter string\n\tfilter_json \u003d \u0027[{\"field\":\"zcdyp_machine_name\",\"functionType\":\"equal\",\"arg\":\"Cupfiller1\"},{\"field\":\"levog_status\",\"functionType\":\"equal\",\"arg\":\"Done\"}]\u0027\n\t \n\t# URL-encode the filter string using Java\u0027s URLEncoder\n\tencoded_filter \u003d URLEncoder.encode(filter_json, \"UTF-8\")\n\t \n\t# Construct the full URL\n\tbase_url \u003d \"https://partner-cognizant.tulip.co/api/v3/tables/t8C8LAwqHQdsqvnWz/records\"\n\turl \u003d base_url + \"?filters\u003d\" + encoded_filter\n\t \n\t# Make the GET request\n\tresponse \u003d client.get(url)\n\t#\tself.getSibling(\"Label\").props.text \u003d response.text\n\tdata \u003d json.loads(response.text)\n\tsequenceNumber \u003d 0\n\t#print response.text\n\theaders \u003d [\"Workorder ID\",\"Status\",\"Machine Name\",\"Order Type\",\"Product Name\",\"Start Date\",\"End Date\",\"Workorder Duration\",\"shift\",\"Setup Duration\",\"LineClearance Duration\",\"Workorder Duration\",\"Downtime(Sec.)\",\"Operator ID\",\"Defect Qty\",\"Good Qty\",\"Total Qty\",\"Target Qty\",\"OEE(%)\",\"Availability(%)\",\"Performance(%)\",\"Quality(%)\"]\n\t\t\n\t \n\t# Then create an empty list, this will house our data.\n\tdata1 \u003d []\n\tdata_list \u003d data\n\t#print data_list\n\t##print data\n\t#sequenceNumber \u003d \"\"\n\tfor item in data_list:\n\t#\tprint item.items\n\t    for key, value in item.items():\n\t        if key \u003d\u003d \u0027_createdAt\u0027:\n\t        \tcreatedAt \u003d value\n\t#        \tprint createdAt       \t\n\t        if key \u003d\u003d \u0027_sequenceNumber\u0027:\n\t        \tsequenceNumber \u003d value\n\t#        \tprint sequenceNumber\n\t        if key \u003d\u003d \u0027_updatedAt\u0027:\n\t        \tupdatedAt \u003d value\n\t#        \tprint updatedAt\n\t        if key \u003d\u003d \u0027acywj_timeworkorderresumed\u0027:\n\t        \ttimeworkorderresumed \u003d value\n\t        if key \u003d\u003d \u0027bjfrz_performance\u0027:\n\t        \tperformance \u003d value\n\t        if key \u003d\u003d \u0027dgvox_order_type\u0027:\n\t        \torder_type \u003d value\n\t        if key \u003d\u003d \u0027djijq_operator_id\u0027:\n\t        \toperator_id \u003d value\n\t        if key \u003d\u003d \u0027esgsg_line_clearanceduration\u0027:\n\t        \tline_clearanceduration \u003d value\n\t        if key \u003d\u003d \u0027evsfu_downtime_end\u0027:\n\t        \tdowntime_end \u003d value\n\t        if key \u003d\u003d \u0027ewxux_downtime_start\u0027:\n\t        \tdowntime_start \u003d value\n\t        if key \u003d\u003d \u0027eyvaa_shift\u0027:\n\t        \tshift \u003d value\n\t#        \tprint createdAt       \t\n\t        if key \u003d\u003d \u0027eyvhj_actual_work_orderduration\u0027:\n\t        \tactual_work_orderduration \u003d value\n\t        if key \u003d\u003d \u0027fcqwr_qty_scrap\u0027:\n\t        \tqty_scrap \u003d value\n\t        if key \u003d\u003d \u0027flbae_product_name\u0027:\n\t        \tproduct_name \u003d value\n\t        if key \u003d\u003d \u0027ftnlk_qty_complete\u0027:\n\t        \tqty_complete \u003d value\n\t        if key \u003d\u003d \u0027gffzd_manufacture_date\u0027:\n\t        \tmanufacture_date \u003d value\n\t        if key \u003d\u003d \u0027id\u0027:\n\t        \tID \u003d value\n\t        if key \u003d\u003d \u0027jmwzf_program_number\u0027:\n\t        \tprogram_number \u003d value\n\t        if key \u003d\u003d \u0027ldmuw_availability\u0027:\n\t        \tavailability \u003d value\n\t        if key \u003d\u003d \u0027levog_status\u0027:\n\t        \tstatus \u003d value\n\t        if key \u003d\u003d \u0027lzwyu_order_id\u0027:\n\t        \torder_id \u003d value\n\t        if key \u003d\u003d \u0027mhwba_setup_duration\u0027:\n\t        \tsetup_duration \u003d value\n\t        if key \u003d\u003d \u0027muwkf_customer_id\u0027:\n\t        \tcustomer_id \u003d value\n\t        if key \u003d\u003d \u0027nmqnv_complete_date\u0027:\n\t        \tcomplete_date \u003d value\n\t        if key \u003d\u003d \u0027odalh_notes\u0027:\n\t        \tnotes \u003d value\n\t#        \tprint createdAt       \t\n\t        if key \u003d\u003d \u0027ortdm_good_quantity\u0027:\n\t        \tgood_quantity \u003d value\n\t        if key \u003d\u003d \u0027osxgx_uptime_end\u0027:\n\t        \tuptime_end \u003d value\n\t        if key \u003d\u003d \u0027ovxwy_setup_clock_end\u0027:\n\t        \tsetup_clock_end \u003d value\n\t        if key \u003d\u003d \u0027owkvl_work_order_duration\u0027:\n\t        \twork_order_duration \u003d value\n\t        if key \u003d\u003d \u0027pomnb_qty_scrap\u0027:\n\t        \tqty_scrap \u003d value\n\t        if key \u003d\u003d \u0027qdbue_downtimeduration\u0027:\n\t        \tdowntimeduration \u003d value\n\t        if key \u003d\u003d \u0027qnnbg_target_cycle_time\u0027:\n\t        \ttarget_cycle_time \u003d value\n\t        if key \u003d\u003d \u0027rcjpp_qty_complete\u0027:\n\t        \tqty_complete \u003d value\n\t        if key \u003d\u003d \u0027reavb_qty_required\u0027:\n\t        \tqty_required \u003d value\n\t        if key \u003d\u003d \u0027rmzpp_uptime_start\u0027:\n\t        \tuptime_start \u003d value\n\t        if key \u003d\u003d \u0027scegz_work_order_start\u0027:\n\t        \twork_order_start \u003d value\n\t        if key \u003d\u003d \u0027scnql_setup_clock_start\u0027:\n\t        \tsetup_clock_start \u003d value\n\t        if key \u003d\u003d \u0027ssiio_location\u0027:\n\t        \tlocation \u003d value\n\t        if key \u003d\u003d \u0027vhdmn_oee\u0027:\n\t        \tif value !\u003d None:\n\t        \t\toee \u003d int(value)\n\t        \telse:\n\t        \t\toee \u003d 0\n\t#        \tprint createdAt       \t\n\t        if key \u003d\u003d \u0027wbttt_operator\u0027:\n\t        \toperator \u003d value\n\t        if key \u003d\u003d \u0027xftmo_quality\u0027:\n\t        \tquality \u003d value\n\t        if key \u003d\u003d \u0027xjcvp_setupconfirmationimage\u0027:\n\t        \tsetupconfirmationimage \u003d value\n\t        if key \u003d\u003d \u0027yhyzQ5ENH3ygcpXzf_link_right_column\u0027:\n\t        \tlink_right_column \u003d value\n\t        if key \u003d\u003d \u0027zcdyp_machine_name\u0027:\n\t        \tmachine_name \u003d value\n\t        if key \u003d\u003d \u0027zziwa_startdate\u0027:\n\t        \tstartdate \u003d value \n\t#\t    data1.append([ID,machine_name,product_name,work_order_start,order_type,status,complete_date,createdAt,sequenceNumber,updatedAt,operator_id,qty_scrap,good_quantity,qty_complete,work_order_duration,shift,setup_duration,line_clearanceduration,actual_work_orderduration,target_cycle_time,downtimeduration,oee,float(availability),float(performance),float(quality)])    \t\n\t    data1.append([ID,status,machine_name,order_type,product_name,work_order_start,complete_date,actual_work_orderduration,shift,setup_duration,line_clearanceduration,work_order_duration,downtimeduration,operator_id,qty_scrap,good_quantity,qty_complete,qty_required,oee,availability,performance,quality])\n\tTulipTable \u003d system.dataset.toDataSet(headers, data1)\n\t#print TulipTable\n\tsystem.tag.writeBlocking([\"[Tulip_Test]TableData_M1\"], [TulipTable])\t"
+                },
+                "enabled": false,
+                "scope": "G",
+                "type": "script"
+              }
+            ]
+          }
+        },
+        "meta": {
+          "name": "Icon_0",
+          "tooltip": {
+            "enabled": true,
+            "text": "Click to Import Data from Tulip"
+          }
+        },
+        "position": {
+          "height": 0.0293,
+          "rotate": {
+            "anchor": "50% 25%"
+          },
+          "width": 0.0293,
+          "x": 0.8828,
+          "y": 0.0108
+        },
+        "props": {
+          "path": "material/refresh",
+          "style": {
+            "cursor": "pointer"
+          }
+        },
+        "type": "ia.display.icon"
+      },
+      {
+        "children": [
+          {
+            "meta": {
+              "name": "Green pilot light 2"
+            },
+            "position": {
+              "basis": "37px"
+            },
+            "propConfig": {
+              "props.elements[1].fill.paint": {
+                "binding": {
+                  "config": {
+                    "fallbackDelay": 2.5,
+                    "mode": "direct",
+                    "tagPath": "[MxD_Cupfiller]VirtualMachine/Cupfiller_1/Operation/labelConnectionStatus"
+                  },
+                  "transforms": [
+                    {
+                      "fallback": "#AAAAAA",
+                      "inputType": "scalar",
+                      "mappings": [
+                        {
+                          "input": true,
+                          "output": "#00D900"
+                        }
+                      ],
+                      "outputType": "color",
+                      "type": "map"
+                    }
+                  ],
+                  "type": "tag"
+                }
+              }
+            },
+            "props": {
+              "elements": [
+                {
+                  "name": "symbol",
+                  "type": "symbol"
+                },
+                {
+                  "d": "M112.159,56.249c0-31.027-25.031-56.192-55.909-56.192  c-30.876,0-55.909,25.166-55.909,56.192c0,31.03,25.033,56.194,55.909,56.194C87.128,112.443,112.159,87.279,112.159,56.249z",
+                  "fill": {},
+                  "name": "path",
+                  "stroke": {
+                    "paint": "#000000",
+                    "width": "0.5"
+                  },
+                  "type": "path"
+                },
+                {
+                  "cx": "38.9932",
+                  "cy": "43.2661",
+                  "elements": [
+                    {
+                      "name": "stop",
+                      "offset": "0",
+                      "stopColor": "#D9FFD9",
+                      "style": {
+                        "stopColor": "#D9FFD9"
+                      },
+                      "type": "stop"
+                    },
+                    {
+                      "name": "stop",
+                      "offset": "1",
+                      "stopColor": "#00FF00",
+                      "style": {
+                        "stopColor": "#00FF00"
+                      },
+                      "type": "stop"
+                    }
+                  ],
+                  "gradientUnits": "userSpaceOnUse",
+                  "id": "SVGID_1_",
+                  "name": "SVGID_1_",
+                  "r": "33.6479",
+                  "type": "path"
+                },
+                {
+                  "cx": "38.993",
+                  "cy": "43.266",
+                  "fill": {
+                    "url": "url(#SVGID_1_)"
+                  },
+                  "name": "ellipse",
+                  "rx": "35.114",
+                  "ry": "32.115",
+                  "type": "ellipse"
+                }
+              ],
+              "viewBox": "-50 -65 200.5 200.5"
+            },
+            "type": "ia.shapes.svg"
+          }
+        ],
+        "meta": {
+          "name": "FlexContainer"
+        },
+        "position": {
+          "height": 0.0479,
+          "width": 0.043,
+          "x": 0.9432,
+          "y": -0.001
+        },
+        "type": "ia.container.flex"
+      }
+    ],
+    "meta": {
+      "name": "root"
+    },
+    "props": {
+      "mode": "percent"
+    },
+    "type": "ia.container.coord"
+  }
+}

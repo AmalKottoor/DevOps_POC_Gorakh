@@ -1,0 +1,65 @@
+{
+  "custom": {},
+  "params": {},
+  "props": {
+    "defaultSize": {
+      "height": 1024,
+      "width": 2920
+    }
+  },
+  "root": {
+    "children": [
+      {
+        "custom": {
+          "key": "https://partner-cognizant.tulip.co/player?appId\u003dbrcWYXN9kqAEfwusM"
+        },
+        "meta": {
+          "name": "IFrame"
+        },
+        "position": {
+          "height": 0.9932,
+          "width": 0.9199,
+          "x": 0.0442,
+          "y": 0.0034
+        },
+        "props": {
+          "allowFullScreen": true,
+          "referrerPolicy": "no-referrer-when-downgrade",
+          "src": "https://partner-cognizant.tulip.co/player?appId\u003dbrcWYXN9kqAEfwusM",
+          "style": {
+            "classes": "Header/Card_border"
+          }
+        },
+        "type": "ia.display.iframe"
+      },
+      {
+        "meta": {
+          "name": "IFrame_0",
+          "visible": false
+        },
+        "position": {
+          "height": 0.9932,
+          "width": 0.4925,
+          "x": 0.5067,
+          "y": 0.0049
+        },
+        "props": {
+          "allowFullScreen": true,
+          "referrerPolicy": "no-referrer-when-downgrade",
+          "src": "https://mxdignitionweb.ctsapexmxd.com/data/perspective/client/CTS_MXD_Cloud/Chatbot",
+          "style": {
+            "classes": "Header/Card_border"
+          }
+        },
+        "type": "ia.display.iframe"
+      }
+    ],
+    "meta": {
+      "name": "root"
+    },
+    "props": {
+      "mode": "percent"
+    },
+    "type": "ia.container.coord"
+  }
+}
