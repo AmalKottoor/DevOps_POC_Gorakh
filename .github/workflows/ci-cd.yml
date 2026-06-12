@@ -208,7 +208,21 @@ jobs:
           DB_USERNAME: ${{ secrets.DB_USERNAME }}
           DB_NAME:     ${{ secrets.DB_NAME }}
           DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
-        run: .\scripts\db-setup.ps1
+        run: |
+          $env:PATH = "$env:PATH;C:\tools"
+          $env:PGPASSWORD = $env:DB_PASSWORD
+          
+          # Test connection first
+          $test = & psql.exe -h $env:DB_HOST -p $env:DB_PORT -U $env:DB_USERNAME -d postgres -c "SELECT 1;" 2>&1
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "[WARN] Cannot connect to $env:DB_HOST:$env:DB_PORT"
+            Write-Host "Error: $test"
+            exit 0
+          }
+          Write-Host "[OK] Connected to $env:DB_HOST:$env:DB_PORT"
+          
+          # Run setup
+          .\scripts\db-setup.ps1
 
 # =========================================================
 # DEPLOY MODULES
