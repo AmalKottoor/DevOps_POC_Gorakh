@@ -97,7 +97,7 @@ jobs:
 
 # =========================================================
 # ONE TIME SERVER SETUP
-# FIX: continue-on-error so pipeline never blocks
+## FIX: continue-on-error so pipeline never blocks
 #      Skipped if setup script already ran (flag exists)
 # =========================================================
       - name: One Time Server Setup
