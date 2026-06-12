@@ -1,8 +1,3 @@
-# =============================================================
-# PRODUCTION-READY Local Pipeline
-# Fixed: ALL DLLs copied, User PATH, Git Bash PATH export, jq in /usr/bin
-# =============================================================
-
 name: Local Pipeline
 
 permissions:
@@ -102,60 +97,32 @@ jobs:
 
 # =========================================================
 # ONE TIME SERVER SETUP
-# FIX: Copy jq to Git Bash /usr/bin so bash scripts find it
-#      Copy ALL DLLs from PostgreSQL bin folder
-#      Uses User-scope PATH (no admin elevation needed)
+# FIX: continue-on-error so pipeline never blocks
+#      Skipped if setup script already ran (flag exists)
 # =========================================================
       - name: One Time Server Setup
         shell: powershell
+        continue-on-error: true
         run: |
           $setupFlag = 'C:\actions-runner\.server-setup-complete'
           $toolsDir  = 'C:\tools'
-          $gitBashBin = 'C:\Program Files\Git\usr\bin'
-
-          Write-Host '=========================================='
-          Write-Host 'Server Setup Check...'
-          Write-Host '=========================================='
 
           if (Test-Path $setupFlag) {
-            Write-Host 'Server already setup - skipping'
-            Write-Host '=========================================='
+            Write-Host '[OK] Server already setup - skipping'
             exit 0
           }
 
-          Write-Host 'Fresh server detected - running one time setup...'
+          Write-Host '=========================================='
+          Write-Host 'One Time Server Setup'
+          Write-Host '=========================================='
 
-          # Create tools folder
           New-Item -ItemType Directory -Path $toolsDir -Force | Out-Null
-
-          # Install Chocolatey if missing
-          if (-not (Get-Command choco -ErrorAction SilentlyContinue)) {
-            Write-Host 'Installing Chocolatey...'
-            Set-ExecutionPolicy Bypass -Scope Process -Force
-            [System.Net.ServicePointManager]::SecurityProtocol = `
-              [System.Net.ServicePointManager]::SecurityProtocol -bor 3072
-            Invoke-Expression ((New-Object System.Net.WebClient).DownloadString(
-              'https://community.chocolatey.org/install.ps1'))
-            Write-Host 'Chocolatey installed'
-          } else {
-            Write-Host 'Chocolatey already installed'
-          }
 
           # Install jq if missing
           if (-not (Test-Path "$toolsDir\jq.exe")) {
             Write-Host 'Installing jq...'
-            Invoke-WebRequest `
-              -Uri 'https://github.com/jqlang/jq/releases/download/jq-1.7.1/jq-windows-amd64.exe' `
-              -OutFile "$toolsDir\jq.exe"
-            Write-Host 'jq installed'
-          } else {
-            Write-Host 'jq already installed'
-          }
-
-          # FIX: Copy jq to Git Bash /usr/bin so bash scripts find it
-          if (Test-Path $gitBashBin) {
-            Copy-Item "$toolsDir\jq.exe" "$gitBashBin\jq.exe" -Force -ErrorAction SilentlyContinue
-            Write-Host '[OK] jq copied to Git Bash /usr/bin'
+            Invoke-WebRequest -Uri 'https://github.com/jqlang/jq/releases/download/jq-1.7.1/jq-windows-amd64.exe' -OutFile "$toolsDir\jq.exe"
+            Write-Host '[OK] jq installed'
           }
 
           # Install psql if missing
@@ -163,226 +130,92 @@ jobs:
             Write-Host 'Installing PostgreSQL client...'
             choco install postgresql --params '/Password:postgres' -y --no-progress 2>&1 | Out-Null
             
-            # Find PostgreSQL installation directory
-            $pgDir = Get-ChildItem 'C:\Program Files\PostgreSQL' -Directory `
-              -ErrorAction SilentlyContinue |
-              Sort-Object Name -Descending | Select-Object -First 1
+            $pgDir = Get-ChildItem 'C:\Program Files\PostgreSQL' -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1
             if (-not $pgDir) {
-              $pgDir = Get-ChildItem 'C:\Program Files (x86)\PostgreSQL' -Directory `
-                -ErrorAction SilentlyContinue |
-                Sort-Object Name -Descending | Select-Object -First 1
+              $pgDir = Get-ChildItem 'C:\Program Files (x86)\PostgreSQL' -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1
             }
             
             if ($pgDir) {
               $bin = "$($pgDir.FullName)\bin"
-              Write-Host "Found PostgreSQL at: $($pgDir.FullName)"
-              
-              # FIX: Copy ALL DLLs from bin folder, not just selected ones
-              Write-Host "Copying ALL DLLs from $bin to $toolsDir..."
-              Get-ChildItem $bin -Filter "*.dll" | ForEach-Object {
-                Copy-Item $_.FullName "$toolsDir\" -Force
-                Write-Host "  Copied: $($_.Name)"
-              }
-              
-              # Copy psql.exe
+              Get-ChildItem $bin -Filter "*.dll" | ForEach-Object { Copy-Item $_.FullName "$toolsDir\" -Force }
               Copy-Item "$bin\psql.exe" "$toolsDir\" -Force
-              Write-Host "  Copied: psql.exe"
-              
-              # Also copy any .exe files that might be needed
-              Get-ChildItem $bin -Filter "*.exe" | ForEach-Object {
-                if ($_.Name -ne "psql.exe") {
-                  Copy-Item $_.FullName "$toolsDir\" -Force -ErrorAction SilentlyContinue
-                }
-              }
-              
-              Write-Host '[OK] psql and all dependencies installed'
+              Write-Host '[OK] psql and all DLLs installed'
             } else {
-              Write-Host '[FAIL] PostgreSQL installation not found after choco install'
-              Write-Host 'Trying direct download...'
-              
-              # Fallback: direct download
+              # Fallback
               $zipUrl = 'https://get.enterprisedb.com/postgresql/postgresql-15.6-1-windows-x64-binaries.zip'
               $zipFile = 'C:\pg-client.zip'
               $extractDir = 'C:\pg-temp'
-              
               Invoke-WebRequest -Uri $zipUrl -OutFile $zipFile -UseBasicParsing
               Add-Type -AssemblyName System.IO.Compression.FileSystem
               [System.IO.Compression.ZipFile]::ExtractToDirectory($zipFile, $extractDir)
-              
               $binDir = "$extractDir\pgsql\bin"
-              Get-ChildItem $binDir -Filter "*.dll" | ForEach-Object {
-                Copy-Item $_.FullName "$toolsDir\" -Force
-              }
+              Get-ChildItem $binDir -Filter "*.dll" | ForEach-Object { Copy-Item $_.FullName "$toolsDir\" -Force }
               Copy-Item "$binDir\psql.exe" "$toolsDir\" -Force
-              
               Remove-Item $zipFile -Force -ErrorAction SilentlyContinue
               Remove-Item $extractDir -Recurse -Force -ErrorAction SilentlyContinue
               Write-Host '[OK] psql installed via direct download'
             }
-          } else {
-            Write-Host 'psql already installed'
           }
 
-          # FIX: Use User-scope PATH (no admin elevation needed)
+          # Set PATH
           $userPath = [System.Environment]::GetEnvironmentVariable('PATH', 'User')
           if ($userPath -notlike '*C:\tools*') {
             [System.Environment]::SetEnvironmentVariable('PATH', "$userPath;C:\tools", 'User')
-            Write-Host '[OK] C:\tools added to USER PATH'
           }
-
-          # Add Git paths to USER PATH if missing
-          if ($userPath -notlike '*Git\cmd*') {
-            $gitPaths = 'C:\Program Files\Git\cmd;C:\Program Files\Git\bin;C:\Program Files\Git\usr\bin'
-            [System.Environment]::SetEnvironmentVariable('PATH', "$userPath;$gitPaths", 'User')
-            Write-Host '[OK] Git paths added to USER PATH'
-          }
-
-          # Add to GITHUB_PATH for subsequent steps in this job
           if ($env:GITHUB_PATH) {
             Add-Content -Path $env:GITHUB_PATH -Value $toolsDir -Encoding utf8
-            Write-Host '[OK] C:\tools added to GITHUB_PATH'
           }
+          $env:PATH = "$env:PATH;$toolsDir"
 
-          # Refresh current process PATH
-          $env:PATH = "$env:PATH;$toolsDir;C:\Program Files\Git\cmd;C:\Program Files\Git\bin;C:\Program Files\Git\usr\bin"
-          Write-Host '[OK] PATH refreshed in current process'
-
-          # Create required folders
-          $folders = @(
-            'C:\actions-runner\project-state\local',
-            'C:\tools'
-          )
-          foreach ($f in $folders) {
-            New-Item -ItemType Directory -Path $f -Force | Out-Null
-          }
-
-          # Create setup flag - ALWAYS do this last
+          New-Item -ItemType Directory -Path 'C:\actions-runner\project-state\local' -Force | Out-Null
           New-Item -ItemType File -Path $setupFlag -Force | Out-Null
-          Write-Host 'Setup complete - flag created'
-          Write-Host '=========================================='
+          Write-Host '[OK] Setup complete'
 
-# =========================================================
-# SETUP PERMISSIONS
-# =========================================================
       - name: Setup Permissions
         shell: powershell
         continue-on-error: true
         run: |
           $flag = 'C:\actions-runner\.ignition-permissions-set'
-          $p1   = 'C:\Program Files\Inductive Automation\Ignition\data\projects'
-          $p2   = 'C:\Program Files\Inductive Automation\Ignition\data\config'
-
-          Write-Host '=========================================='
-          Write-Host 'Setting up NETWORK SERVICE permissions...'
-          Write-Host '=========================================='
-
-          if (-not (Test-Path $flag)) {
-            Write-Host 'First time setup - setting permissions...'
-            foreach ($path in @($p1, $p2)) {
-              if (Test-Path $path) {
-                $result = & icacls $path /grant 'NETWORK SERVICE:(OI)(CI)F' /T 2>&1
-                if ($LASTEXITCODE -eq 0) {
-                  Write-Host "Permission set: $path"
-                } else {
-                  Write-Host "Permission needs admin: $path"
-                  Write-Host "Run manually: icacls ""$path"" /grant ""NETWORK SERVICE:(OI)(CI)F"" /T"
-                }
-              } else {
-                Write-Host "Path not found: $path"
-              }
-            }
-            New-Item -ItemType File -Path $flag -Force | Out-Null
-            Write-Host 'Permissions set - flag created'
-          } else {
-            Write-Host 'Permissions already set - skipping'
+          if (Test-Path $flag) { exit 0 }
+          $paths = @(
+            'C:\Program Files\Inductive Automation\Ignition\data\projects',
+            'C:\Program Files\Inductive Automation\Ignition\data\config'
+          )
+          foreach ($p in $paths) {
+            if (Test-Path $p) { icacls $p /grant 'NETWORK SERVICE:(OI)(CI)F' /T 2>&1 | Out-Null }
           }
-          Write-Host 'Permissions setup complete'
-          Write-Host '=========================================='
+          New-Item -ItemType File -Path $flag -Force | Out-Null
 
-# =========================================================
-# DETECT FIRST DEPLOYMENT
-# =========================================================
       - name: Detect First Deployment
         shell: powershell
         continue-on-error: true
         run: |
           $projectsPath = 'C:\Program Files\Inductive Automation\Ignition\data\projects'
-          $cachePath    = 'C:\actions-runner\project-state\local'
-
-          Write-Host '=========================================='
-          Write-Host 'Checking deployment state...'
-          Write-Host '=========================================='
-
-          $isFirstDeploy = $true
-          $repoProjects = Get-ChildItem '.\projects' -Directory -ErrorAction SilentlyContinue
-          foreach ($project in $repoProjects) {
-            $projJson = Join-Path $project.FullName 'project.json'
-            if (-not (Test-Path $projJson)) { continue }
-            $gatewayProject = Join-Path $projectsPath $project.Name
-            if (Test-Path $gatewayProject) {
-              $files = Get-ChildItem $gatewayProject -Recurse -File -ErrorAction SilentlyContinue
-              if ($null -ne $files -and $files.Count -gt 0) {
-                $isFirstDeploy = $false
-                Write-Host "Existing deployment found: $($project.Name) ($($files.Count) files)"
-                break
+          $cachePath = 'C:\actions-runner\project-state\local'
+          $isFirst = $true
+          Get-ChildItem '.\projects' -Directory -ErrorAction SilentlyContinue | ForEach-Object {
+            if (Test-Path (Join-Path $_.FullName 'project.json')) {
+              $gp = Join-Path $projectsPath $_.Name
+              if (Test-Path $gp) {
+                $files = Get-ChildItem $gp -Recurse -File -ErrorAction SilentlyContinue
+                if ($files -and $files.Count -gt 0) { $isFirst = $false }
               }
             }
           }
-
-          if ($isFirstDeploy) {
-            Write-Host 'Fresh installation detected - clearing hash cache'
-            if (Test-Path $cachePath) {
-              Remove-Item "$cachePath\*" -Force -Recurse -ErrorAction SilentlyContinue
-              Write-Host 'Hash cache cleared'
-            } else {
-              New-Item -ItemType Directory -Path $cachePath -Force | Out-Null
-              Write-Host 'Hash cache directory created'
-            }
-          } else {
-            Write-Host 'Existing installation - incremental deploy will run'
+          if ($isFirst) {
+            if (Test-Path $cachePath) { Remove-Item "$cachePath\*" -Force -Recurse -ErrorAction SilentlyContinue }
+            else { New-Item -ItemType Directory -Path $cachePath -Force | Out-Null }
           }
-          Write-Host '=========================================='
 
       - name: Debug Tags and Paths
         shell: powershell
         run: |
-          Write-Host '=== PROJECTS FOLDER ==='
-          if (Test-Path '.\projects') {
-            Get-ChildItem '.\projects' -Directory | Select-Object Name
-          } else {
-            Write-Host 'projects NOT FOUND'
-          }
-          Write-Host ''
-          Write-Host '=== SERVER DEPLOY ROOT ==='
-          $deployRoot = 'C:\Program Files\Inductive Automation\Ignition\data\projects'
-          Write-Host "deploy_root exists: $(Test-Path $deployRoot)"
-          if (Test-Path $deployRoot) {
-            Get-ChildItem $deployRoot -Directory | Select-Object Name
-          }
-          Write-Host ''
-          Write-Host '=== SERVER TAGS ROOT ==='
-          $tagsRoot = 'C:\Program Files\Inductive Automation\Ignition\data\config\resources\core\ignition\tag-definition\default'
-          Write-Host "tags_root exists: $(Test-Path $tagsRoot)"
-          Write-Host ''
-          Write-Host '=== THIRD PARTY MODULES ==='
-          if (Test-Path '.\third-party-modules') {
-            Get-ChildItem '.\third-party-modules' -Filter '*.modl' | Select-Object Name
-          } else {
-            Write-Host 'third-party-modules NOT FOUND'
-          }
-          Write-Host ''
           Write-Host '=== TOOLS ==='
-          Write-Host "jq in C:\tools:     $(Test-Path 'C:\tools\jq.exe')"
-          Write-Host "jq in Git Bash:     $(Test-Path 'C:\Program Files\Git\usr\bin\jq.exe')"
-          Write-Host "psql:               $(Test-Path 'C:\tools\psql.exe')"
-          Write-Host ''
-          Write-Host '=== DLLs in C:\tools ==='
+          Write-Host "jq:   $(Test-Path 'C:\tools\jq.exe')"
+          Write-Host "psql: $(Test-Path 'C:\tools\psql.exe')"
+          Write-Host '=== DLLs ==='
           Get-ChildItem 'C:\tools' -Filter '*.dll' -ErrorAction SilentlyContinue | Select-Object Name | ForEach-Object { Write-Host "  $($_.Name)" }
 
-# =========================================================
-# DATABASE SETUP
-# FIX: Added PATH, PGPASSWORD, and psql verification
-# =========================================================
       - name: Database Setup
         shell: powershell
         continue-on-error: true
@@ -392,239 +225,105 @@ jobs:
           DB_USERNAME: ${{ secrets.DB_USERNAME }}
           DB_NAME:     ${{ secrets.DB_NAME }}
           DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
-          PGSSLMODE:   prefer
         run: |
           $env:PATH = "$env:PATH;C:\tools"
           $env:PGPASSWORD = if ($env:DB_PASSWORD) { $env:DB_PASSWORD } else { "postgres" }
           $env:PGSSLMODE = "prefer"
-          
-          # Verify psql works before running script
-          Write-Host 'Verifying psql...'
-          $version = & psql.exe --version 2>&1
+          $ver = & psql.exe --version 2>&1
           if ($LASTEXITCODE -ne 0) {
-            Write-Host "[FAIL] psql.exe broken - exit code: $LASTEXITCODE"
-            Write-Host "DLLs present:"
-            Get-ChildItem 'C:\tools' -Filter '*.dll' | Select-Object Name | ForEach-Object { Write-Host "  $($_.Name)" }
+            Write-Host "[FAIL] psql broken - exit: $LASTEXITCODE"
+            Get-ChildItem 'C:\tools' -Filter '*.dll' | Select-Object Name
             exit 1
           }
-          Write-Host "[OK] psql version: $version"
-          Write-Host 'Running db-setup.ps1...'
-          
+          Write-Host "[OK] psql: $ver"
           .\scripts\db-setup.ps1
 
-# =========================================================
-# GATEWAY HEALTH CHECK
-# NEW: Added to catch gateway down before deploy
-#      Auto-starts Ignition service if stopped
-# =========================================================
       - name: Gateway Health Check
         shell: powershell
         run: |
-          $gatewayUrl = "${{ secrets.DEV_GATEWAY_URL }}"
-          $maxRetries = 5
-          $retryDelay = 10
-          
-          Write-Host '=========================================='
-          Write-Host 'Gateway Health Check'
-          Write-Host '=========================================='
-          Write-Host "Gateway URL: $gatewayUrl"
-          
-          # Check and auto-start Ignition service
-          $ignSvc = Get-Service -Name 'Ignition*' -ErrorAction SilentlyContinue
-          if ($ignSvc) {
-            Write-Host "Ignition Service: $($ignSvc.Status)"
-            if ($ignSvc.Status -ne 'Running') {
-              Write-Host "Starting Ignition service..."
-              try {
-                Start-Service $ignSvc.Name
-                Write-Host "[OK] Service started"
-                Start-Sleep -Seconds 15
-              } catch {
-                Write-Host "[FAIL] Could not start service: $($_.Exception.Message)"
-              }
-            }
-          } else {
-            Write-Host "Ignition Service: NOT FOUND"
+          $url = "${{ secrets.DEV_GATEWAY_URL }}"
+          $svc = Get-Service -Name 'Ignition*' -ErrorAction SilentlyContinue
+          if ($svc -and $svc.Status -ne 'Running') {
+            Start-Service $svc.Name
+            Start-Sleep 15
           }
-          
-          for ($i = 1; $i -le $maxRetries; $i++) {
+          for ($i = 1; $i -le 5; $i++) {
             try {
-              $response = Invoke-WebRequest -Uri "$gatewayUrl/StatusPing" -Method GET -TimeoutSec 15 -UseBasicParsing -ErrorAction Stop
-              Write-Host "[OK] Gateway responding (HTTP $($response.StatusCode)) on attempt $i"
-              Write-Host '=========================================='
+              $r = Invoke-WebRequest -Uri "$url/StatusPing" -TimeoutSec 15 -UseBasicParsing -ErrorAction Stop
+              Write-Host "[OK] Gateway up (HTTP $($r.StatusCode))"
               exit 0
             } catch {
-              Write-Host "[WARN] Gateway not responding on attempt $i/$maxRetries : $($_.Exception.Message)"
-              if ($i -lt $maxRetries) {
-                Write-Host "Waiting $retryDelay seconds before retry..."
-                Start-Sleep -Seconds $retryDelay
-              }
+              Write-Host "Retry $i/5..."
+              Start-Sleep 10
             }
           }
-          
-          Write-Host '[FAIL] Gateway is down after all retries'
-          Write-Host '=========================================='
           exit 1
 
-# =========================================================
-# DEPLOY MODULES
-# FIX: Export PATH for Git Bash so jq is found
-# =========================================================
       - name: Deploy Modules
         shell: powershell
         continue-on-error: true
         run: |
-          $ErrorActionPreference = 'Continue'
-          $modulesDir = 'third-party-modules'
-          if (-not (Test-Path $modulesDir)) {
-            Write-Host 'No third-party-modules directory - skipping'
-            exit 0
-          }
-          $modlFiles = Get-ChildItem $modulesDir -Filter '*.modl' -ErrorAction SilentlyContinue
-          if ($null -eq $modlFiles -or $modlFiles.Count -eq 0) {
-            Write-Host 'No .modl files - skipping'
-            exit 0
-          }
-          Write-Host "Found $($modlFiles.Count) module(s):"
-          $modlFiles | Select-Object Name | ForEach-Object { Write-Host "  - $($_.Name)" }
-          $url    = "${{ secrets.DEV_GATEWAY_URL }}"
-          $apikey = "${{ secrets.DEV_GATEWAY_API_KEY }}"
-          $pass   = "${{ secrets.DEV_GATEWAY_PASS }}"
-          $user   = "${{ secrets.DEV_GATEWAY_USER }}"
-          
-          # FIX: Export PATH for Git Bash so jq is found
-          $cmd = "export PATH='/c/tools:/usr/bin:/bin:/usr/local/bin:$PATH' && LOCAL_GATEWAY_URL='$url' LOCAL_GATEWAY_API_KEY='$apikey' LOCAL_GATEWAY_PASS='$pass' LOCAL_GATEWAY_USER='$user' ./scripts/deploy-modules.sh local"
+          if (-not (Test-Path 'third-party-modules')) { exit 0 }
+          $files = Get-ChildItem 'third-party-modules' -Filter '*.modl' -ErrorAction SilentlyContinue
+          if (-not $files -or $files.Count -eq 0) { exit 0 }
+          $url = "${{ secrets.DEV_GATEWAY_URL }}"
+          $key = "${{ secrets.DEV_GATEWAY_API_KEY }}"
+          $pass = "${{ secrets.DEV_GATEWAY_PASS }}"
+          $user = "${{ secrets.DEV_GATEWAY_USER }}"
+          $cmd = "export PATH='/c/tools:/usr/bin:/bin:/usr/local/bin:$PATH' && LOCAL_GATEWAY_URL='$url' LOCAL_GATEWAY_API_KEY='$key' LOCAL_GATEWAY_PASS='$pass' LOCAL_GATEWAY_USER='$user' ./scripts/deploy-modules.sh local"
           & 'C:\Program Files\Git\bin\bash.exe' -c $cmd
-          if ($LASTEXITCODE -eq 0) {
-            Write-Host 'Modules deployed successfully'
-          } else {
-            Write-Host 'Module deployment had issues'
-          }
 
-# =========================================================
-# DEPLOY PROJECTS
-# FIX: Export PATH for Git Bash
-# =========================================================
       - name: Deploy Projects
         shell: powershell
         run: |
-          $ErrorActionPreference = 'Continue'
-          $projects = Get-ChildItem -Path '.\projects' -Directory -ErrorAction SilentlyContinue
-          if ($null -eq $projects -or $projects.Count -eq 0) {
-            Write-Host 'No projects found'
-            exit 1
-          }
-          $url    = "${{ secrets.DEV_GATEWAY_URL }}"
-          $apikey = "${{ secrets.DEV_GATEWAY_API_KEY }}"
-          $pass   = "${{ secrets.DEV_GATEWAY_PASS }}"
-          $user   = "${{ secrets.DEV_GATEWAY_USER }}"
+          $projects = Get-ChildItem '.\projects' -Directory -ErrorAction SilentlyContinue
+          if (-not $projects -or $projects.Count -eq 0) { exit 1 }
+          $url = "${{ secrets.DEV_GATEWAY_URL }}"
+          $key = "${{ secrets.DEV_GATEWAY_API_KEY }}"
+          $pass = "${{ secrets.DEV_GATEWAY_PASS }}"
+          $user = "${{ secrets.DEV_GATEWAY_USER }}"
           $failed = 0
-          foreach ($project in $projects) {
-            $name = $project.Name
-            $projJson = Join-Path $project.FullName 'project.json'
-            if (-not (Test-Path $projJson)) {
-              Write-Host "Skipping $name - no project.json"
-              continue
-            }
-            Write-Host "Deploying: $name"
-            
-            # FIX: Export PATH for Git Bash
-            $cmd = "export PATH='/c/tools:/usr/bin:/bin:/usr/local/bin:$PATH' && LOCAL_GATEWAY_URL='$url' LOCAL_GATEWAY_API_KEY='$apikey' LOCAL_GATEWAY_PASS='$pass' LOCAL_GATEWAY_USER='$user' ./scripts/deploy-project.sh local 'projects/$name'"
+          foreach ($p in $projects) {
+            if (-not (Test-Path (Join-Path $p.FullName 'project.json'))) { continue }
+            $cmd = "export PATH='/c/tools:/usr/bin:/bin:/usr/local/bin:$PATH' && LOCAL_GATEWAY_URL='$url' LOCAL_GATEWAY_API_KEY='$key' LOCAL_GATEWAY_PASS='$pass' LOCAL_GATEWAY_USER='$user' ./scripts/deploy-project.sh local 'projects/$($p.Name)'"
             & 'C:\Program Files\Git\bin\bash.exe' -c $cmd
-            if ($LASTEXITCODE -eq 0) {
-              Write-Host "SUCCESS: $name"
-            } else {
-              Write-Host "FAILED: $name"
-              $failed++
-            }
+            if ($LASTEXITCODE -ne 0) { $failed++ }
           }
           if ($failed -gt 0) { exit 1 }
 
-# =========================================================
-# DEPLOY TAGS
-# FIX: Export PATH for Git Bash so jq is found
-# =========================================================
       - name: Deploy Tags
         shell: powershell
         run: |
-          $ErrorActionPreference = 'Continue'
-          if (-not (Test-Path '.\tags')) {
-            Write-Host 'No tags/ folder found - skipping'
-            exit 0
-          }
-          Write-Host 'Deploying tags from tags/tags.json and tags/udts.json'
-          $url    = "${{ secrets.DEV_GATEWAY_URL }}"
-          $apikey = "${{ secrets.DEV_GATEWAY_API_KEY }}"
-          $pass   = "${{ secrets.DEV_GATEWAY_PASS }}"
-          $user   = "${{ secrets.DEV_GATEWAY_USER }}"
-          
-          # FIX: Export PATH for Git Bash so jq is found
-          $cmd = "export PATH='/c/tools:/usr/bin:/bin:/usr/local/bin:$PATH' && LOCAL_GATEWAY_URL='$url' LOCAL_GATEWAY_API_KEY='$apikey' LOCAL_GATEWAY_PASS='$pass' LOCAL_GATEWAY_USER='$user' ./scripts/deploy-tags.sh local"
+          if (-not (Test-Path '.\tags')) { exit 0 }
+          $url = "${{ secrets.DEV_GATEWAY_URL }}"
+          $key = "${{ secrets.DEV_GATEWAY_API_KEY }}"
+          $pass = "${{ secrets.DEV_GATEWAY_PASS }}"
+          $user = "${{ secrets.DEV_GATEWAY_USER }}"
+          $cmd = "export PATH='/c/tools:/usr/bin:/bin:/usr/local/bin:$PATH' && LOCAL_GATEWAY_URL='$url' LOCAL_GATEWAY_API_KEY='$key' LOCAL_GATEWAY_PASS='$pass' LOCAL_GATEWAY_USER='$user' ./scripts/deploy-tags.sh local"
           & 'C:\Program Files\Git\bin\bash.exe' -c $cmd
-          if ($LASTEXITCODE -eq 0) {
-            Write-Host 'Tags deployed successfully'
-          } else {
-            Write-Host 'Tags deployment failed'
-            exit 1
-          }
+          if ($LASTEXITCODE -ne 0) { exit 1 }
 
-# =========================================================
-# SUMMARY
-# =========================================================
       - name: Deployment Summary
         if: always()
         shell: powershell
         run: |
           Write-Host '=========================================='
-          Write-Host 'Local Deployment Summary'
+          Write-Host 'Deployment Summary'
           Write-Host '=========================================='
-          Write-Host 'Pipeline Stages:'
-          Write-Host '  Build and Validation'
-          Write-Host '  Python Tests'
-          Write-Host '  One Time Server Setup   (User PATH, all DLLs, jq in /usr/bin)'
-          Write-Host '  Setup Permissions       (flag-based, once only)'
-          Write-Host '  Detect First Deployment (cache clear if fresh install)'
-          Write-Host '  Database Setup          (db-setup.ps1)'
-          Write-Host '  Gateway Health Check    (auto-start if needed)'
-          Write-Host '  Module Deployment       (third-party-modules/)'
-          Write-Host '  Project Deployment      (views, scripts, named queries)'
-          Write-Host '  Tag Deployment          (tags/tags.json + tags/udts.json)'
-          Write-Host ''
-          Write-Host 'Platform: self-hosted (Windows + Git Bash)'
           Write-Host "Timestamp: $(Get-Date)"
           Write-Host "Gateway: ${{ secrets.DEV_GATEWAY_URL }}/web/home"
           Write-Host '=========================================='
 
-# =========================================================
-# TROUBLESHOOTING
-# =========================================================
       - name: Troubleshooting (On Failure)
         if: failure()
         shell: powershell
         continue-on-error: true
         run: |
-          Write-Host '=========================================='
-          Write-Host 'Troubleshooting Information'
-          Write-Host '=========================================='
-          Write-Host 'Projects:'
-          Get-ChildItem '.\projects' -Directory -ErrorAction SilentlyContinue | Select-Object Name
-          Write-Host 'Scripts:'
-          Get-ChildItem '.\scripts' -Filter '*.sh'  -ErrorAction SilentlyContinue | Select-Object Name
-          Get-ChildItem '.\scripts' -Filter '*.ps1' -ErrorAction SilentlyContinue | Select-Object Name
-          Write-Host 'Modules:'
-          Get-ChildItem '.\third-party-modules' -Filter '*.modl' -ErrorAction SilentlyContinue | Select-Object Name
-          Write-Host "psql:      $(Test-Path 'C:\tools\psql.exe')"
-          Write-Host "jq:        $(Test-Path 'C:\tools\jq.exe')"
-          Write-Host "jq in Git Bash: $(Test-Path 'C:\Program Files\Git\usr\bin\jq.exe')"
-          Write-Host "PermFlag:  $(Test-Path 'C:\actions-runner\.ignition-permissions-set')"
-          Write-Host "SetupFlag: $(Test-Path 'C:\actions-runner\.server-setup-complete')"
-          Write-Host "Ignition:  $(Test-Path 'C:\Program Files\Inductive Automation\Ignition\data\projects')"
-          $svc = Get-Service -Name 'actions.runner.*' -ErrorAction SilentlyContinue
-          if ($svc) { Write-Host "Runner: $($svc.Status)" }
-          $ignSvc = Get-Service -Name 'Ignition*' -ErrorAction SilentlyContinue
-          if ($ignSvc) { 
-            Write-Host "Ignition Service: $($ignSvc.Status)"
-          } else {
-            Write-Host "Ignition Service: NOT FOUND"
-          }
-          Write-Host '=========================================='
+          Write-Host 'Tools:'
+          Write-Host "  psql: $(Test-Path 'C:\tools\psql.exe')"
+          Write-Host "  jq:   $(Test-Path 'C:\tools\jq.exe')"
+          Write-Host 'Flags:'
+          Write-Host "  Setup: $(Test-Path 'C:\actions-runner\.server-setup-complete')"
+          Write-Host "  Perms: $(Test-Path 'C:\actions-runner\.ignition-permissions-set')"
+          $svc = Get-Service -Name 'Ignition*' -ErrorAction SilentlyContinue
+          if ($svc) { Write-Host "  Ignition: $($svc.Status)" }
