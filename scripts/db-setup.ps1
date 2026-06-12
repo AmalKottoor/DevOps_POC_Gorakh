@@ -246,26 +246,49 @@ if (-not (Test-Path $migrationsPath)) {
             $name = $m.Name
 
             $alreadyApplied = & $psql -h $h -p $p -U $DB_USER -d $d -t -c "SELECT COUNT(*) FROM app.migrations WHERE filename='$name';" 2>&1
+            $alreadyApplied = $alreadyApplied.Trim()
 
-            if ($alreadyApplied.Trim() -eq "1") {
+            if ($alreadyApplied -eq "1") {
                 Write-Host "[SKIP] $name (already applied)"
                 $skipped++
                 continue
             }
 
             Write-Host "[RUN]  $name ..."
-            & $psql -h $h -p $p -U $DB_USER -d $d -f $m.FullName 2>&1
+            
+            # FIX: Quote the file path and redirect stderr to stdout so PowerShell doesn't throw
+            $migrateResult = & $psql -h $h -p $p -U $DB_USER -d $d -f "`"$($m.FullName)`"" 2>&1
+            $migrateExit = $LASTEXITCODE
+            
+            # Show output for debugging
+            if ($migrateResult) {
+                Write-Host "$migrateResult"
+            }
 
-            if ($LASTEXITCODE -eq 0) {
+            if ($migrateExit -eq 0) {
                 & $psql -h $h -p $p -U $DB_USER -d $d -c "INSERT INTO app.migrations (filename) VALUES ('$name') ON CONFLICT DO NOTHING;" | Out-Null
                 Write-Host "[OK]   $name applied and recorded"
                 $applied++
             } else {
-                Write-Host "[FAIL] $name failed - stopping to avoid bad state"
+                Write-Host "[FAIL] $name failed - exit code: $migrateExit"
                 $failed++
                 break
             }
         }
+
+        Write-Host ""
+        Write-Host "Migration Summary:"
+        Write-Host "  Applied : $applied"
+        Write-Host "  Skipped : $skipped"
+        Write-Host "  Failed  : $failed"
+
+        if ($failed -gt 0) {
+            Write-Host "[WARN] Some migrations failed - check logs above"
+        } else {
+            Write-Host "[OK] All migrations completed"
+        }
+    }
+}
 
         Write-Host ""
         Write-Host "Migration Summary:"
