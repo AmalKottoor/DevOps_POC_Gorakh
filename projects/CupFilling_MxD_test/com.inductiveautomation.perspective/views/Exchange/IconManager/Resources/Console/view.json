@@ -1,0 +1,102 @@
+{
+  "custom": {},
+  "params": {},
+  "props": {
+    "defaultSize": {
+      "height": 377,
+      "width": 805
+    }
+  },
+  "root": {
+    "children": [
+      {
+        "meta": {
+          "name": "Title"
+        },
+        "position": {
+          "shrink": 0
+        },
+        "props": {
+          "style": {
+            "classes": "Exchange/IconManager/typography-header"
+          },
+          "text": "Console"
+        },
+        "type": "ia.display.label"
+      },
+      {
+        "children": [
+          {
+            "meta": {
+              "name": "Markdown"
+            },
+            "position": {
+              "basis": "300px",
+              "grow": 1
+            },
+            "propConfig": {
+              "props.source": {
+                "binding": {
+                  "config": {
+                    "path": "/root.custom.log"
+                  },
+                  "type": "property"
+                }
+              }
+            },
+            "props": {
+              "markdown": {
+                "escapeHtml": false
+              },
+              "style": {
+                "classes": "Exchange/IconManager/console",
+                "display": "flex",
+                "flexDirection": "column-reverse",
+                "flexWrap": "wrap",
+                "overflow": "auto"
+              }
+            },
+            "type": "ia.display.markdown"
+          }
+        ],
+        "meta": {
+          "name": "Log"
+        },
+        "position": {
+          "grow": 1,
+          "shrink": 0
+        },
+        "props": {
+          "direction": "column"
+        },
+        "type": "ia.container.flex"
+      }
+    ],
+    "custom": {
+      "failedIcons": 0,
+      "log": "",
+      "successfulIcons": 0,
+      "totalIcons": 1
+    },
+    "meta": {
+      "name": "root"
+    },
+    "props": {
+      "direction": "column"
+    },
+    "scripts": {
+      "customMethods": [],
+      "extensionFunctions": null,
+      "messageHandlers": [
+        {
+          "messageType": "iconManager_log",
+          "pageScope": false,
+          "script": "\tif \u0027totalIcons\u0027 in payload:\n\t\tself.custom.totalIcons \u003d payload[\u0027totalIcons\u0027]\n\t\n\tif \u0027successfulIcons\u0027 in payload:\n\t\tself.custom.successfulIcons \u003d payload[\u0027successfulIcons\u0027]\n\n\tif \u0027failedIcons\u0027 in payload:\n\t\tself.custom.failedIcons \u003d payload[\u0027failedIcons\u0027]\n\t\t\n\tif \u0027message\u0027 in payload:\n\t\tnow \u003d system.date.now()\n\t\ttime \u003d system.date.format(now, \u0027hh:mm a\u0027)\n\t\tmessage \u003d \"\u003cb\u003e\u003csmall\u003e%s - \u003c/small\u003e\u003c/b\u003e\" % time\n\t\tmessage +\u003d payload[\u0027message\u0027] + \u0027\u003cbr\u003e\u0027\n\t\tself.custom.log +\u003d message\n\t\t\n\t\tif len(self.custom.log) \u003e 50000:\n\t\t\tself.custom.log \u003d self.custom.log[50000:]",
+          "sessionScope": true,
+          "viewScope": false
+        }
+      ]
+    },
+    "type": "ia.container.flex"
+  }
+}

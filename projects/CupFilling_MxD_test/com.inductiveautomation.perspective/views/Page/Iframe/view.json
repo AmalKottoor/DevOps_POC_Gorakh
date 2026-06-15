@@ -1,0 +1,30 @@
+{
+  "custom": {},
+  "params": {},
+  "props": {},
+  "root": {
+    "children": [
+      {
+        "meta": {
+          "name": "IFrame"
+        },
+        "position": {
+          "basis": "712px"
+        },
+        "props": {
+          "allowFullScreen": true,
+          "referrerPolicy": "unsafe-url",
+          "src": "https://partner-cognizant.tulip.co/w/brcWYXN9kqAEfwusM/dev-player?appVersion\u003dBnFWyKipSn9dzRLsy"
+        },
+        "type": "ia.display.iframe"
+      }
+    ],
+    "meta": {
+      "name": "root"
+    },
+    "props": {
+      "direction": "column"
+    },
+    "type": "ia.container.flex"
+  }
+}

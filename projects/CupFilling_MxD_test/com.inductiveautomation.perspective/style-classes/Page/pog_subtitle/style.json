@@ -1,0 +1,10 @@
+{
+  "base": {
+    "style": {
+      "fontFamily": "Arial",
+      "fontSize": "1.0em",
+      "paddingLeft": "5px",
+      "textAlign": "left"
+    }
+  }
+}
