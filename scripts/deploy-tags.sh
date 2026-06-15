@@ -347,9 +347,6 @@ fi
 
 # =========================================================
 # STEP 3 - MERGE NEW TAGS INTO GATEWAY CONFIG FILE
-# Only runs when new tags were actually imported
-# Uses content hash to detect real changes
-# Preserves alarm/history/permissions on existing tags
 # =========================================================
 echo ""
 echo "=========================================="
@@ -385,6 +382,8 @@ else
       echo "  [INFO] No write permission — fixing via sudo..."
       echo "password" | sudo -S chmod -R 777 \
         "$(dirname "$GATEWAY_CONFIG_TAGS")" 2>/dev/null || true
+      echo "password" | sudo -S chown $(whoami):$(whoami) \
+        "$GATEWAY_CONFIG_TAGS" 2>/dev/null || true
       touch "$GATEWAY_CONFIG_TAGS" 2>/dev/null && \
         echo "  [OK] Write permission fixed" || \
         echo "  [WARN] Still no write permission — will try sudo cp"
@@ -395,20 +394,24 @@ else
       echo "  [WARN] Cannot read config file — skipping merge"
     else
       HASH_BEFORE=$(sha256sum "$TEMP_CONFIG" | awk '{print $1}')
+
+      EXISTING_NAMES=$("$JQ" -r \
+        '[.tags[] | select(.tagType != "Folder") | .name] | .[]' \
+        "$TEMP_CONFIG" 2>/dev/null || echo "")
       ADDED=0
 
-      # ── Add new regular tags only
-      # Uses GATEWAY_TAG_NAMES from STEP 2 — tags not on gateway = new
+      # Add new regular tags only
       if [ -f "$TAGS_FILE" ] && [ "$IMPORTED" -gt 0 ]; then
         while IFS= read -r TAG_NAME; do
           [ -z "$TAG_NAME" ] && continue
           TAG_NAME=$(echo "$TAG_NAME" | tr -d '\r')
           [ "$TAG_NAME" = "_types_" ] && continue
 
-          # Only add tags that were NOT on gateway before
-          if ! echo "$GATEWAY_TAG_NAMES" | grep -qx "$TAG_NAME"; then
+          if echo "$EXISTING_NAMES" | grep -qx "$TAG_NAME"; then
+            echo "  [SKIP] $TAG_NAME — already in config ✅"
+          else
             TAG_DEF=$("$JQ" --arg name "$TAG_NAME" \
-              '.tags[] | select(.name == $name)' \
+              '.tags[] | select(.name == $name and .tagType != "Folder")' \
               "$TAGS_FILE" 2>/dev/null)
             if [ -n "$TAG_DEF" ]; then
               "$JQ" --argjson tag "$TAG_DEF" \
@@ -419,16 +422,14 @@ else
                 echo "  [ADD]  $TAG_NAME → added to config"
                 ADDED=$((ADDED + 1))
               else
-                echo "  [WARN] $TAG_NAME — jq merge failed"
+                echo "  [WARN] $TAG_NAME — could not add to config"
               fi
             fi
-          else
-            echo "  [SKIP] $TAG_NAME — already in config ✅"
           fi
         done < <("$JQ" -r '.tags[].name' "$TAGS_FILE" 2>/dev/null)
       fi
 
-      # ── Add new UDTs only
+      # Add new UDTs only
       if [ -f "$UDTS_FILE" ] && [ "$UDT_IMPORTED" -gt 0 ]; then
         EXISTING_UDTS=$("$JQ" -r \
           '(.tags[] | select(.name == "_types_") | .tags[]?.name) // empty' \
@@ -477,17 +478,15 @@ else
           echo "  [OK] Content unchanged — config file NOT written"
           echo "  [OK] Timestamps unchanged ✅"
         else
-          # Try direct copy first
           if cp "$TEMP_CONFIG" "$GATEWAY_CONFIG_TAGS" 2>/dev/null; then
             echo ""
             echo "  [OK] Added $ADDED new tags/UDTs to config file"
-            echo "  [OK] Existing tag settings (alarms/history) preserved ✅"
-          # Fallback to sudo
+            echo "  [OK] Existing tag settings preserved ✅"
           elif echo "password" | sudo -S cp \
               "$TEMP_CONFIG" "$GATEWAY_CONFIG_TAGS" 2>/dev/null; then
             echo ""
             echo "  [OK] Added $ADDED new tags/UDTs to config file (via sudo)"
-            echo "  [OK] Existing tag settings (alarms/history) preserved ✅"
+            echo "  [OK] Existing tag settings preserved ✅"
           else
             echo ""
             echo "  [WARN] Could not write config file — permission denied"
@@ -497,7 +496,7 @@ else
         fi
       else
         echo "  [OK] No new tags to add to config file"
-        echo "  [OK] Config file NOT touched — timestamps unchanged ✅"
+        echo "  [OK] Config file NOT touched ✅"
       fi
     fi
   fi
