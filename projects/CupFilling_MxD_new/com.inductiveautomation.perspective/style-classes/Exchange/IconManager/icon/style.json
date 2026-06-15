@@ -1,0 +1,17 @@
+{
+  "base": {
+    "style": {
+      "padding": "0.5rem"
+    }
+  },
+  "variants": [
+    {
+      "pseudo": "hover",
+      "style": {
+        "borderColor": "var(--toggleSwitch--selected)",
+        "borderStyle": "solid",
+        "borderWidth": "1px"
+      }
+    }
+  ]
+}
