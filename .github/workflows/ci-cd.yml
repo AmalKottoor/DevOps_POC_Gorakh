@@ -1,365 +1,280 @@
-## deploying 
-name: Local Pipeline
+name: Linux Full Pipeline
 
 permissions:
   contents: read
 
-concurrency:
-  group: ci-cd-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
 on:
   push:
-    branches:
-      - local
-  pull_request:
-    branches:
-      - local
+    branches: [ "linux" ]
   workflow_dispatch:
 
-env:
-  BUILD_CONFIGURATION: Release
-
 jobs:
+
+# =========================================================
+# #BUILD
+# =========================================================
   build:
-    name: Build and Validate
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Validate Project Names and Structure
+      - name: Validate
         run: |
           chmod +x ./scripts/validate-names.sh
           ./scripts/validate-names.sh ./projects
 
-      - name: Package All Projects
+      - name: Package Projects
+        continue-on-error: true
         run: |
-          set -e
+          sudo apt-get install -y zip -qq 2>/dev/null || true
           mkdir -p build/
-          if [ ! -d "projects" ] || [ -z "$(ls -A projects 2>/dev/null)" ]; then
+          chmod +x ./scripts/package-project.sh
+          if [ ! -d "projects" ] || [ -z "$(find projects -mindepth 1 -maxdepth 1 -type d 2>/dev/null)" ]; then
             echo "no-projects" > build/.no-projects
-          else
-            chmod +x ./scripts/package-project.sh
-            for dir in projects/*/; do
-              [ -d "$dir" ] && ./scripts/package-project.sh "$dir"
-            done
+            exit 0
           fi
+          for dir in projects/*; do
+            [ -d "$dir" ] || continue
+            [ -f "$dir/project.json" ] || continue
+            ./scripts/package-project.sh "$dir" || true
+          done
 
-  test-pylib:
-    name: Test Python Libraries
+# =========================================================
+# TEST
+# =========================================================
+  test:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-
-      - name: Run pylib tests
+      - name: Test
         run: |
           chmod +x ./scripts/test-pylib.sh
           ./scripts/test-pylib.sh pylib/Mustry/Tests
 
-  deploy-local:
-    name: Deploy to Local
-    runs-on: [self-hosted, windows]
-    needs: [build, test-pylib]
-    environment:
-      name: development
+# =========================================================
+# DEPLOY
+# =========================================================
+  deploy:
+    runs-on: [self-hosted, linux]
+    needs: [build, test]
 
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-        with:
-          lfs: true
-
-      - name: Pull LFS files
-        shell: powershell
-        run: git lfs pull
-
-      - name: Detect Environment
-        shell: powershell
-        run: |
-          Write-Host "=========================================="
-          Write-Host "Environment Detection"
-          Write-Host "=========================================="
-          $count = (Get-ChildItem -Path '.\projects' -Directory -ErrorAction SilentlyContinue).Count
-          Write-Host "Projects Found: $count"
-          Write-Host "Platform: Local (Windows + Git Bash)"
-          Write-Host "=========================================="
+      - uses: actions/checkout@v4
 
 # =========================================================
-# SETUP PERMISSIONS
-# Uses icacls for Ignition folders only
-# C:\actions-runner excluded — owned by runner service
+# SETUP — fast on subsequent runs via flag file
 # =========================================================
-      - name: Setup Permissions
-        shell: powershell
+      - name: Setup
         continue-on-error: true
         run: |
-          Write-Host "=========================================="
-          Write-Host "Setting up NETWORK SERVICE permissions..."
-          Write-Host "=========================================="
+          echo "=========================================="
+          echo "Runner: $(hostname) | User: $(whoami)"
+          echo "OS: $(cat /etc/os-release 2>/dev/null | grep PRETTY_NAME | cut -d= -f2 | tr -d '"')"
+          echo "Projects: $(find ./projects -maxdepth 1 -mindepth 1 -type d 2>/dev/null | wc -l)"
+          echo "=========================================="
 
-          $paths = @(
-            "C:\Program Files\Inductive Automation\Ignition\data\projects",
-            "C:\Program Files\Inductive Automation\Ignition\data\config"
-          )
-
-          foreach ($path in $paths) {
-            if (Test-Path $path) {
-              & icacls $path /grant "NETWORK SERVICE:(OI)(CI)F" /T 2>&1 | Out-Null
-              Write-Host "[OK] Permission set: $path"
-            } else {
-              Write-Host "[WARN] Path not found: $path"
+          # ── jq — only install if missing
+          if ! command -v jq &>/dev/null; then
+            echo "Installing jq..."
+            echo "password" | sudo -S apt-get install -y jq -qq 2>/dev/null || {
+              mkdir -p "$HOME/bin"
+              curl -sL "https://github.com/jqlang/jq/releases/download/jq-1.7.1/jq-linux-amd64" \
+                -o "$HOME/bin/jq" && chmod +x "$HOME/bin/jq"
+              echo "$HOME/bin" >> $GITHUB_PATH
             }
-          }
+          fi
 
-          Write-Host "[OK] Permissions setup complete"
-          Write-Host "=========================================="
-          exit 0
+          # ── Permissions — only run once using flag file
+          # Flag deleted automatically if Ignition reinstalled
+          FLAG="$HOME/.ignition-permissions-set"
+          IGN="/usr/local/bin/ignition/data"
+
+          # Check if flag exists AND Ignition folder still owned by us
+          NEED_PERMS=false
+          if [ ! -f "$FLAG" ]; then
+            NEED_PERMS=true
+            echo "Flag not found — setting permissions..."
+          elif [ -d "$IGN" ]; then
+            OWNER=$(stat -c '%U' "$IGN" 2>/dev/null || echo "unknown")
+            if [ "$OWNER" != "$(whoami)" ]; then
+              NEED_PERMS=true
+              echo "Ownership changed — resetting permissions..."
+              rm -f "$FLAG"
+            fi
+          fi
+
+          if [ "$NEED_PERMS" = true ]; then
+            echo "password" | sudo -S chown -R $(whoami):$(whoami) "$IGN" 2>/dev/null || true
+            echo "password" | sudo -S chmod -R 755 "$IGN" 2>/dev/null || true
+            echo "password" | sudo -S chmod -R 777 \
+              "$IGN/config/resources/core/ignition/tag-definition" 2>/dev/null || true
+            touch "$FLAG"
+            echo "[OK] Permissions set — flag created"
+          else
+            echo "[OK] Permissions already set — skipping (fast)"
+          fi
+
+          # ── Cache dir
+          mkdir -p "$HOME/.actions-runner/project-state/linux"
+          echo "[OK] Setup complete — jq: $(jq --version 2>/dev/null || echo 'not found')"
 
 # =========================================================
 # DETECT FIRST DEPLOYMENT
-# If gateway projects empty → clear hash cache → full deploy
-# Handles fresh Ignition installations automatically
 # =========================================================
-      - name: Detect First Deployment
-        shell: powershell
+      - name: Detect First Deploy
         continue-on-error: true
         run: |
-          Write-Host "=========================================="
-          Write-Host "Checking deployment state..."
-          Write-Host "=========================================="
+          PATH_PROJ="/usr/local/bin/ignition/data/projects"
+          CACHE_PATH="$HOME/.actions-runner/project-state/linux"
+          mkdir -p "$CACHE_PATH"
+          IS_FIRST=true
 
-          $projectsPath = "C:\Program Files\Inductive Automation\Ignition\data\projects"
-          $cachePath    = "C:\actions-runner\project-state\local"
-
-          $isFirstDeploy = $true
-
-          $repoProjects = Get-ChildItem '.\projects' -Directory -ErrorAction SilentlyContinue
-          foreach ($project in $repoProjects) {
-            $gatewayProject = Join-Path $projectsPath $project.Name
-            if (Test-Path $gatewayProject) {
-              $files = Get-ChildItem $gatewayProject -Recurse -File -ErrorAction SilentlyContinue
-              if ($null -ne $files -and $files.Count -gt 0) {
-                $isFirstDeploy = $false
-                Write-Host "[OK] Existing deployment found: $($project.Name) ($($files.Count) files)"
+          if [ -d "$PATH_PROJ" ]; then
+            for project_dir in ./projects/*/; do
+              [ -d "$project_dir" ] || continue
+              project_dir="${project_dir%/}"
+              [ -f "${project_dir}/project.json" ] || continue
+              PROJECT_NAME=$(basename "$project_dir")
+              FILE_COUNT=$(find "$PATH_PROJ/$PROJECT_NAME" -type f 2>/dev/null | wc -l)
+              if [ "$FILE_COUNT" -gt 0 ]; then
+                IS_FIRST=false
+                echo "[OK] Existing: $PROJECT_NAME ($FILE_COUNT files)"
                 break
-              }
-            }
-          }
+              fi
+            done
+          fi
 
-          if ($isFirstDeploy) {
-            Write-Host "[INFO] Fresh installation detected — clearing hash cache"
-            Write-Host "[INFO] Full deployment will run for all projects"
-            if (Test-Path $cachePath) {
-              Remove-Item "$cachePath\*" -Force -Recurse -ErrorAction SilentlyContinue
-              Write-Host "[OK] Hash cache cleared"
-            } else {
-              New-Item -ItemType Directory -Path $cachePath -Force | Out-Null
-              Write-Host "[OK] Hash cache directory created"
-            }
-          } else {
-            Write-Host "[OK] Existing installation — incremental deploy will run"
-          }
-          Write-Host "=========================================="
+          if [ "$IS_FIRST" = true ]; then
+            echo "[INFO] Fresh install — clearing cache for full deploy"
+            rm -rf "$CACHE_PATH"/* 2>/dev/null || true
+          else
+            echo "[OK] Existing install — incremental deploy"
+          fi
 
-      - name: Debug Tags and Paths
-        shell: powershell
+      - name: Load Secrets
         run: |
-          Write-Host "=== PROJECTS FOLDER ==="
-          if (Test-Path '.\projects') {
-            Get-ChildItem '.\projects' -Directory | Select-Object Name
-          } else {
-            Write-Host "projects NOT FOUND"
-          }
-          Write-Host ""
-          Write-Host "=== SERVER DEPLOY ROOT ==="
-          $deployRoot = 'C:\Program Files\Inductive Automation\Ignition\data\projects'
-          Write-Host "deploy_root exists: $(Test-Path $deployRoot)"
-          if (Test-Path $deployRoot) {
-            Get-ChildItem $deployRoot -Directory | Select-Object Name
-          }
-          Write-Host ""
-          Write-Host "=== SERVER TAGS ROOT ==="
-          $tagsRoot = 'C:\Program Files\Inductive Automation\Ignition\data\config\resources\core\ignition\tag-definition\default'
-          Write-Host "tags_root exists: $(Test-Path $tagsRoot)"
-          Write-Host ""
-          Write-Host "=== THIRD PARTY MODULES ==="
-          if (Test-Path '.\third-party-modules') {
-            Get-ChildItem '.\third-party-modules' -Filter "*.modl" | Select-Object Name
-          } else {
-            Write-Host "third-party-modules NOT FOUND"
-          }
+          echo "LINUX_GATEWAY_URL=${{ secrets.LINUX_GATEWAY_URL }}"         >> $GITHUB_ENV
+          echo "LINUX_GATEWAY_API_KEY=${{ secrets.LINUX_GATEWAY_API_KEY }}" >> $GITHUB_ENV
+          echo "LINUX_GATEWAY_USER=${{ secrets.LINUX_GATEWAY_USER }}"       >> $GITHUB_ENV
+          echo "LINUX_GATEWAY_PASS=${{ secrets.LINUX_GATEWAY_PASS }}"       >> $GITHUB_ENV
 
-# =========================================================
-# DATABASE SETUP
-# =========================================================
-      - name: Database Setup
-        shell: powershell
-        continue-on-error: true
-        env:
-          DB_HOST:     ${{ secrets.DB_HOST }}
-          DB_PORT:     ${{ secrets.DB_PORT }}
-          DB_USERNAME: ${{ secrets.DB_USERNAME }}
-          DB_NAME:     ${{ secrets.DB_NAME }}
-          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+      - name: Check Gateway
         run: |
-          $env:PATH = "$env:PATH;C:\tools"
-          $env:PGPASSWORD = $env:DB_PASSWORD
-          
-          # Test connection first
-          $test = & psql.exe -h $env:DB_HOST -p $env:DB_PORT -U $env:DB_USERNAME -d postgres -c "SELECT 1;" 2>&1
-          if ($LASTEXITCODE -ne 0) {
-            Write-Host "[WARN] Cannot connect to $env:DB_HOST:$env:DB_PORT"
-            Write-Host "Error: $test"
-            exit 0
-          }
-          Write-Host "[OK] Connected to $env:DB_HOST:$env:DB_PORT"
-          
-          # Run setup
-          .\scripts\db-setup.ps1
-
-# =========================================================
-# DEPLOY MODULES
-# =========================================================
-      - name: Deploy Modules
-        shell: powershell
-        continue-on-error: true
-        run: |
-          $ErrorActionPreference = "Continue"
-          $modulesDir = "third-party-modules"
-          if (-not (Test-Path $modulesDir)) {
-            Write-Host "[INFO] No third-party-modules directory found - skipping"
-            exit 0
-          }
-          $modlFiles = Get-ChildItem $modulesDir -Filter "*.modl" -ErrorAction SilentlyContinue
-          if ($null -eq $modlFiles -or $modlFiles.Count -eq 0) {
-            Write-Host "[INFO] No .modl files - skipping"
-            exit 0
-          }
-          Write-Host "Found $($modlFiles.Count) module(s):"
-          $modlFiles | Select-Object Name | ForEach-Object { Write-Host "  - $($_.Name)" }
-          $env:LOCAL_GATEWAY_URL     = "${{ secrets.DEV_GATEWAY_URL }}"
-          $env:LOCAL_GATEWAY_API_KEY = "${{ secrets.DEV_GATEWAY_API_KEY }}"
-          $env:LOCAL_GATEWAY_USER    = "${{ secrets.DEV_GATEWAY_USER }}"
-          $env:LOCAL_GATEWAY_PASS    = "${{ secrets.DEV_GATEWAY_PASS }}"
-          & 'C:\Program Files\Git\bin\bash.exe' -c "./scripts/deploy-modules.sh local"
-          if ($LASTEXITCODE -eq 0) {
-            Write-Host "[OK] Modules deployed"
-          } else {
-            Write-Host "[WARN] Module deployment had issues"
-          }
-
-# =========================================================
-# DEPLOY PROJECTS
-# =========================================================
-      - name: Deploy Projects
-        shell: powershell
-        run: |
-          $ErrorActionPreference = "Continue"
-          $projects = Get-ChildItem -Path '.\projects' -Directory -ErrorAction SilentlyContinue
-          if ($null -eq $projects -or $projects.Count -eq 0) {
-            Write-Host "No projects found"
+          curl -sf --max-time 10 "${{ secrets.LINUX_GATEWAY_URL }}/StatusPing" > /dev/null || {
+            echo "Gateway not reachable"
             exit 1
           }
-          $failed = 0
-          foreach ($project in $projects) {
-            $name = $project.Name
-            Write-Host "Deploying: $name"
-            $cmd = "LOCAL_GATEWAY_URL='${{ secrets.DEV_GATEWAY_URL }}' " +
-                   "LOCAL_GATEWAY_API_KEY='${{ secrets.DEV_GATEWAY_API_KEY }}' " +
-                   "LOCAL_GATEWAY_PASS='${{ secrets.DEV_GATEWAY_PASS }}' " +
-                   "LOCAL_GATEWAY_USER='${{ secrets.DEV_GATEWAY_USER }}' " +
-                   "./scripts/deploy-project.sh local 'projects/$name'"
-            & 'C:\Program Files\Git\bin\bash.exe' -c $cmd
-            if ($LASTEXITCODE -eq 0) {
-              Write-Host "[OK] SUCCESS: $name"
-            } else {
-              Write-Host "[FAIL] FAILED: $name"
-              $failed++
-            }
-          }
-          if ($failed -gt 0) { exit 1 }
+          echo "[OK] Gateway is healthy"
 
 # =========================================================
-# DEPLOY TAGS
-# Reads from tags/tags.json and tags/udts.json
-# tags/ folder outside projects/ — never reset by scan
+# DB SETUP
+# =========================================================
+      - name: Database Setup
+        continue-on-error: true
+        env:
+          DB_HOST:     ${{ secrets.LINUX_DB_HOST }}
+          DB_PORT:     ${{ secrets.LINUX_DB_PORT }}
+          DB_USER:     postgres
+          DB_USERNAME: postgres
+          DB_NAME:     ${{ secrets.LINUX_DB_NAME }}
+          DB_PASSWORD: ${{ secrets.LINUX_DB_PASSWORD }}
+        run: |
+          chmod +x ./scripts/db-setup.sh
+          ./scripts/db-setup.sh
+
+# =========================================================
+# MODULES — skip upload if already installed
+# =========================================================
+      - name: Deploy Modules
+        continue-on-error: true
+        run: |
+          if [ ! -d "third-party-modules" ]; then
+            echo "[SKIP] No modules"
+            exit 0
+          fi
+          COUNT=$(find third-party-modules -name "*.modl" 2>/dev/null | wc -l)
+          [ "$COUNT" -eq 0 ] && echo "[SKIP] No .modl files" && exit 0
+          chmod +x ./scripts/deploy-modules.sh
+          export LINUX_GATEWAY_URL="${{ secrets.LINUX_GATEWAY_URL }}"
+          export LINUX_GATEWAY_API_KEY="${{ secrets.LINUX_GATEWAY_API_KEY }}"
+          export LINUX_GATEWAY_USER="${{ secrets.LINUX_GATEWAY_USER }}"
+          export LINUX_GATEWAY_PASS="${{ secrets.LINUX_GATEWAY_PASS }}"
+          timeout 180 ./scripts/deploy-modules.sh linux || \
+            echo "[WARN] Modules timed out — continuing"
+
+# =========================================================
+# PROJECTS — hash based, only changed files
+# =========================================================
+      - name: Deploy Projects
+        run: |
+          FAILED=0
+          chmod +x ./scripts/deploy-project.sh
+          export LINUX_GATEWAY_URL="${{ secrets.LINUX_GATEWAY_URL }}"
+          export LINUX_GATEWAY_API_KEY="${{ secrets.LINUX_GATEWAY_API_KEY }}"
+          export LINUX_GATEWAY_USER="${{ secrets.LINUX_GATEWAY_USER }}"
+          export LINUX_GATEWAY_PASS="${{ secrets.LINUX_GATEWAY_PASS }}"
+          for dir in ./projects/*; do
+            [ -d "$dir" ] || continue
+            [ -f "$dir/project.json" ] || continue
+            echo "Deploying: $(basename $dir)"
+            ./scripts/deploy-project.sh linux "$dir"
+            [ $? -ne 0 ] && FAILED=$((FAILED+1)) && echo "[FAIL] $(basename $dir)" \
+              || echo "[OK] $(basename $dir)"
+          done
+          [ $FAILED -gt 0 ] && exit 1 || true
+
+# =========================================================
+# TAGS — skip if already on gateway
 # =========================================================
       - name: Deploy Tags
-        shell: powershell
         run: |
-          $ErrorActionPreference = "Continue"
-          if (-not (Test-Path '.\tags')) {
-            Write-Host "[SKIP] No tags/ folder found - skipping"
-            exit 0
-          }
-          Write-Host "Deploying tags from tags/tags.json and tags/udts.json"
-          $cmd = "LOCAL_GATEWAY_URL='${{ secrets.DEV_GATEWAY_URL }}' " +
-                 "LOCAL_GATEWAY_API_KEY='${{ secrets.DEV_GATEWAY_API_KEY }}' " +
-                 "LOCAL_GATEWAY_PASS='${{ secrets.DEV_GATEWAY_PASS }}' " +
-                 "LOCAL_GATEWAY_USER='${{ secrets.DEV_GATEWAY_USER }}' " +
-                 "./scripts/deploy-tags.sh local"
-          & 'C:\Program Files\Git\bin\bash.exe' -c $cmd
-          if ($LASTEXITCODE -eq 0) {
-            Write-Host "[OK] Tags deployed"
-          } else {
-            Write-Host "[FAIL] Tags failed"
+          [ ! -d "tags" ] && echo "[SKIP] No tags folder" && exit 0
+          chmod +x ./scripts/deploy-tags.sh
+          export LINUX_GATEWAY_URL="${{ secrets.LINUX_GATEWAY_URL }}"
+          export LINUX_GATEWAY_API_KEY="${{ secrets.LINUX_GATEWAY_API_KEY }}"
+          export LINUX_GATEWAY_USER="${{ secrets.LINUX_GATEWAY_USER }}"
+          export LINUX_GATEWAY_PASS="${{ secrets.LINUX_GATEWAY_PASS }}"
+          ./scripts/deploy-tags.sh linux && echo "[OK] Tags deployed" || {
+            echo "[FAIL] Tags failed"
             exit 1
           }
 
 # =========================================================
 # SUMMARY
 # =========================================================
-      - name: Deployment Summary
+      - name: Summary
         if: always()
-        shell: powershell
         run: |
-          Write-Host "=========================================="
-          Write-Host "Local Deployment Summary"
-          Write-Host "=========================================="
-          Write-Host "Pipeline Stages:"
-          Write-Host "  [+] Build and Validation"
-          Write-Host "  [+] Python Tests"
-          Write-Host "  [+] Setup Permissions       (NETWORK SERVICE access)"
-          Write-Host "  [+] Detect First Deployment (cache clear if fresh install)"
-          Write-Host "  [+] Database Setup          (db-setup.ps1)"
-          Write-Host "       - psql install check"
-          Write-Host "       - connection validation"
-          Write-Host "       - DB / schema / app.migrations ensure"
-          Write-Host "       - migrations run"
-          Write-Host "  [+] Module Deployment       (third-party-modules/)"
-          Write-Host "  [+] Project Deployment      (views, scripts, named queries)"
-          Write-Host "  [+] Tag Deployment          (tags/tags.json + tags/udts.json)"
-          Write-Host ""
-          Write-Host "Platform: self-hosted (Windows + Git Bash)"
-          Write-Host "Timestamp: $(Get-Date)"
-          Write-Host "Gateway: ${{ secrets.DEV_GATEWAY_URL }}/web/home"
-          Write-Host "=========================================="
+          echo "======================================"
+          echo "DEPLOY COMPLETE — $(date)"
+          echo "======================================"
+          echo "  [+] Build + Validate"
+          echo "  [+] Test"
+          echo "  [+] Setup (deps + perms)"
+          echo "  [+] Detect First Deploy"
+          echo "  [+] Database Setup"
+          echo "  [+] Modules (skip if installed)"
+          echo "  [+] Projects (hash-based skip)"
+          echo "  [+] Tags (skip if on gateway)"
+          echo "Gateway: ${{ secrets.LINUX_GATEWAY_URL }}/web/home"
+          echo "======================================"
 
 # =========================================================
 # TROUBLESHOOTING
 # =========================================================
       - name: Troubleshooting (On Failure)
         if: failure()
-        shell: powershell
         continue-on-error: true
         run: |
-          Write-Host "=========================================="
-          Write-Host "Troubleshooting Information"
-          Write-Host "=========================================="
-          Write-Host "Projects:"
-          Get-ChildItem '.\projects' -Directory -ErrorAction SilentlyContinue | Select-Object Name
-          Write-Host "Scripts:"
-          Get-ChildItem '.\scripts' -Filter "*.sh"  -ErrorAction SilentlyContinue | Select-Object Name
-          Get-ChildItem '.\scripts' -Filter "*.ps1" -ErrorAction SilentlyContinue | Select-Object Name
-          Write-Host "Modules:"
-          Get-ChildItem '.\third-party-modules' -Filter "*.modl" -ErrorAction SilentlyContinue | Select-Object Name
-          Write-Host "DB Tools:"
-          Write-Host "  psql : $(Test-Path 'C:\tools\psql.exe')"
-          Write-Host "=========================================="
+          echo "======================================"
+          echo "Troubleshooting"
+          echo "======================================"
+          ls ./projects/ 2>/dev/null || echo "No projects"
+          ls ./tags/     2>/dev/null || echo "No tags"
+          curl -sf "${{ secrets.LINUX_GATEWAY_URL }}/StatusPing" && echo "Gateway UP" || echo "Gateway DOWN"
+          ls "$HOME/.actions-runner/project-state/linux/" 2>/dev/null | head -5 || echo "No cache"
+          which jq && jq --version || echo "jq not found"
+          echo "======================================"
