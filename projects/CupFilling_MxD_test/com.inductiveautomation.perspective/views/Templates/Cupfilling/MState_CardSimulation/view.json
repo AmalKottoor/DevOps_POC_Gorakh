@@ -1,0 +1,269 @@
+{
+  "custom": {},
+  "params": {
+    "heatson": false,
+    "heatsready": false,
+    "nopower": false,
+    "powered": false,
+    "running": false,
+    "stop": false
+  },
+  "propConfig": {
+    "params.heatson": {
+      "paramDirection": "input",
+      "persistent": true
+    },
+    "params.heatsready": {
+      "paramDirection": "input",
+      "persistent": true
+    },
+    "params.nopower": {
+      "paramDirection": "input",
+      "persistent": true
+    },
+    "params.powered": {
+      "paramDirection": "input",
+      "persistent": true
+    },
+    "params.running": {
+      "paramDirection": "input",
+      "persistent": true
+    },
+    "params.stop": {
+      "paramDirection": "input",
+      "persistent": true
+    }
+  },
+  "props": {
+    "defaultSize": {
+      "height": 500,
+      "width": 300
+    }
+  },
+  "root": {
+    "children": [
+      {
+        "children": [
+          {
+            "meta": {
+              "name": "Icon"
+            },
+            "position": {
+              "basis": "30px"
+            },
+            "props": {
+              "path": "material/museum"
+            },
+            "type": "ia.display.icon"
+          },
+          {
+            "meta": {
+              "name": "Label"
+            },
+            "position": {
+              "basis": "90%"
+            },
+            "props": {
+              "style": {
+                "classes": "Header/Header"
+              },
+              "text": "Machine State",
+              "textStyle": {
+                "fontSize": "1.2vw",
+                "textAlign": "center"
+              }
+            },
+            "type": "ia.display.label"
+          }
+        ],
+        "meta": {
+          "name": "FlexContainer"
+        },
+        "position": {
+          "basis": "12%"
+        },
+        "type": "ia.container.flex"
+      },
+      {
+        "meta": {
+          "name": "lbl_nopwr"
+        },
+        "position": {
+          "basis": "32px"
+        },
+        "props": {
+          "style": {
+            "backgroundColor": "#D5D5D5",
+            "borderStyle": "groove",
+            "borderWidth": "1%",
+            "fontSize": "1.0vw",
+            "fontWeight": "bolder",
+            "textAlign": "center"
+          },
+          "text": "No Power"
+        },
+        "type": "ia.display.label"
+      },
+      {
+        "meta": {
+          "name": "lbl_pwr"
+        },
+        "position": {
+          "basis": "32px"
+        },
+        "propConfig": {
+          "props.style.backgroundColor": {
+            "binding": {
+              "config": {
+                "expression": "if({[MxD_Cupfiller]VirtualMachine/MachineState/HeatsOn}\u003d true,\u0027#FFFF47\u0027,\u0027#D5D5D5\u0027)"
+              },
+              "enabled": false,
+              "type": "expr"
+            }
+          }
+        },
+        "props": {
+          "style": {
+            "backgroundColor": "#D5D5D5",
+            "borderStyle": "groove",
+            "borderWidth": "1%",
+            "fontSize": "1.0vw",
+            "fontWeight": "bolder",
+            "textAlign": "center"
+          },
+          "text": "Powered"
+        },
+        "type": "ia.display.label"
+      },
+      {
+        "meta": {
+          "name": "lbl_heatson"
+        },
+        "position": {
+          "basis": "32px"
+        },
+        "propConfig": {
+          "props.style.backgroundColor": {
+            "binding": {
+              "config": {
+                "expression": "if({[MxD_Cupfiller]VirtualMachine/MachineState/HeatsOn}\u003d true,\u0027#FFFF47\u0027,\u0027#D5D5D5\u0027)"
+              },
+              "enabled": false,
+              "type": "expr"
+            }
+          }
+        },
+        "props": {
+          "style": {
+            "backgroundColor": "#D5D5D5",
+            "borderStyle": "groove",
+            "borderWidth": "1%",
+            "fontSize": "1.0vw",
+            "fontWeight": "bolder",
+            "textAlign": "center"
+          },
+          "text": "Heats On"
+        },
+        "type": "ia.display.label"
+      },
+      {
+        "meta": {
+          "name": "lbl_heatsready"
+        },
+        "position": {
+          "basis": "32px"
+        },
+        "propConfig": {
+          "props.style.backgroundColor": {
+            "binding": {
+              "config": {
+                "expression": "//if({[MxD_Cupfiller]VirtualMachine/MachineState/HeatsReady}\u003d true,\u0027#4747FF\u0027,\u0027#D5D5D5\u0027)\r\nif({[MxD_Cupfiller]VirtualMachine/Operation/Idle}\u003d true,\u0027#00D900\u0027,\u0027#D5D5D5\u0027)"
+              },
+              "type": "expr"
+            }
+          }
+        },
+        "props": {
+          "style": {
+            "borderStyle": "groove",
+            "borderWidth": "1%",
+            "fontSize": "1.0vw",
+            "fontWeight": "bolder",
+            "textAlign": "center"
+          },
+          "text": "Heats Ready"
+        },
+        "type": "ia.display.label"
+      },
+      {
+        "meta": {
+          "name": "lbl_running"
+        },
+        "position": {
+          "basis": "32px"
+        },
+        "propConfig": {
+          "props.style.backgroundColor": {
+            "binding": {
+              "config": {
+                "expression": "if({[MxD_Cupfiller]VirtualMachine/MachineState/Running}\u003d True,\u0027#00D900\u0027,\u0027#D5D5D5\u0027)"
+              },
+              "type": "expr"
+            }
+          }
+        },
+        "props": {
+          "style": {
+            "borderStyle": "groove",
+            "borderWidth": "1%",
+            "fontSize": "1.0vw",
+            "fontWeight": "bolder",
+            "textAlign": "center"
+          },
+          "text": "Running"
+        },
+        "type": "ia.display.label"
+      },
+      {
+        "meta": {
+          "name": "lbl_stopped"
+        },
+        "position": {
+          "basis": "32px"
+        },
+        "propConfig": {
+          "props.style.backgroundColor": {
+            "binding": {
+              "config": {
+                "expression": "if({[MxD_Cupfiller]VirtualMachine/Operation/Stopped}\u003d true,\u0027#FF8A8A\u0027,\u0027#D5D5D5\u0027)"
+              },
+              "type": "expr"
+            }
+          }
+        },
+        "props": {
+          "style": {
+            "borderStyle": "groove",
+            "borderWidth": "1%",
+            "fontSize": "1.0vw",
+            "fontWeight": "bolder",
+            "textAlign": "center"
+          },
+          "text": "Stop"
+        },
+        "type": "ia.display.label"
+      }
+    ],
+    "meta": {
+      "name": "root"
+    },
+    "props": {
+      "direction": "column",
+      "style": {
+        "backgroundColor": "#AAAAAA66",
+        "classes": "Header/Card_border"
+      }
+    },
+    "type": "ia.container.flex"
+  }
+}

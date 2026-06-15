@@ -1,0 +1,638 @@
+{
+  "custom": {},
+  "params": {
+    "openByDefault": true
+  },
+  "propConfig": {
+    "params.openByDefault": {
+      "paramDirection": "input",
+      "persistent": true
+    }
+  },
+  "props": {
+    "defaultSize": {
+      "height": 965,
+      "width": 294
+    }
+  },
+  "root": {
+    "children": [
+      {
+        "meta": {
+          "name": "Markdown"
+        },
+        "position": {
+          "basis": "0px",
+          "shrink": 0
+        },
+        "propConfig": {
+          "props.source": {
+            "binding": {
+              "config": {
+                "expression": "\"\""
+              },
+              "transforms": [
+                {
+                  "code": "\treturn self.getJS()",
+                  "type": "script"
+                }
+              ],
+              "type": "expr"
+            }
+          }
+        },
+        "props": {
+          "markdown": {
+            "escapeHtml": false
+          },
+          "style": {
+            "overflow": "hidden",
+            "visibility": "hidden"
+          }
+        },
+        "scripts": {
+          "customMethods": [
+            {
+              "name": "getJS",
+              "params": [],
+              "script": "\t\"\"\"\n\tReturns an html image element with embedded javascript for adding event listeners to navigation elements\n\t\"\"\"\n\tjs \u003d \"\"\"\n\t\u003cimg style\u003d\u0027display:none\u0027 src\u003d\u0027data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw\u003d\u003d\u0027 onload\u003d\\\"\n\tconst view \u003d [...window.__client.page.views._data.values()].find(view \u003d\u003e view.value.mountPath \u003d\u003d this.parentNode.parentNode.parentNode.getAttributeNode(\u0027data-component-path\u0027).value.split(\u0027.\u0027)[0]).value; \n\tconst openByDefault \u003d view.params.read(\u0027openByDefault\u0027);\n    \n    var breakpointSmall \u003d getComputedStyle(document.documentElement).getPropertyValue(\u0027--breakpoint-small\u0027);\n    var breakpointMedium \u003d getComputedStyle(document.documentElement).getPropertyValue(\u0027--breakpoint-medium\u0027);\n    \n    var parentWindow \u003d window.parent;\n    var parentDocument \u003d parentWindow.document; \n    var navButtonOpen \u003d document.querySelector(\u0027#navButtonOpen\u0027);\n    var navButtonClosed \u003d document.querySelector(\u0027#navButtonClosed\u0027);\n    var nav \u003d document.querySelector(\u0027#nav\u0027);\n    var navTheme \u003d document.querySelector(\u0027#nav-theme\u0027);\n    var navSections \u003d nav.querySelectorAll(\u0027.psc-nav-section\u0027);\n    var navSiteSelector \u003d nav.querySelector(\u0027#nav-site-selector\u0027);\n\t\n\tdocument.addEventListener(\u0027click\u0027, function(event) {\n\t\tvar navSectionOpen \u003d document.querySelector(\u0027.psc-nav-section-open\u0027);\n\t\tif (navButtonOpen.contains(event.target) || navButtonClosed.contains(event.target)) {\n\t\t}\n\t\telse if (navTheme.contains(event.target)) {\n\t\tconsole.log(\u0027yes\u0027);\n\t\t}\n\t\telse if (nav.classList.contains(\u0027psc-nav-open\u0027) \u0026\u0026 !nav.contains(event.target)) {\n\t\t}\n\t\telse if (navSectionOpen \u0026\u0026 !navSectionOpen.contains(event.target)) {\n\t    \tnavSections.forEach(function (navSection) {\n\t    \t\tnavSection.classList.remove(\u0027psc-nav-section-open\u0027);\n\t    \t});\n\t\t} \n\t});\n\t\n\tfunction updateNavWidth() {\n\t\tvar viewportWidth \u003d window.innerWidth;\n        var root \u003d document.documentElement;\n        var computedStyle \u003d getComputedStyle(root);\n        var navWidthClosed \u003d computedStyle.getPropertyValue(\u0027--nav-closed-width\u0027);\n        var navWidthOpen \u003d computedStyle.getPropertyValue(\u0027--nav-open-width\u0027);\n        var isNavOpen \u003d nav.classList.contains(\u0027psc-nav-open\u0027);\n\t \tif (viewportWidth \u003e breakpointSmall) {\n\t        root.style.setProperty(\u0027--nav-width\u0027, isNavOpen ? navWidthOpen : navWidthClosed);\n\t    }\n\t}\n\t\n\tfunction closeNav() {\n    \tvar viewportWidth \u003d window.innerWidth;\n    \tnav.classList.remove(\u0027psc-nav-open\u0027);\n\t\tnavButtonClosed.style.setProperty(\u0027display\u0027, \u0027flex\u0027);\n\t\tnavButtonOpen.style.setProperty(\u0027display\u0027, \u0027none\u0027);\n\t    if (viewportWidth \u003e breakpointSmall) {\n\t        updateNavWidth();\n\t    }\n    \tnavSections.forEach(function (navSection) {\n    \t\tnavSection.classList.remove(\u0027psc-nav-section-open\u0027);\n    \t});\n\t}\n\t\n\tfunction openNav() {\n    \tvar viewportWidth \u003d window.innerWidth;\n    \tnav.classList.add(\u0027psc-nav-open\u0027);\n\t\tnavButtonClosed.style.setProperty(\u0027display\u0027, \u0027none\u0027);\n\t\tnavButtonOpen.style.setProperty(\u0027display\u0027, \u0027flex\u0027);\n    \tif (viewportWidth \u003e breakpointSmall) {\n    \t\tupdateNavWidth();\n    \t}\n\t}\n\t\n\tnavButtonOpen.addEventListener(\u0027click\u0027, function() {\n\t\tcloseNav();\n    });\n    navButtonClosed.addEventListener(\u0027click\u0027, function() {\n\t\topenNav();\n    });\n    \nfunction initializeNavEvents() {\n    console.log(\u0027Initializing navigation events\u0027);\n    navSections.forEach(function (navSection) {\n        var navLink \u003d navSection.querySelector(\u0027div.view-parent \u003e div \u003e div\u0027);\n        navLink.addEventListener(\u0027click\u0027, function () {\n            navSections.forEach(function (section) {\n                if (section !\u003d\u003d navSection) {\n                    section.classList.remove(\u0027psc-nav-section-open\u0027);\n                }\n            });\n            navSection.classList.toggle(\u0027psc-nav-section-open\u0027);\n            if (nav.classList.contains(\u0027psc-nav-open\u0027)) {\n            }\n            else {\n                openNav();\n            }\n        });\n    });\n}\n\t\n\t\n\tfunction applyMediaQueries() {\n\t    const styleSheet \u003d document.createElement(\u0027style\u0027);\n\t    styleSheet.type \u003d \u0027text/css\u0027;\n\t    const styles \u003d `\n\t        @media (max-width: ${breakpointSmall}px) {\n\t            .psc-nav:not(.psc-nav-open),\n\t            .psc-nav:hover:not(.psc-nav-open) {\n\t                width: 0;\n\t                border: none;\n\t                box-shadow: none;\n\t            }\n\t\n\t            :root {\n\t                --nav-width: 0px !important;\n\t                --nav-closed-width: 0px !important;\n\t                --bottombar-height: auto;\n\t                transition: all 0.2s ease-in-out !important;\n\t            }\n\t        }\n\t\n\t        @media (max-width: ${breakpointMedium}px) {\n\t            .center.view-parent {\n\t                max-width: 100% !important;\n\t                transition: all 0.2s ease-in-out !important;\n\t                max-width: calc(100% - var(--nav-closed-width)) !important;\n\t                margin: var(--topbar-height) 0px 0px var(--nav-closed-width) !important;\n\t            }\n\t        }\n\t    `;\n\t    styleSheet.innerText \u003d styles;\n\t    document.head.appendChild(styleSheet);\n\t}\n\nfunction reinitializeView() {\n        applyMediaQueries();\n        initializeNavEvents();\n    }\nreinitializeView();\nupdateNavWidth();\n\t\n\t\n\twindow.addEventListener(\u0027resize\u0027, function () {\n        updateNavWidth();\n    });\n    \n    if (openByDefault) {\n        var viewportWidth \u003d window.innerWidth;\n        var root \u003d document.documentElement;\n        var computedStyle \u003d getComputedStyle(root);\n        var navWidthOpen \u003d computedStyle.getPropertyValue(\u0027--nav-open-width\u0027);\n        console.log(\u0027viewportWidth\u0027, String(viewportWidth), \u0027breakpointSmall\u0027, String(breakpointSmall));\n        if (viewportWidth \u003e breakpointMedium) {\n            openNav();\n        }\n    }\n\t\n\t\\\"\u003e\u003c/img\u003e\"\"\".replace(\"\\n\", \"\").replace(\"\\t\", \"\")\n\treturn js"
+            }
+          ],
+          "extensionFunctions": null,
+          "messageHandlers": []
+        },
+        "type": "ia.display.markdown"
+      },
+      {
+        "children": [
+          {
+            "children": [
+              {
+                "meta": {
+                  "name": "Nav Large BP"
+                },
+                "props": {
+                  "fit": {
+                    "height": 28,
+                    "mode": "contain",
+                    "width": 72
+                  },
+                  "source": "/system/images/sample-images/Icon-Gateway_128.png",
+                  "style": {
+                    "classes": "nav-logo-2",
+                    "height": "40px"
+                  }
+                },
+                "type": "ia.display.image"
+              },
+              {
+                "meta": {
+                  "name": "Nav Small BP"
+                },
+                "position": {
+                  "basis": "24px",
+                  "shrink": 0
+                },
+                "props": {
+                  "fit": {
+                    "mode": "contain"
+                  },
+                  "source": "/system/images/sample-images/Icon-Gateway_128.png",
+                  "style": {
+                    "classes": "nav-logo-1",
+                    "overflow": "hidden"
+                  }
+                },
+                "type": "ia.display.image"
+              }
+            ],
+            "meta": {
+              "name": "Top Logo"
+            },
+            "position": {
+              "basis": "80px",
+              "shrink": 0
+            },
+            "props": {
+              "alignItems": "center",
+              "justify": "center",
+              "style": {
+                "overflow": "hidden"
+              }
+            },
+            "type": "ia.container.flex"
+          },
+          {
+            "meta": {
+              "name": "AFS"
+            },
+            "position": {
+              "shrink": 0
+            },
+            "propConfig": {
+              "props.params.target": {
+                "binding": {
+                  "config": {
+                    "expression": "if({[MxD]Simulation_On_OFF},\"/afs_offline\",\"/\")"
+                  },
+                  "type": "expr"
+                }
+              }
+            },
+            "props": {
+              "loading": {
+                "order": "with-parent"
+              },
+              "params": {
+                "icon": "material/dashboard",
+                "isLink": true,
+                "label": "AFS",
+                "showArrow": false
+              },
+              "path": "Exchange/Responsive Nav/Nav Link"
+            },
+            "type": "ia.display.view"
+          },
+          {
+            "meta": {
+              "name": "MFS"
+            },
+            "position": {
+              "shrink": 0
+            },
+            "propConfig": {
+              "props.params.target": {
+                "binding": {
+                  "config": {
+                    "expression": "if({[MxD]Simulation_On_OFF},\"/mfs_offline\",\"/MFS\")"
+                  },
+                  "type": "expr"
+                }
+              }
+            },
+            "props": {
+              "loading": {
+                "order": "with-parent"
+              },
+              "params": {
+                "icon": "material/dashboard",
+                "isLink": true,
+                "label": "MFS",
+                "showArrow": false
+              },
+              "path": "Exchange/Responsive Nav/Nav Link"
+            },
+            "type": "ia.display.view"
+          },
+          {
+            "meta": {
+              "name": "Nav Section FlexRepeater"
+            },
+            "position": {
+              "display": false,
+              "shrink": 0
+            },
+            "props": {
+              "loading": {
+                "order": "with-parent"
+              },
+              "params": {
+                "icon": "material/repeat",
+                "items": [
+                  {
+                    "icon": "",
+                    "instancePosition": {},
+                    "instanceStyle": {
+                      "classes": "",
+                      "color": ""
+                    },
+                    "label": "Nav Link 1",
+                    "showArrow": false,
+                    "target": "/nav-section-repeater/nav-link-1"
+                  },
+                  {
+                    "icon": "",
+                    "instancePosition": {},
+                    "instanceStyle": {
+                      "classes": "",
+                      "color": ""
+                    },
+                    "label": "Nav Link 2",
+                    "showArrow": false,
+                    "target": "/nav-section-repeater/nav-link-2"
+                  },
+                  {
+                    "icon": "",
+                    "instancePosition": {},
+                    "instanceStyle": {
+                      "classes": "",
+                      "color": ""
+                    },
+                    "label": "Nav Link 3",
+                    "showArrow": false,
+                    "target": "/nav-section-repeater/nav-link-3"
+                  }
+                ],
+                "label": "Nav Section Repeater",
+                "target": ""
+              },
+              "path": "Exchange/Responsive Nav/Nav Section FlexRepeater",
+              "style": {
+                "overflow": "visible"
+              }
+            },
+            "type": "ia.display.view"
+          },
+          {
+            "meta": {
+              "name": "po_overview"
+            },
+            "position": {
+              "shrink": 0
+            },
+            "propConfig": {
+              "props.params.target": {
+                "binding": {
+                  "config": {
+                    "expression": "if({[MxD]Simulation_On_OFF},\"/POOrderStatusOFF\",\"/POOrderStatusON\")"
+                  },
+                  "type": "expr"
+                }
+              }
+            },
+            "props": {
+              "loading": {
+                "order": "with-parent"
+              },
+              "params": {
+                "icon": "material/dashboard",
+                "isLink": true,
+                "label": "Factory Overview",
+                "showArrow": false
+              },
+              "path": "Exchange/Responsive Nav/Nav Link"
+            },
+            "type": "ia.display.view"
+          },
+          {
+            "meta": {
+              "name": "po_deatils"
+            },
+            "position": {
+              "shrink": 0
+            },
+            "props": {
+              "loading": {
+                "order": "with-parent"
+              },
+              "params": {
+                "icon": "material/dashboard",
+                "isLink": true,
+                "label": "PO Details",
+                "showArrow": false,
+                "target": "/PODetails"
+              },
+              "path": "Exchange/Responsive Nav/Nav Link"
+            },
+            "type": "ia.display.view"
+          },
+          {
+            "meta": {
+              "name": "Nav Section Tree"
+            },
+            "position": {
+              "display": false,
+              "shrink": 0
+            },
+            "props": {
+              "loading": {
+                "order": "with-parent"
+              },
+              "params": {
+                "icon": "material/account_tree",
+                "items": [
+                  {
+                    "data": {
+                      "target": ""
+                    },
+                    "expanded": false,
+                    "items": [
+                      {
+                        "data": {
+                          "target": "/nav-section-tree/folder-1/child-1"
+                        },
+                        "expanded": false,
+                        "items": [
+                          {
+                            "data": {
+                              "target": "/nav-section-tree/folder-1/child-1/grandchild-1"
+                            },
+                            "expanded": false,
+                            "items": [],
+                            "label": "Grandchild 1"
+                          }
+                        ],
+                        "label": "Child 1"
+                      },
+                      {
+                        "data": {
+                          "target": "/nav-section-tree/folder-1/child-2"
+                        },
+                        "expanded": false,
+                        "items": [],
+                        "label": "Child 2"
+                      }
+                    ],
+                    "label": "Folder 1"
+                  },
+                  {
+                    "data": {
+                      "target": "/nav-section-tree/folder-2"
+                    },
+                    "expanded": false,
+                    "items": [],
+                    "label": "Folder 2"
+                  }
+                ],
+                "label": "Nav Section Tree",
+                "target": ""
+              },
+              "path": "Exchange/Responsive Nav/Nav Section Tree",
+              "style": {
+                "overflow": "visible"
+              }
+            },
+            "type": "ia.display.view"
+          },
+          {
+            "meta": {
+              "name": "charts"
+            },
+            "position": {
+              "shrink": 0
+            },
+            "props": {
+              "loading": {
+                "order": "with-parent"
+              },
+              "params": {
+                "icon": "material/stacked_line_chart",
+                "isLink": true,
+                "label": "CHARTS",
+                "showArrow": false,
+                "target": "/charts"
+              },
+              "path": "Exchange/Responsive Nav/Nav Link"
+            },
+            "type": "ia.display.view"
+          },
+          {
+            "meta": {
+              "name": "alarm"
+            },
+            "position": {
+              "shrink": 0
+            },
+            "props": {
+              "loading": {
+                "order": "with-parent"
+              },
+              "params": {
+                "icon": "material/notifications_active",
+                "isLink": true,
+                "label": "ALARM",
+                "showArrow": false,
+                "target": "/alarms"
+              },
+              "path": "Exchange/Responsive Nav/Nav Link"
+            },
+            "type": "ia.display.view"
+          },
+          {
+            "meta": {
+              "name": "conveyor"
+            },
+            "position": {
+              "shrink": 0
+            },
+            "props": {
+              "loading": {
+                "order": "with-parent"
+              },
+              "params": {
+                "icon": "material/vertical_distribute",
+                "isLink": true,
+                "label": "CONVEYOR",
+                "showArrow": false,
+                "target": "/conveyor"
+              },
+              "path": "Exchange/Responsive Nav/Nav Link"
+            },
+            "type": "ia.display.view"
+          },
+          {
+            "meta": {
+              "name": "HBW"
+            },
+            "position": {
+              "shrink": 0
+            },
+            "props": {
+              "loading": {
+                "order": "with-parent"
+              },
+              "params": {
+                "icon": "material/business",
+                "isLink": true,
+                "label": "HBW",
+                "showArrow": false,
+                "target": "/HBW"
+              },
+              "path": "Exchange/Responsive Nav/Nav Link"
+            },
+            "type": "ia.display.view"
+          },
+          {
+            "meta": {
+              "name": "iconmanager"
+            },
+            "position": {
+              "display": false,
+              "shrink": 0
+            },
+            "props": {
+              "loading": {
+                "order": "with-parent"
+              },
+              "params": {
+                "icon": "material/dashboard",
+                "isLink": true,
+                "label": "ICONMANAGER",
+                "showArrow": false,
+                "target": "/icons"
+              },
+              "path": "Exchange/Responsive Nav/Nav Link"
+            },
+            "type": "ia.display.view"
+          },
+          {
+            "meta": {
+              "name": "po_deatils_apriso"
+            },
+            "position": {
+              "display": false,
+              "shrink": 0
+            },
+            "props": {
+              "loading": {
+                "order": "with-parent"
+              },
+              "params": {
+                "icon": "material/dashboard",
+                "isLink": true,
+                "label": "PO Details Apriso",
+                "showArrow": false,
+                "target": "/PO Details Apriso"
+              },
+              "path": "Exchange/Responsive Nav/Nav Link"
+            },
+            "type": "ia.display.view"
+          },
+          {
+            "meta": {
+              "name": "FWS"
+            },
+            "position": {
+              "shrink": 0
+            },
+            "props": {
+              "loading": {
+                "order": "with-parent"
+              },
+              "params": {
+                "icon": "material/psychology",
+                "isLink": true,
+                "label": "Factory Whisperer",
+                "showArrow": false,
+                "target": "/FactoryWhisperer"
+              },
+              "path": "Exchange/Responsive Nav/Nav Link"
+            },
+            "type": "ia.display.view"
+          },
+          {
+            "meta": {
+              "name": "Nav Section User"
+            },
+            "position": {
+              "shrink": 0
+            },
+            "props": {
+              "loading": {
+                "order": "with-parent"
+              },
+              "path": "Exchange/Responsive Nav/Nav Section User",
+              "style": {
+                "marginTop": "auto"
+              }
+            },
+            "type": "ia.display.view"
+          },
+          {
+            "meta": {
+              "name": "Time"
+            },
+            "position": {
+              "shrink": 0
+            },
+            "propConfig": {
+              "props.params.label": {
+                "binding": {
+                  "config": {
+                    "expression": "dateFormat(now(30000),\"M/d/yy h:mm a\")"
+                  },
+                  "type": "expr"
+                }
+              }
+            },
+            "props": {
+              "loading": {
+                "order": "with-parent"
+              },
+              "params": {
+                "icon": "material/access_time",
+                "isLink": false,
+                "showArrow": false,
+                "target": ""
+              },
+              "path": "Exchange/Responsive Nav/Nav Link"
+            },
+            "type": "ia.display.view"
+          },
+          {
+            "meta": {
+              "name": "Theme"
+            },
+            "position": {
+              "shrink": 0
+            },
+            "propConfig": {
+              "position.display": {
+                "binding": {
+                  "config": {
+                    "expression": "hasRole(\u0027Administrator\u0027,{session.props.auth.user.userName},\u0027default\u0027)"
+                  },
+                  "type": "expr"
+                }
+              }
+            },
+            "props": {
+              "loading": {
+                "order": "with-parent"
+              },
+              "params": {
+                "isLink": true
+              },
+              "path": "Exchange/Responsive Nav/Theme"
+            },
+            "type": "ia.display.view"
+          }
+        ],
+        "meta": {
+          "name": "Nav"
+        },
+        "position": {
+          "grow": 1,
+          "shrink": 0
+        },
+        "props": {
+          "direction": "column",
+          "style": {
+            "gap": "5px",
+            "padding": "0 5px"
+          }
+        },
+        "type": "ia.container.flex"
+      }
+    ],
+    "meta": {
+      "domId": "nav",
+      "name": "root"
+    },
+    "propConfig": {
+      "props.style.classes": {
+        "binding": {
+          "config": {
+            "expression": "if({session.props.device.type}\u003d\u0027designer\u0027,\r\n\u0027nav nav-open\u0027,\r\n\u0027nav\u0027)\r\n//if({view.params.openByDefault},\u0027nav nav-open\u0027, \u0027nav\u0027)) "
+          },
+          "type": "expr"
+        }
+      }
+    },
+    "props": {
+      "direction": "column",
+      "style": {}
+    },
+    "type": "ia.container.flex"
+  }
+}
