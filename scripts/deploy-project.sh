@@ -3,12 +3,14 @@ set -e
 
 # =============================================================================
 # deploy-project.sh
-# Universal leaf-level deployment for ANY Ignition project structure
-# Every individual resource tracked separately
-# Add/modify → deployed, Unchanged → skipped, Delete → stays on gateway
-# NOTE: ignition/tags skipped — handled by deploy-tags.sh via API
-# NOTE: Only scan/projects used — scan/config causes tag provider reset
+# Universal Ignition project deployment — Windows + Linux
+# Hash-based incremental deploy — only changed files deployed
+# Tags handled separately by deploy-tags.sh
 # =============================================================================
+
+# Reduce CPU/IO priority
+renice -n 10 $$ 2>/dev/null || true
+ionice -c 3 -p $$ 2>/dev/null || true
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
@@ -17,13 +19,18 @@ PROJECT_SOURCE=$2
 
 if [ -z "$ENVIRONMENT_INPUT" ] || [ -z "$PROJECT_SOURCE" ]; then
   echo "Error: Missing required arguments"
+  echo "Usage: ./scripts/deploy-project.sh <environment> <project_dir|zip>"
   exit 1
 fi
 
+# =========================================================
+# ENVIRONMENT MAPPING
+# =========================================================
 case "$ENVIRONMENT_INPUT" in
   local)            ENVIRONMENT="local";   ENV_VAR_PREFIX="LOCAL"   ;;
   dev|development)  ENVIRONMENT="dev";     ENV_VAR_PREFIX="DEV"     ;;
   staging)          ENVIRONMENT="staging"; ENV_VAR_PREFIX="STAGING" ;;
+  linux)            ENVIRONMENT="linux";   ENV_VAR_PREFIX="LINUX"   ;;
   prod|production)  ENVIRONMENT="prod";    ENV_VAR_PREFIX="PROD"    ;;
   *)
     echo "Error: Unknown environment: $ENVIRONMENT_INPUT"
@@ -45,18 +52,31 @@ if [ ! -f "$CONFIG_FILE" ]; then
   exit 1
 fi
 
+# =========================================================
+# READ CONFIG
+# =========================================================
 DEPLOY_ROOT=$(grep "^deploy_root:" "$CONFIG_FILE" | sed 's/^deploy_root:[[:space:]]*//' | tr -d '"')
 GATEWAY_URL_FROM_CONFIG=$(grep "url:" "$CONFIG_FILE" | head -1 | awk '{print $2}')
 API_KEY_FROM_CONFIG=$(grep "api_key:" "$CONFIG_FILE" | head -1 | awk '{print $2}')
 
+# =========================================================
+# PATH CONVERSION — Windows only, Linux paths stay as-is
+# =========================================================
 convert_path() {
   local p="$1"
-  echo "$p" | sed 's|^\([A-Za-z]\):[/\\]|/\L\1/|' | sed 's|\\|/|g'
+  if [[ "$OSTYPE" == "msys" ]] || [[ "$OSTYPE" == "cygwin" ]]; then
+    echo "$p" | sed 's|^\([A-Za-z]\):[/\\]|/\L\1/|' | sed 's|\\|/|g'
+  else
+    echo "$p"
+  fi
 }
 
 DEPLOY_ROOT=$(convert_path "$DEPLOY_ROOT")
 echo "DEBUG deploy_root (converted): '$DEPLOY_ROOT'"
 
+# =========================================================
+# CREDENTIALS
+# =========================================================
 GATEWAY_URL="$(eval echo \$${ENV_VAR_PREFIX}_GATEWAY_URL)"
 API_KEY="$(eval    echo \$${ENV_VAR_PREFIX}_GATEWAY_API_KEY)"
 GATEWAY_PASS="$(eval echo \$${ENV_VAR_PREFIX}_GATEWAY_PASS)"
@@ -64,12 +84,22 @@ GATEWAY_USER="$(eval echo \$${ENV_VAR_PREFIX}_GATEWAY_USER)"
 
 if [ -z "$GATEWAY_URL" ]; then GATEWAY_URL="$GATEWAY_URL_FROM_CONFIG"; fi
 if [ -z "$API_KEY" ];     then API_KEY="$API_KEY_FROM_CONFIG";         fi
-if [ -z "$API_KEY" ] && [ -f "$PROJECT_ROOT/secrets/gateway_api_key" ]; then
-  API_KEY=$(tr -d '\r\n' < "$PROJECT_ROOT/secrets/gateway_api_key")
-fi
 
 DEPLOY_TARGET="${DEPLOY_ROOT:-$PROJECT_ROOT}"
 
+# =========================================================
+# CACHE DIR — persistent across runs
+# =========================================================
+if [[ "$OSTYPE" == "msys" ]] || [[ "$OSTYPE" == "cygwin" ]]; then
+  CACHE_DIR="/c/actions-runner/project-state/${ENVIRONMENT}"
+else
+  CACHE_DIR="$HOME/.actions-runner/project-state/${ENVIRONMENT}"
+fi
+mkdir -p "$CACHE_DIR" 2>/dev/null || true
+
+# =========================================================
+# HANDLE ZIP OR DIRECTORY
+# =========================================================
 if [ "$IS_ZIP" = true ]; then
   TEMP_DIR=$(mktemp -d)
   unzip -q "$PROJECT_SOURCE" -d "$TEMP_DIR"
@@ -78,14 +108,13 @@ if [ "$IS_ZIP" = true ]; then
   PROJECT_NAME=$(echo "$ZIP_BASENAME" \
     | sed -E 's/-+[v]?[0-9]+\.[0-9]+\.[0-9]+(-[a-f0-9]+)?$//' \
     | sed -E 's/-+[a-f0-9]{7,}$//')
-  [ -z "$PROJECT_NAME" ] || [ "$PROJECT_NAME" = "$ZIP_BASENAME" ] && PROJECT_NAME="$ZIP_BASENAME"
+  [ -z "$PROJECT_NAME" ] || [ "$PROJECT_NAME" = "$ZIP_BASENAME" ] \
+    && PROJECT_NAME="$ZIP_BASENAME"
 
   DIRECT_FILES=$(find "$TEMP_DIR" -maxdepth 1 -type f | wc -l)
   DIRECT_DIRS=$(find "$TEMP_DIR" -maxdepth 1 -mindepth 1 -type d | wc -l)
   if [ "$DIRECT_FILES" -eq 0 ] && [ "$DIRECT_DIRS" -eq 1 ]; then
-    SINGLE_DIR=$(find "$TEMP_DIR" -maxdepth 1 -mindepth 1 -type d)
-    echo "  ZIP has single root folder: $(basename "$SINGLE_DIR") - unwrapping..."
-    SOURCE_DIR="$SINGLE_DIR"
+    SOURCE_DIR=$(find "$TEMP_DIR" -maxdepth 1 -mindepth 1 -type d)
   else
     SOURCE_DIR="$TEMP_DIR"
   fi
@@ -102,15 +131,16 @@ echo "=========================================="
 DEPLOY_DIR="$DEPLOY_TARGET/$PROJECT_NAME"
 echo "Deploying to: $DEPLOY_DIR"
 mkdir -p "$DEPLOY_DIR"
-
-CACHE_DIR="/c/actions-runner/project-state/${ENVIRONMENT}"
-mkdir -p "$CACHE_DIR" 2>/dev/null || true
 echo "DEBUG cache dir: $CACHE_DIR"
 
+# =========================================================
+# HASH FUNCTIONS
+# =========================================================
 compute_hash() {
   local path="$1"
   if [ -d "$path" ]; then
-    find "$path" -type f | sort | xargs sha256sum 2>/dev/null | sha256sum | awk '{print $1}'
+    find "$path" -type f | sort | xargs sha256sum 2>/dev/null \
+      | sha256sum | awk '{print $1}'
   elif [ -f "$path" ]; then
     sha256sum "$path" | awk '{print $1}'
   else
@@ -155,14 +185,12 @@ deploy_resource() {
   fi
 
   echo "$new_hash" > "$hash_file"
-
   ANY_CHANGED=true
   NEEDS_PROJECTS_SCAN=true
 }
 
 # =========================================================
-# LEAF FOLDERS — each subfolder tracked individually
-# Everything else tracked as whole folder
+# LEAF FOLDERS
 # =========================================================
 LEAF_FOLDERS="views style-classes named-query script-python event-scripts"
 
@@ -209,7 +237,8 @@ while IFS= read -r module_dir; do
       while IFS= read -r leaf_dir; do
         [ -d "$leaf_dir" ] || continue
         leaf_rel="${leaf_dir#$SOURCE_DIR/}"
-        leaf_key=$(echo "${PROJECT_NAME}_${leaf_rel}" | tr '/.+ -' '_' | tr '[:upper:]' '[:lower:]')
+        leaf_key=$(echo "${PROJECT_NAME}_${leaf_rel}" \
+          | tr '/.+ -' '_' | tr '[:upper:]' '[:lower:]')
         deploy_resource \
           "$leaf_key" \
           "$leaf_dir" \
@@ -218,7 +247,8 @@ while IFS= read -r module_dir; do
           "$leaf_rel"
       done < <(find "$sub_dir" -maxdepth 1 -mindepth 1 -type d | sort)
     else
-      key=$(echo "${PROJECT_NAME}_${sub_rel}" | tr '/.+ -' '_' | tr '[:upper:]' '[:lower:]')
+      key=$(echo "${PROJECT_NAME}_${sub_rel}" \
+        | tr '/.+ -' '_' | tr '[:upper:]' '[:lower:]')
       deploy_resource \
         "$key" \
         "$sub_dir" \
@@ -226,13 +256,12 @@ while IFS= read -r module_dir; do
         "projects" \
         "$sub_rel"
     fi
-
   done < <(find "$module_dir" -maxdepth 1 -mindepth 1 -type d | sort)
 
 done < <(find "$SOURCE_DIR" -maxdepth 1 -mindepth 1 -type d | sort)
 
 # =========================================================
-# ignition/ subfolder resources
+# ignition/ subfolder
 # =========================================================
 IGNITION_DIR="$SOURCE_DIR/ignition"
 if [ -d "$IGNITION_DIR" ]; then
@@ -243,7 +272,7 @@ if [ -d "$IGNITION_DIR" ]; then
     sub_name=$(basename "$sub_dir")
     sub_rel="ignition/$sub_name"
 
-    # Skip tags — handled by deploy-tags.sh via API
+    # Skip tags — handled by deploy-tags.sh
     if [ "$sub_name" = "tags" ]; then
       echo "  [SKIP] ignition/tags — handled by deploy-tags.sh"
       continue
@@ -253,7 +282,8 @@ if [ -d "$IGNITION_DIR" ]; then
       while IFS= read -r leaf_dir; do
         [ -d "$leaf_dir" ] || continue
         leaf_rel="${leaf_dir#$SOURCE_DIR/}"
-        leaf_key=$(echo "${PROJECT_NAME}_${leaf_rel}" | tr '/.+ -' '_' | tr '[:upper:]' '[:lower:]')
+        leaf_key=$(echo "${PROJECT_NAME}_${leaf_rel}" \
+          | tr '/.+ -' '_' | tr '[:upper:]' '[:lower:]')
         deploy_resource \
           "$leaf_key" \
           "$leaf_dir" \
@@ -262,7 +292,8 @@ if [ -d "$IGNITION_DIR" ]; then
           "$leaf_rel"
       done < <(find "$sub_dir" -maxdepth 1 -mindepth 1 -type d | sort)
     else
-      key=$(echo "${PROJECT_NAME}_${sub_rel}" | tr '/.+ -' '_' | tr '[:upper:]' '[:lower:]')
+      key=$(echo "${PROJECT_NAME}_${sub_rel}" \
+        | tr '/.+ -' '_' | tr '[:upper:]' '[:lower:]')
       deploy_resource \
         "$key" \
         "$sub_dir" \
@@ -295,7 +326,6 @@ if [ "$ANY_CHANGED" = false ]; then
 fi
 
 echo "  Projects scan needed: $NEEDS_PROJECTS_SCAN"
-
 echo ""
 echo "Waiting 15 seconds for Ignition to process files..."
 sleep 15
@@ -317,19 +347,24 @@ if [ -n "$API_KEY" ]; then
     -H "X-Ignition-API-Token: $API_KEY" \
     -X POST "${GATEWAY_URL}/data/api/v1/scan/projects")
   echo "  Projects scan: HTTP $PROJECTS_CODE"
-  echo "  Waiting 5 more seconds for scans to complete..."
   sleep 5
   if [ "$PROJECTS_CODE" = "200" ]; then
     echo "  [OK] Projects scan triggered successfully"
     SCAN_SUCCESS=true
-  else
-    echo "  [WARN] Scan failed - trying WebDev fallback..."
   fi
+fi
+
+# OPC UA reconnect wait
+if [ "$SCAN_SUCCESS" = true ]; then
+  echo ""
+  echo "  Waiting 10 seconds for OPC UA to reconnect..."
+  sleep 10
+  echo "  [OK] OPC UA reconnect window completed"
 fi
 
 if [ "$SCAN_SUCCESS" = false ]; then
   if [ -n "$GATEWAY_USER" ] && [ -n "$GATEWAY_PASS" ]; then
-    RELOAD_CODE=$(curl -s -o /tmp/webdev_response.txt -w "%{http_code}" \
+    RELOAD_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
       -u "${GATEWAY_USER}:${GATEWAY_PASS}" \
       -X GET \
       "${GATEWAY_URL}/system/webdev/${PROJECT_NAME}/api/reload")
@@ -337,10 +372,9 @@ if [ "$SCAN_SUCCESS" = false ]; then
       echo "  [OK] WebDev reload successful"
     else
       echo "  [WARN] WebDev reload failed (HTTP $RELOAD_CODE)"
-      echo "  [WARN] Files copied - Ignition will auto-detect changes shortly"
     fi
   else
-    echo "  [WARN] No credentials - Ignition will auto-detect changes shortly"
+    echo "  [WARN] No credentials - Ignition will auto-detect changes"
   fi
 fi
 
