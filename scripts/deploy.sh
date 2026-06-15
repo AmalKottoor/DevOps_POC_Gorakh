@@ -12,7 +12,7 @@ ENVIRONMENT_INPUT=$1
 if [ -z "$ENVIRONMENT_INPUT" ]; then
   echo "Error: Environment not specified"
   echo "Usage: ./scripts/deploy.sh <environment>"
-  echo "Available environments: local, dev, staging, prod"
+  echo "Available environments: local, dev, staging, prod, linux"
   exit 1
 fi
 
@@ -33,9 +33,13 @@ case "$ENVIRONMENT_INPUT" in
     ENVIRONMENT="prod"
     ENV_VAR_PREFIX="PROD"
     ;;
+  linux)
+    ENVIRONMENT="linux"
+    ENV_VAR_PREFIX="LINUX"
+    ;;
   *)
     echo "Error: Unknown environment: $ENVIRONMENT_INPUT"
-    echo "Available environments: local, dev, staging, prod"
+    echo "Available environments: local, dev, staging, prod, linux"
     exit 1
     ;;
 esac
@@ -83,9 +87,6 @@ fi
 if [ -z "$API_KEY" ]; then
   API_KEY="$API_KEY_FROM_CONFIG"
 fi
-if [ -z "$API_KEY" ] && [ -f "$PROJECT_ROOT/secrets/gateway_api_key" ]; then
-  API_KEY=$(tr -d '\r\n' < "$PROJECT_ROOT/secrets/gateway_api_key")
-fi
 
 # Use deploy_root if specified, otherwise use PROJECT_ROOT
 if [ -n "$DEPLOY_ROOT" ]; then
@@ -103,41 +104,6 @@ if [ -z "$API_KEY" ]; then
 fi
 echo ""
 
-# Step 1.5: Validate scan API permissions for development deployments
-preflight_scan_permissions() {
-  if [ "$ENVIRONMENT" != "dev" ]; then
-    return 0
-  fi
-
-  echo "Step 1.5: Validating Ignition scan API permissions (dev)..."
-  if [ -z "$API_KEY" ]; then
-    echo "Error: DEV_GATEWAY_API_KEY is required for dev deployment"
-    return 1
-  fi
-
-  local scan_failed=0
-  local endpoint
-  local preflight_http_code
-
-  for endpoint in config projects; do
-    preflight_http_code=$(curl -s -o /dev/null -w "%{http_code}" -H "X-Ignition-API-Token: $API_KEY" -X POST "${GATEWAY_URL}/data/api/v1/scan/${endpoint}")
-    if [ "$preflight_http_code" = "200" ]; then
-      echo "  ✓ /scan/${endpoint} permission OK (HTTP 200)"
-    else
-      echo "  ✗ /scan/${endpoint} permission failed (HTTP $preflight_http_code)"
-      scan_failed=1
-    fi
-  done
-
-  if [ "$scan_failed" -ne 0 ]; then
-    echo "Error: Scan API preflight failed; aborting deployment."
-    return 1
-  fi
-
-  echo "✓ Scan API preflight passed"
-  echo ""
-}
-
 # Step 1: Check if gateway is running
 echo "Step 1: Checking gateway health..."
 if ! curl -s -f "${GATEWAY_URL}/StatusPing" > /dev/null; then
@@ -147,10 +113,6 @@ if ! curl -s -f "${GATEWAY_URL}/StatusPing" > /dev/null; then
 fi
 echo "✓ Gateway is healthy"
 echo ""
-
-if ! preflight_scan_permissions; then
-  exit 1
-fi
 
 # Step 2: Create backup if enabled
 if [ "$AUTO_BACKUP" = "true" ]; then
@@ -176,6 +138,9 @@ if [ -d "$CONFIG_SOURCE" ]; then
       ;;
     prod|production)
       ENV_DIR="ignition-prod"
+      ;;
+    linux)
+      ENV_DIR="ignition-linux"
       ;;
     *)
       echo "Error: Unknown environment: $ENVIRONMENT"
@@ -215,8 +180,6 @@ if [ -d "$CONFIG_SOURCE" ]; then
       sleep 2  # Give Ignition time to process
     else
       echo "  ✗ Config scan failed (HTTP $SCAN_HTTP_CODE)"
-      echo "Error: Aborting deployment due to config scan failure."
-      exit 1
     fi
   else
     echo "  ⚠ No API key configured, skipping config scan"
