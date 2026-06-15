@@ -1,0 +1,247 @@
+{
+  "custom": {},
+  "params": {},
+  "props": {
+    "defaultSize": {
+      "height": 60,
+      "width": 400
+    }
+  },
+  "root": {
+    "children": [
+      {
+        "meta": {
+          "domId": "navButtonClosed",
+          "name": "Nav Button Closed"
+        },
+        "position": {
+          "basis": "40px",
+          "shrink": 0
+        },
+        "props": {
+          "path": "material/menu",
+          "style": {
+            "classes": "nav-button",
+            "cursor": "pointer",
+            "display": "flex"
+          }
+        },
+        "type": "ia.display.icon"
+      },
+      {
+        "meta": {
+          "domId": "navButtonOpen",
+          "name": "Nav Button Open"
+        },
+        "position": {
+          "basis": "40px",
+          "shrink": 0
+        },
+        "props": {
+          "path": "material/menu_open",
+          "style": {
+            "classes": "nav-button",
+            "cursor": "pointer",
+            "display": "none"
+          }
+        },
+        "type": "ia.display.icon"
+      },
+      {
+        "meta": {
+          "name": "Image"
+        },
+        "position": {
+          "basis": "200px"
+        },
+        "props": {
+          "fit": {
+            "height": 80,
+            "mode": "fill",
+            "width": 250
+          },
+          "source": "/system/images/cog_logo.png"
+        },
+        "type": "ia.display.image"
+      },
+      {
+        "meta": {
+          "name": "FlexRepeater"
+        },
+        "position": {
+          "grow": 1
+        },
+        "propConfig": {
+          "props.instances": {
+            "binding": {
+              "config": {
+                "struct": {
+                  "path": "{page.props.path}",
+                  "viewportWidth": "{page.props.dimensions.viewport.width}"
+                },
+                "waitOnAll": true
+              },
+              "enabled": false,
+              "previewEnabled": false,
+              "transforms": [
+                {
+                  "code": "\tinstances \u003d []\n\tpath \u003d \"\"\n\tpages \u003d self.page.props.path.split(\"/\")[1:]\n\tfor i, label in enumerate(pages):\n\t\tif label !\u003d \"\":\n\t\t\tpath \u003d path + \"/\" + label\n\t\t\tif self.page.props.dimensions.viewport.width \u003c\u003d 450:\n\t\t\t\tinstances \u003d [{\n\t\t\t\t  \"instanceStyle\": {\n\t\t\t\t    \"classes\": \"\"\n\t\t\t\t  },\n\t\t\t\t  \"instancePosition\": {},\n\t\t\t\t  \"icon\": \"material/arrow_right\",\n\t\t\t\t  \"index\": 1,\n\t\t\t\t  \"isLink\": True,\n\t\t\t\t  \"label\": label,\n\t\t\t\t  \"parentIndex\": 0,\n\t\t\t\t  \"showArrow\": False,\n\t\t\t\t  \"target\": path\n\t\t\t\t}]\n\t\t\telse:\n\t\t\t\tinstances.append({\n\t\t\t\t  \"instanceStyle\": {\n\t\t\t\t    \"classes\": \"\"\n\t\t\t\t  },\n\t\t\t\t  \"instancePosition\": {},\n\t\t\t\t  \"icon\": \"material/arrow_right\",\n\t\t\t\t  \"index\": 1,\n\t\t\t\t  \"isLink\": True,\n\t\t\t\t  \"label\": label,\n\t\t\t\t  \"parentIndex\": 0,\n\t\t\t\t  \"showArrow\": False,\n\t\t\t\t  \"target\": path\n\t\t\t\t})\t\n\t\t\t\n\treturn instances",
+                  "type": "script"
+                }
+              ],
+              "type": "expr-struct"
+            }
+          }
+        },
+        "props": {
+          "elementPosition": {
+            "basis": "auto",
+            "grow": 0,
+            "shrink": 0
+          },
+          "path": "Exchange/Responsive Nav/Nav Breadcrumb",
+          "style": {
+            "gap": "10px",
+            "overflow": "hidden"
+          },
+          "useDefaultViewHeight": false,
+          "useDefaultViewWidth": false
+        },
+        "type": "ia.display.flex-repeater"
+      },
+      {
+        "events": {
+          "dom": {
+            "onClick": {
+              "config": {
+                "page": "/alarms"
+              },
+              "scope": "C",
+              "type": "nav"
+            }
+          }
+        },
+        "meta": {
+          "name": "Alarm Icon"
+        },
+        "position": {
+          "basis": "26px",
+          "shrink": 0
+        },
+        "propConfig": {
+          "props.style.classes": {
+            "binding": {
+              "config": {
+                "path": "../Alarms.custom.numAlarms"
+              },
+              "transforms": [
+                {
+                  "expression": "if({value} \u003e 0, \"Header/Alarm_Active\", \"Header/Icon\")",
+                  "type": "expression"
+                }
+              ],
+              "type": "property"
+            }
+          }
+        },
+        "props": {
+          "path": "material/alarm"
+        },
+        "type": "ia.display.icon"
+      },
+      {
+        "events": {
+          "dom": {
+            "onClick": {
+              "config": {
+                "page": "/alarms"
+              },
+              "scope": "C",
+              "type": "nav"
+            }
+          }
+        },
+        "meta": {
+          "hasDelegate": true,
+          "name": "Alarms"
+        },
+        "position": {
+          "shrink": 0
+        },
+        "propConfig": {
+          "custom.numAlarms": {
+            "binding": {
+              "config": {
+                "expression": "now(2000)"
+              },
+              "transforms": [
+                {
+                  "code": "\treturn len(system.alarm.queryStatus(state\u003d[\"ActiveUnacked\"]))",
+                  "type": "script"
+                }
+              ],
+              "type": "expr"
+            }
+          },
+          "props.style.classes": {
+            "binding": {
+              "config": {
+                "path": "../Alarms.custom.numAlarms"
+              },
+              "transforms": [
+                {
+                  "expression": "if({value} \u003e 0, \"Header/Alarm_Active\", \"Header/Icon\")",
+                  "type": "expression"
+                }
+              ],
+              "type": "property"
+            }
+          },
+          "props.text": {
+            "binding": {
+              "config": {
+                "path": "this.custom.numAlarms"
+              },
+              "transforms": [
+                {
+                  "expression": "numberFormat({value}, \"#,##0\") + \" alarm\" + if({value} \u003e 1 || {value} \u003d 0, \"s\", \"\")",
+                  "type": "expression"
+                }
+              ],
+              "type": "property"
+            }
+          }
+        },
+        "props": {
+          "style": {
+            "cursor": "pointer"
+          }
+        },
+        "type": "ia.display.label"
+      },
+      {
+        "meta": {
+          "name": "spacer"
+        },
+        "position": {
+          "basis": "10px"
+        },
+        "type": "ia.display.label"
+      }
+    ],
+    "meta": {
+      "name": "root"
+    },
+    "props": {
+      "alignItems": "center",
+      "style": {
+        "backgroundColor": "var(--topbar--bgColor)",
+        "color": "var(--topbar--color)",
+        "gap": "5px",
+        "overflow": "visible",
+        "padding": "0 5px"
+      }
+    },
+    "type": "ia.container.flex"
+  }
+}

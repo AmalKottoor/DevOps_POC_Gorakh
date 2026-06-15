@@ -1,0 +1,361 @@
+{
+  "custom": {},
+  "params": {},
+  "props": {
+    "defaultSize": {
+      "height": 500,
+      "width": 300
+    }
+  },
+  "root": {
+    "children": [
+      {
+        "children": [
+          {
+            "meta": {
+              "name": "Icon"
+            },
+            "position": {
+              "basis": "30px"
+            },
+            "props": {
+              "path": "material/engineering"
+            },
+            "type": "ia.display.icon"
+          },
+          {
+            "meta": {
+              "name": "Label"
+            },
+            "position": {
+              "basis": "90%"
+            },
+            "props": {
+              "style": {
+                "classes": "Header/Header"
+              },
+              "text": "Machine Stop Reason",
+              "textStyle": {
+                "fontSize": "1.2vw",
+                "textAlign": "center"
+              }
+            },
+            "type": "ia.display.label"
+          }
+        ],
+        "meta": {
+          "name": "FlexContainer"
+        },
+        "position": {
+          "basis": "10%"
+        },
+        "type": "ia.container.flex"
+      },
+      {
+        "meta": {
+          "name": "Label_0"
+        },
+        "position": {
+          "basis": "32px"
+        },
+        "props": {
+          "style": {
+            "backgroundColor": "#D5D5D5",
+            "borderStyle": "groove",
+            "borderWidth": "1%",
+            "fontSize": "1.0vw",
+            "fontWeight": "bolder",
+            "textAlign": "center"
+          },
+          "text": "Out of M\u0026Ms"
+        },
+        "type": "ia.display.label"
+      },
+      {
+        "meta": {
+          "name": "Label_1"
+        },
+        "position": {
+          "basis": "32px"
+        },
+        "props": {
+          "style": {
+            "backgroundColor": "#D5D5D5",
+            "borderStyle": "groove",
+            "borderWidth": "1%",
+            "fontSize": "1.0vw",
+            "fontWeight": "bolder",
+            "textAlign": "center"
+          },
+          "text": "Out of Lids"
+        },
+        "type": "ia.display.label"
+      },
+      {
+        "meta": {
+          "name": "Label_2"
+        },
+        "position": {
+          "basis": "32px"
+        },
+        "props": {
+          "style": {
+            "backgroundColor": "#D5D5D5",
+            "borderStyle": "groove",
+            "borderWidth": "1%",
+            "fontSize": "1.0vw",
+            "fontWeight": "bolder",
+            "textAlign": "center"
+          },
+          "text": "Out of Cups"
+        },
+        "type": "ia.display.label"
+      },
+      {
+        "meta": {
+          "name": "Label_3"
+        },
+        "position": {
+          "basis": "32px"
+        },
+        "props": {
+          "style": {
+            "backgroundColor": "#D5D5D5",
+            "borderStyle": "groove",
+            "borderWidth": "1%",
+            "fontSize": "1.0vw",
+            "fontWeight": "bolder",
+            "textAlign": "center"
+          },
+          "text": "No Operator (Sick)"
+        },
+        "type": "ia.display.label"
+      },
+      {
+        "meta": {
+          "name": "Label_4"
+        },
+        "position": {
+          "basis": "32px"
+        },
+        "props": {
+          "style": {
+            "backgroundColor": "#D5D5D5",
+            "borderStyle": "groove",
+            "borderWidth": "1%",
+            "fontSize": "1.0vw",
+            "fontWeight": "bolder",
+            "textAlign": "center"
+          },
+          "text": "Lunch"
+        },
+        "type": "ia.display.label"
+      },
+      {
+        "meta": {
+          "name": "Label_5"
+        },
+        "position": {
+          "basis": "32px"
+        },
+        "props": {
+          "style": {
+            "backgroundColor": "#D5D5D5",
+            "borderStyle": "groove",
+            "borderWidth": "1%",
+            "fontSize": "1.0vw",
+            "fontWeight": "bolder",
+            "textAlign": "center"
+          },
+          "text": "Break"
+        },
+        "type": "ia.display.label"
+      },
+      {
+        "meta": {
+          "name": "Label_6"
+        },
+        "position": {
+          "basis": "32px"
+        },
+        "propConfig": {
+          "props.style.backgroundColor": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "tagPath": "[MxD_Cupfiller]VirtualMachine/KPIs/Downtime"
+              },
+              "transforms": [
+                {
+                  "expression": "if({value} \u003e\u003d 1 \u0026\u0026 {value} \u003c\u003d 20 \u0026\u0026 !{[MxD_Cupfiller]VirtualMachine/Operation/Production}, \"#FF8A8A\", \"#D5D5D5\")\r\n",
+                  "type": "expression"
+                }
+              ],
+              "type": "tag"
+            }
+          }
+        },
+        "props": {
+          "style": {
+            "borderStyle": "groove",
+            "borderWidth": "1%",
+            "fontSize": "1.0vw",
+            "fontWeight": "bolder",
+            "textAlign": "center"
+          },
+          "text": "Fault - Door Open"
+        },
+        "type": "ia.display.label"
+      },
+      {
+        "meta": {
+          "name": "Label_7"
+        },
+        "position": {
+          "basis": "32px"
+        },
+        "props": {
+          "style": {
+            "backgroundColor": "#D5D5D5",
+            "borderStyle": "groove",
+            "borderWidth": "1%",
+            "fontSize": "1.0vw",
+            "fontWeight": "bolder",
+            "textAlign": "center"
+          },
+          "text": "Fault - Over Temp"
+        },
+        "type": "ia.display.label"
+      },
+      {
+        "meta": {
+          "name": "Label_8"
+        },
+        "position": {
+          "basis": "32px"
+        },
+        "propConfig": {
+          "props.style.backgroundColor": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "tagPath": "[MxD_Cupfiller]VirtualMachine/KPIs/Downtime"
+              },
+              "transforms": [
+                {
+                  "expression": "if({value} \u003e\u003d 21 \u0026\u0026 {value} \u003c\u003d 30 \u0026\u0026 !{[MxD_Cupfiller]VirtualMachine/Operation/Production}, \"#FF8A8A\", \"#D5D5D5\")\r\n",
+                  "type": "expression"
+                }
+              ],
+              "type": "tag"
+            }
+          }
+        },
+        "props": {
+          "style": {
+            "borderStyle": "groove",
+            "borderWidth": "1%",
+            "fontSize": "1.0vw",
+            "fontWeight": "bolder",
+            "textAlign": "center"
+          },
+          "text": "Fault (Other)"
+        },
+        "type": "ia.display.label"
+      },
+      {
+        "meta": {
+          "name": "Label_9"
+        },
+        "position": {
+          "basis": "32px"
+        },
+        "props": {
+          "style": {
+            "backgroundColor": "",
+            "borderStyle": "groove",
+            "borderWidth": "1%",
+            "fontSize": "1.0vw",
+            "fontWeight": "bolder",
+            "textAlign": "center"
+          },
+          "text": "Emergency Stop Pressed"
+        },
+        "type": "ia.display.label"
+      },
+      {
+        "meta": {
+          "name": "Label_10"
+        },
+        "position": {
+          "basis": "32px"
+        },
+        "props": {
+          "style": {
+            "backgroundColor": "",
+            "borderStyle": "groove",
+            "borderWidth": "1%",
+            "fontSize": "1.0vw",
+            "fontWeight": "bolder",
+            "textAlign": "center"
+          },
+          "text": "Rear Guard Door Open"
+        },
+        "type": "ia.display.label"
+      },
+      {
+        "meta": {
+          "name": "Label_11"
+        },
+        "position": {
+          "basis": "32px"
+        },
+        "props": {
+          "style": {
+            "backgroundColor": "",
+            "borderStyle": "groove",
+            "borderWidth": "1%",
+            "fontSize": "1.0vw",
+            "fontWeight": "bolder",
+            "textAlign": "center"
+          },
+          "text": "Front Guard Door Open"
+        },
+        "type": "ia.display.label"
+      },
+      {
+        "meta": {
+          "name": "Label_12"
+        },
+        "position": {
+          "basis": "32px"
+        },
+        "props": {
+          "style": {
+            "backgroundColor": "",
+            "borderStyle": "groove",
+            "borderWidth": "1%",
+            "fontSize": "1.0vw",
+            "fontWeight": "bolder",
+            "textAlign": "center"
+          },
+          "text": "Right Guard Door Open"
+        },
+        "type": "ia.display.label"
+      }
+    ],
+    "meta": {
+      "name": "root"
+    },
+    "props": {
+      "direction": "column",
+      "style": {
+        "backgroundColor": "#AAAAAA66",
+        "classes": "Header/Card_border"
+      }
+    },
+    "type": "ia.container.flex"
+  }
+}

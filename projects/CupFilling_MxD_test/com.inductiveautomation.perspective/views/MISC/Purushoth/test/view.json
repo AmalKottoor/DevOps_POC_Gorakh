@@ -1,0 +1,228 @@
+{
+  "custom": {},
+  "params": {},
+  "props": {
+    "dropConfig": {
+      "dataTypes": [
+        {
+          "action": "bind",
+          "param": ""
+        }
+      ],
+      "udts": [
+        {
+          "action": "bind",
+          "param": "",
+          "type": ""
+        }
+      ]
+    }
+  },
+  "root": {
+    "children": [
+      {
+        "meta": {
+          "name": "TagBrowseTree"
+        },
+        "position": {
+          "height": 256,
+          "width": 328,
+          "x": 9,
+          "y": 7
+        },
+        "props": {
+          "selection": {
+            "values": [
+              "Test/1"
+            ]
+          }
+        },
+        "type": "ia.display.tag-browse-tree"
+      },
+      {
+        "meta": {
+          "name": "txt_1",
+          "tooltip": {
+            "enabled": true,
+            "tail": false
+          }
+        },
+        "position": {
+          "height": 37,
+          "width": 171,
+          "x": 342,
+          "y": 380
+        },
+        "type": "ia.input.text-field"
+      },
+      {
+        "custom": {
+          "t": "value"
+        },
+        "meta": {
+          "name": "txt_3"
+        },
+        "position": {
+          "height": 37,
+          "width": 171,
+          "x": 342,
+          "y": 508
+        },
+        "propConfig": {
+          "custom.test": {
+            "binding": {
+              "config": {
+                "expression": "tag(\"[default]\"+{../txt3_bind.props.text})"
+              },
+              "type": "expr"
+            }
+          },
+          "props.text": {
+            "binding": {
+              "config": {
+                "expression": "tag(\"[default]\"+{../txt3_bind.props.text})"
+              },
+              "type": "expr"
+            }
+          }
+        },
+        "type": "ia.input.text-field"
+      },
+      {
+        "meta": {
+          "name": "txt_2"
+        },
+        "position": {
+          "height": 37,
+          "width": 171,
+          "x": 342,
+          "y": 442
+        },
+        "type": "ia.input.text-field"
+      },
+      {
+        "meta": {
+          "name": "tagbrowse_textfield"
+        },
+        "position": {
+          "height": 37,
+          "width": 171,
+          "x": 342,
+          "y": 569
+        },
+        "propConfig": {
+          "custom.tag": {
+            "binding": {
+              "config": {
+                "path": "../TagBrowseTree.props.selection.values[0]"
+              },
+              "type": "property"
+            }
+          },
+          "props.text": {
+            "binding": {
+              "config": {
+                "path": "this.custom.tag"
+              },
+              "type": "property"
+            }
+          }
+        },
+        "type": "ia.input.text-field"
+      },
+      {
+        "meta": {
+          "name": "txt1_bind"
+        },
+        "position": {
+          "height": 37,
+          "width": 171,
+          "x": 541,
+          "y": 380
+        },
+        "type": "ia.input.text-field"
+      },
+      {
+        "meta": {
+          "name": "txt2_bind"
+        },
+        "position": {
+          "height": 37,
+          "width": 171,
+          "x": 541,
+          "y": 442
+        },
+        "type": "ia.input.text-field"
+      },
+      {
+        "custom": {
+          "key": null
+        },
+        "meta": {
+          "name": "txt3_bind"
+        },
+        "position": {
+          "height": 37,
+          "width": 171,
+          "x": 541,
+          "y": 508
+        },
+        "propConfig": {
+          "custom.1": {
+            "binding": {
+              "config": {
+                "path": "../txt_val.props.text"
+              },
+              "type": "property"
+            }
+          },
+          "custom.test": {
+            "binding": {
+              "config": {
+                "path": "this.props.text"
+              },
+              "transforms": [
+                {
+                  "code": "\treturn value.split(\"/\")[0]",
+                  "type": "script"
+                }
+              ],
+              "type": "property"
+            }
+          },
+          "custom.val": {
+            "binding": {
+              "config": {
+                "path": "../txt_val.props.text"
+              },
+              "type": "property"
+            }
+          }
+        },
+        "props": {
+          "text": "Test/1"
+        },
+        "type": "ia.input.text-field"
+      },
+      {
+        "meta": {
+          "name": "txt_val"
+        },
+        "position": {
+          "height": 33,
+          "width": 45,
+          "x": 237,
+          "y": 380
+        },
+        "props": {
+          "text": 4
+        },
+        "type": "ia.input.text-field"
+      }
+    ],
+    "meta": {
+      "name": "root"
+    },
+    "type": "ia.container.coord"
+  }
+}

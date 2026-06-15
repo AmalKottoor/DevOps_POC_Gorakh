@@ -1,0 +1,308 @@
+{
+  "custom": {},
+  "params": {},
+  "props": {
+    "defaultSize": {
+      "height": 450,
+      "width": 500
+    }
+  },
+  "root": {
+    "children": [
+      {
+        "children": [
+          {
+            "meta": {
+              "name": "Label"
+            },
+            "position": {
+              "basis": "500px",
+              "grow": 1
+            },
+            "props": {
+              "style": {
+                "fontSize": 18,
+                "textAlign": "center"
+              },
+              "text": "Please Ensure to Complete the Below Steps"
+            },
+            "type": "ia.display.label"
+          },
+          {
+            "meta": {
+              "name": "Label_0"
+            },
+            "position": {
+              "basis": "500px",
+              "grow": 1
+            },
+            "propConfig": {
+              "props.text": {
+                "binding": {
+                  "config": {
+                    "fallbackDelay": 2.5,
+                    "mode": "direct",
+                    "tagPath": "[System]Gateway/CurrentDateTime"
+                  },
+                  "transforms": [
+                    {
+                      "code": "\treturn system.date.format(value,\u0027dd-MMMM-yyyy HH:mm:ss a\u0027)",
+                      "type": "script"
+                    }
+                  ],
+                  "type": "tag"
+                }
+              }
+            },
+            "props": {
+              "style": {
+                "fontSize": 18,
+                "textAlign": "center"
+              }
+            },
+            "type": "ia.display.label"
+          }
+        ],
+        "meta": {
+          "name": "Header_FlexContainer"
+        },
+        "position": {
+          "basis": "100px",
+          "grow": 1
+        },
+        "props": {
+          "alignContent": "center",
+          "justify": "space-around",
+          "wrap": "wrap"
+        },
+        "type": "ia.container.flex"
+      },
+      {
+        "children": [
+          {
+            "meta": {
+              "name": "Checkbox_R0"
+            },
+            "position": {
+              "basis": "36px"
+            },
+            "props": {
+              "selected": true,
+              "text": "Power On Filler and Packaging Machine"
+            },
+            "type": "ia.input.checkbox"
+          },
+          {
+            "meta": {
+              "name": "Checkbox_R1"
+            },
+            "position": {
+              "basis": "36px"
+            },
+            "props": {
+              "selected": true,
+              "text": "Remove And Discard Cups on Turntable"
+            },
+            "type": "ia.input.checkbox"
+          },
+          {
+            "meta": {
+              "name": "Checkbox_R2"
+            },
+            "position": {
+              "basis": "36px"
+            },
+            "props": {
+              "selected": true,
+              "text": "Check Cup Lid Level And Add More If Necessary"
+            },
+            "type": "ia.input.checkbox"
+          },
+          {
+            "meta": {
+              "name": "Checkbox_R3"
+            },
+            "position": {
+              "basis": "36px"
+            },
+            "props": {
+              "selected": true,
+              "text": "Clear FAULTS on Both Packaging And Filler Machines"
+            },
+            "type": "ia.input.checkbox"
+          },
+          {
+            "meta": {
+              "name": "Checkbox_R4"
+            },
+            "position": {
+              "basis": "36px"
+            },
+            "props": {
+              "selected": true,
+              "text": "Press HEAT ON Displayed on Packaging HMI"
+            },
+            "type": "ia.input.checkbox"
+          },
+          {
+            "meta": {
+              "name": "Checkbox_R5"
+            },
+            "position": {
+              "basis": "36px"
+            },
+            "props": {
+              "selected": true,
+              "text": "Check Hopper Fill Level"
+            },
+            "type": "ia.input.checkbox"
+          },
+          {
+            "meta": {
+              "name": "Checkbox_R6"
+            },
+            "position": {
+              "basis": "36px"
+            },
+            "props": {
+              "selected": true,
+              "text": "Vacuum Debris on Turn Table and Inside"
+            },
+            "type": "ia.input.checkbox"
+          },
+          {
+            "meta": {
+              "name": "Checkbox_R7"
+            },
+            "position": {
+              "basis": "36px"
+            },
+            "props": {
+              "selected": true,
+              "text": "Check Cup Level and Add More If Necesssary"
+            },
+            "type": "ia.input.checkbox"
+          }
+        ],
+        "meta": {
+          "name": "Body_FlexContainer"
+        },
+        "position": {
+          "basis": "600px",
+          "grow": 1
+        },
+        "props": {
+          "direction": "column"
+        },
+        "type": "ia.container.flex"
+      },
+      {
+        "children": [
+          {
+            "meta": {
+              "name": "Label"
+            },
+            "position": {
+              "basis": "141px",
+              "grow": 1
+            },
+            "propConfig": {
+              "props.text": {
+                "binding": {
+                  "config": {
+                    "expression": "\"Order Details :\""
+                  },
+                  "type": "expr"
+                }
+              }
+            },
+            "type": "ia.display.label"
+          },
+          {
+            "events": {
+              "component": {
+                "onActionPerformed": {
+                  "config": {
+                    "script": "\tAlways_True \u003d True\t\n\tself.parent.parent.getChild(\"Body_FlexContainer\").getChild(\"Checkbox_R0\").props.selected \u003d Always_True\n\tself.parent.parent.getChild(\"Body_FlexContainer\").getChild(\"Checkbox_R1\").props.selected \u003d Always_True\n\tself.parent.parent.getChild(\"Body_FlexContainer\").getChild(\"Checkbox_R2\").props.selected \u003d Always_True\n\tself.parent.parent.getChild(\"Body_FlexContainer\").getChild(\"Checkbox_R3\").props.selected \u003d Always_True\n\tself.parent.parent.getChild(\"Body_FlexContainer\").getChild(\"Checkbox_R4\").props.selected \u003d Always_True\n\tself.parent.parent.getChild(\"Body_FlexContainer\").getChild(\"Checkbox_R5\").props.selected \u003d Always_True\n\tself.parent.parent.getChild(\"Body_FlexContainer\").getChild(\"Checkbox_R6\").props.selected \u003d Always_True\n\tself.parent.parent.getChild(\"Body_FlexContainer\").getChild(\"Checkbox_R7\").props.selected \u003d Always_True\n\t"
+                  },
+                  "scope": "G",
+                  "type": "script"
+                }
+              }
+            },
+            "meta": {
+              "name": "Button"
+            },
+            "position": {
+              "basis": "118px"
+            },
+            "props": {
+              "text": "Select All"
+            },
+            "type": "ia.input.button"
+          },
+          {
+            "events": {
+              "component": {
+                "onActionPerformed": [
+                  {
+                    "config": {
+                      "script": "#\tmessageType  \u003d \u0027Button Disbale\u0027\n#\tpayload \u003d {\u0027Enable\u0027: False}\n#\tsystem.perspective.sendMessage(messageType, payload)\n\tsystem.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/LogicalTags/Sequence_Reset\"], [0])\n#\tSimulationLogic.simulationLogic(\u0027isCdBFnM\u0027, \u0027Popups/LineClearance_Screen\u0027)\n\tNew_SimulationLogic.simulationLogic(\u0027isCdBFnM\u0027, \u0027Popups/LineClearance_Screen\u0027)\n"
+                    },
+                    "scope": "G",
+                    "type": "script"
+                  },
+                  {
+                    "config": {
+                      "script": "\t\t\n\timport time\n\timport random\n\t\n\tWOData \u003d system.tag.readBlocking([\"[Tulip_Test]TableData\"])[0].value\n\tWOCount \u003d WOData.getRowCount()\n\t#print WOCount\n\tWOID \u003d WOData.getValueAt(0,0)\n\t#print WOID\n\tsystem.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/TotalWO\"], [WOCount])\n\tsystem.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/Operation/Idle\"], [False]) \n\t\n\t# Read total work orders\n\ttotalWO \u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/TotalWO\"])[0].value\n\t#Done , WorkinProgress,Planned, OnHold (Resume State)\n\t#\n\tsystem.perspective.closePopup(\u0027\u0027)\n\tfor wo in range(0, totalWO):\n\t\tPresent_Status \u003d str(WOData.getValueAt(wo,\"Status\"))\n\t\tif (Present_Status) !\u003d \"Done \" :\n\t\t\tcurrent_work_order \u003d WOData.getValueAt(wo,\"Workorder ID\")\n\t\t\tprint wo\n\t\t\tprint totalWO\n\t\t\tif (totalWO - wo) !\u003d 1:\n\t\t\t\tnext_work_order \u003d WOData.getValueAt(wo+1,\"Workorder ID\")\n\t\t#\t\tprint next_work_order\n\t\t\t\tsystem.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/WorkOrderNext\"], [next_work_order])\n\t\t#\telse:\n\t\t#\t\tsystem.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/WorkOrderNext\"], [\"\"])\n\t\t\tsystem.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/WorkOrder\"], [current_work_order])\n\t\t\tTarget_work_order_Qty \u003d WOData.getValueAt(wo,\"Target Qty\")\n\t\t\tsystem.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/TargetQty\"], [Target_work_order_Qty])\n\t\t#\tprint Target_work_order_Qty\n\t\t\t#system.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/TotalQty\"], [Target_work_order_Qty])\n\t\t\toperator_id \u003d WOData.getValueAt(wo,\"Operator ID\")\n\t\t#\tprint operator_id\n\t\t\tsystem.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/operatorid\"], [operator_id])\n\t\t\tshift \u003d WOData.getValueAt(wo,\"Shift\")\n\t\t#\tprint shift\n\t\t\tsystem.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/Shift\"], [shift])\n\t\t\tWOData \u003d system.tag.readBlocking([\"[Tulip_Test]TableData\"])[0].value\n\t\t\tnewData \u003d system.dataset.updateRow(WOData, wo, {\"Status\": \"Inprocess\"})\n\t\t\tsystem.tag.writeBlocking([\"[Tulip_Test]TableData\"], [newData])\n\t\t\t# print \"🔄 Starting Work Order:\", work_order\n\t\t\t\n\t\t\t# Reset KPI counters\n\t\t\tsystem.tag.writeBlocking([\n\t\t\t    \"[MxD_Cupfiller]VirtualMachine/KPIs/GoodQty\",\n\t\t\t    \"[MxD_Cupfiller]VirtualMachine/KPIs/DefectQty\",\n\t\t\t    \"[MxD_Cupfiller]VirtualMachine/KPIs/Downtime\",\n\t\t\t    \"[MxD_Cupfiller]VirtualMachine/KPIs/Runtime\",\n\t\t\t    \"[MxD_Cupfiller]VirtualMachine/KPIs/TotalQty\"\n\t\t\t], [0, 0, 0, 0 ,0])\n\t\t\t\t\n\t\t\t\t# Setup duration logic\n\t\t\tif wo \u003d\u003d 0:\n\t\t\t    system.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/LogicalTags/SetupDuration\"], [5])\n\t\t\t    setup_duration \u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/LogicalTags/SetupDuration\"])[0].value\n\t\t\t    \n\t\t\telse:\n\t\t\t    setup \u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/LogicalTags/SetupDuration\"])[0].value\n\t\t\t    system.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/LogicalTags/SetupDuration\"], [max(setup - 1, 0)])\n\t\t\t    setup_duration \u003d 0 # Force the value to zero for rest of the wo  \n\t\t\t    \n\t\t\tif (totalWO - wo) \u003d\u003d 1:\n\t\t\t\tsystem.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/WorkOrderNext\"], [\"\"])\n\t\t\t# Read TotalQty and StandardRate\n\t\t\tTotalQty \u003d Target_work_order_Qty\n\t\t\t#system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/TotalQty\"])[0].value\n\t\t\tStandardRate \u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/StandardRate\"])[0].value\n\t\t\t\n\t\t\t# Generate defect positions\n\t\t\tdefect_count \u003d int(round(0.1 * TotalQty))\n\t\t\tdefect_indices \u003d random.sample(range(TotalQty), defect_count)\n\t\t\t\n\t\t\thalfway_point \u003d TotalQty // 2\n\t\t\tdowntime_triggered \u003d False\n\t\t\t\n\t\t\ttime.sleep(StandardRate)\n\t\t\tstart \u003d system.date.now()\n\t\t\tsystem.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/StartDate\"], [start])\n\t\t\t\n\t\t\tproduced \u003d 0\n\t\t\tdowntime_total \u003d 0\n\t\t\tRuntimeCalc \u003d 0\n\t\t\tsystem.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/Runtime\"], [0])\n\t\t\twhile produced \u003c TotalQty:\n\t\t\t    # Trigger randomized downtime if halfway and at least 15\n\t\t\t    if not downtime_triggered and produced \u003d\u003d halfway_point and halfway_point \u003e\u003d 15:\n\t\t\t        random_downtime \u003d random.randint(15, 30)  # secs\n\t\t\t        print \"⏸️ Triggering downtime:\", random_downtime, \"seconds\"\n\t\t\t        down_start \u003d system.date.now()\n\t\t\t        system.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/Operation/Down\"], [True])\n\t\t\t        system.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/Downtime\"], [random_downtime])\n\t\t\t        time.sleep(random_downtime)\n\t\t\t        system.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/Operation/Down\"], [False])\n\t\t\t        down_end \u003d system.date.now()\n\t\t\t        downtime \u003d system.date.secondsBetween(down_start, down_end)\n\t\t\t        downtime_total +\u003d downtime\n\t\t\t        #system.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/Downtime\"], [downtime])\n\t\t\t        # print \"✔️ Downtime complete:\", downtime, \"seconds\"\n\t\t\t        downtime_triggered \u003d True\n\t\t\t\n\t\t\t    time.sleep(StandardRate)\n\t\t\t\n\t\t\t    if produced in defect_indices:\n\t\t\t\t\tdq \u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/DefectQty\"])[0].value\n\t\t\t\t\tsystem.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/DefectQty\"], [dq + 1])\n\t\t\t\t\tprint \"update defect pcs \"\n\t\t\t\t\td1 \u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/DefectQty\"])[0].value\n\t\t\t\t\tg1 \u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/GoodQty\"])[0].value\n\t\t\t\t\ttt \u003d g1 +d1  \n\t\t\t\t\tprint \"update Total pcs \"\n\t\t\t\t\tsystem.tag.writeBlocking(\"[MxD_Cupfiller]VirtualMachine/KPIs/TotalQty\",[tt])\n\t\t\t    else:\n\t\t\t\t\tgq \u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/GoodQty\"])[0].value\n\t\t\t\t\tsystem.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/GoodQty\"], [gq + 1])\n\t\t\t\t\tprint \"update Good pcs \"\n\t\t\t\t\td1 \u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/DefectQty\"])[0].value\n\t\t\t\t\tg1 \u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/GoodQty\"])[0].value\n\t\t\t\t\ttt \u003d g1 +d1  \n\t\t\t\t\tprint \"update Total pcs \"\n\t\t\t\t\tsystem.tag.writeBlocking(\"[MxD_Cupfiller]VirtualMachine/KPIs/TotalQty\",[tt])\n\t\t\t\t\t\n\t\t\t    RuntimeCalc \u003d RuntimeCalc + StandardRate\n\t\t\t    system.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/Runtime\"], [RuntimeCalc])\n\t\t\t    produced +\u003d 1\n\t\t\tend \u003d system.date.now()\n\t\t\truntime \u003d system.date.secondsBetween(start, end)\n\t\t\tsystem.tag.writeBlocking([\n\t\t\t    \"[MxD_Cupfiller]VirtualMachine/KPIs/EndDate\",\n\t\t\t    \"[MxD_Cupfiller]VirtualMachine/KPIs/Runtime\" \t\t    \n\t\t\t], [end, runtime])\n\t\t\t\n\t\t\t# Write defect reason only if DefectQty \u003e 0\n\t\t\tdefect_qty \u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/DefectQty\"])[0].value\n\t\t\tif defect_qty \u003e 0:\n\t\t\t    reason \u003d \"Underfilled\" if wo % 2 \u003d\u003d 1 else \"Overfilled\"\n\t\t\t    system.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/DefectReason\"], [reason])\n\t\t\t\n\t\t\tif wo \u003d\u003d totalWO:\n\t\t\t    system.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/LogicalTags/LineClearanceDuration\"], [5])\n\t\t\t    system.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/WorkOrderNext\"], [\"\"])\n\t\t\t    line_clearanceduration \t\u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/LogicalTags/LineClearanceDuration\"])[0].value\n\t\t\telse:\n\t\t\t\tline_clearanceduration \u003d 0\n\t\t\t\t\n\t\t\tWOData \t\t\t\u003d system.tag.readBlocking([\"[Tulip_Test]TableData\"])[0].value\n\t\t\tqty_scrap \t\t\u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/DefectQty\"])[0].value\n\t\t\tgood_quantity \t\u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/GoodQty\"])[0].value\n\t\t\tqty_complete \t\u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/TotalQty\"])[0].value\n\t\t\t#good_quantity + qty_scrap\n\t\t\t\n\t\t\t#setup_duration \u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/LogicalTags/SetupDuration\"])[0].value\n\t\t\t#line_clearanceduration \t\u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/LogicalTags/LineClearanceDuration\"])[0].value\n\t\t\t\n\t\t\tactual_work_orderduration \t\u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/Runtime\"])[0].value\n\t\t\tdowntimeduration \t\t\t\u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/Downtime\"])[0].value\n\t\t\toee \t\t\t\u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/OEE\"])[0].value\n\t\t\t\n\t\t\tavailability \t\u003d (system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/Availability\"])[0].value)\n\t\t\tperformance \t\u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/Performance\"])[0].value\n\t\t\tquality \t\t\u003d system.tag.readBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/Quality\"])[0].value\n\t\t\t#system.tag.writeBlocking(\"[MxD_Cupfiller]VirtualMachine/KPIs/TotalQty\",[tt]) # new added \n\t\n\t\t\tnewData \t\t\u003d system.dataset.updateRow(WOData, wo, {\"Status\": \"Done\",\"Defect Qty\": qty_scrap,\"Good Qty\":good_quantity,\"Total Qty\":qty_complete,\"Setup Duration\":setup_duration,\"LineClearance Duration\":line_clearanceduration,\"Workorder Duration\":actual_work_orderduration,\"Downtime(Sec.)\":downtimeduration,\"OEE(%)\":oee,\"Availability(%)\":availability,\"Performance(%)\":performance,\"Quality(%)\":quality})\n\t\t#\tprint newData\n\t\t\tsystem.tag.writeBlocking([\"[Tulip_Test]TableData\"], [newData])\n\t#\t\t\ttime.sleep(2)\n\t\t\tprint \"Completed Period\"\n\t\t\t# Adjust WO count\n\t\t\tsystem.tag.writeBlocking([\"[MxD_Cupfiller]VirtualMachine/KPIs/TotalWO\"], [totalWO - wo])\n\t\t\tRuntimeCalc \u003d 0\n\t\t\t\n\t\telif (Present_Status) \u003d\u003d \"Done\" :\n\t\t\tcontinue;\n\t\telse:\n\t\t\tbreak;\n\t\t\t\n\t# Pop up Screen script \n\tid \u003d \u0027mEFeVAT4\u0027\n\tview \u003d \u0027Popups/LineClearance_Screen\u0027\n\tsystem.perspective.openPopup(id, view)\t\t"
+                    },
+                    "enabled": false,
+                    "scope": "G",
+                    "type": "script"
+                  }
+                ]
+              }
+            },
+            "meta": {
+              "name": "Button_0"
+            },
+            "position": {
+              "basis": "140px"
+            },
+            "propConfig": {
+              "props.enabled": {
+                "binding": {
+                  "config": {
+                    "expression": "if ( ( {.../Body_FlexContainer/Checkbox_R0.props.selected} \u0026\u0026\r\n{.../Body_FlexContainer/Checkbox_R1.props.selected} \u0026\u0026\r\n{.../Body_FlexContainer/Checkbox_R2.props.selected} \u0026\u0026\r\n{.../Body_FlexContainer/Checkbox_R3.props.selected} \u0026\u0026\r\n{.../Body_FlexContainer/Checkbox_R4.props.selected} \u0026\u0026\r\n{.../Body_FlexContainer/Checkbox_R5.props.selected} \u0026\u0026\r\n{.../Body_FlexContainer/Checkbox_R6.props.selected} \u0026\u0026\r\n{.../Body_FlexContainer/Checkbox_R7.props.selected} ) \u003d True , True, False)\r\n"
+                  },
+                  "type": "expr"
+                }
+              }
+            },
+            "props": {
+              "text": "Complete Setup"
+            },
+            "type": "ia.input.button"
+          }
+        ],
+        "meta": {
+          "name": "Footer_FlexContainer"
+        },
+        "position": {
+          "basis": "100px"
+        },
+        "props": {
+          "justify": "flex-end"
+        },
+        "type": "ia.container.flex"
+      }
+    ],
+    "meta": {
+      "name": "root"
+    },
+    "props": {
+      "direction": "column"
+    },
+    "type": "ia.container.flex"
+  }
+}

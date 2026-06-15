@@ -1,0 +1,453 @@
+{
+  "custom": {},
+  "params": {
+    "Heat_on": {
+      "Bit": 0,
+      "Enable": true,
+      "Label": "Heats On"
+    },
+    "Heats_Rdy": {
+      "Bit": 1,
+      "Enable": true,
+      "Label": "Heats Ready"
+    },
+    "Nopower": {
+      "Bit": "value",
+      "Enable": true,
+      "Label": "No Power"
+    },
+    "Powered": {
+      "Bit": 1,
+      "Enable": true,
+      "Label": "Powered"
+    },
+    "Running": {
+      "Bit": 1,
+      "Enable": true,
+      "Label": "Running"
+    },
+    "Stop": {
+      "Bit": 0,
+      "Enable": true,
+      "Label": "Stop"
+    },
+    "key": [
+      {
+        "Bit": "value",
+        "Enable": "value",
+        "Name": "value"
+      },
+      {
+        "Bit": "value",
+        "Enable": "value",
+        "Name": "value"
+      }
+    ]
+  },
+  "propConfig": {
+    "params.Heat_on": {
+      "paramDirection": "input",
+      "persistent": true
+    },
+    "params.Heat_on.Bit": {
+      "onChange": {
+        "enabled": false,
+        "script": "\t#{[MQTT Engine]Edge Nodes/ABC_Corporation/Chicago_MxD/Area_CupFilling/Machine1/Operation/HeatsOn}\n\t"
+      }
+    },
+    "params.Heats_Rdy": {
+      "paramDirection": "input",
+      "persistent": true
+    },
+    "params.Nopower": {
+      "paramDirection": "input",
+      "persistent": true
+    },
+    "params.Powered": {
+      "paramDirection": "input",
+      "persistent": true
+    },
+    "params.Powered.Bit": {
+      "onChange": {
+        "enabled": false,
+        "script": "\t#{[MxD_Cupfiller]VirtualMachine/MachineState/Powered}"
+      }
+    },
+    "params.Running": {
+      "paramDirection": "input",
+      "persistent": true
+    },
+    "params.Stop": {
+      "paramDirection": "input",
+      "persistent": true
+    },
+    "params.key": {
+      "paramDirection": "input",
+      "persistent": true
+    }
+  },
+  "props": {
+    "defaultSize": {
+      "height": 500,
+      "width": 300
+    }
+  },
+  "root": {
+    "children": [
+      {
+        "children": [
+          {
+            "meta": {
+              "name": "Icon"
+            },
+            "position": {
+              "basis": "30px"
+            },
+            "props": {
+              "path": "material/museum"
+            },
+            "type": "ia.display.icon"
+          },
+          {
+            "meta": {
+              "name": "Label"
+            },
+            "position": {
+              "basis": "90%"
+            },
+            "props": {
+              "style": {
+                "classes": "Header/Header"
+              },
+              "text": "Machine State",
+              "textStyle": {
+                "fontSize": "1.2vw",
+                "textAlign": "center"
+              }
+            },
+            "type": "ia.display.label"
+          }
+        ],
+        "meta": {
+          "name": "FlexContainer"
+        },
+        "position": {
+          "basis": "12%"
+        },
+        "type": "ia.container.flex"
+      },
+      {
+        "meta": {
+          "name": "Label_0"
+        },
+        "position": {
+          "basis": "32px"
+        },
+        "propConfig": {
+          "position.display": {
+            "binding": {
+              "config": {
+                "path": "view.params.Nopower.Enable"
+              },
+              "type": "property"
+            }
+          },
+          "props.text": {
+            "binding": {
+              "config": {
+                "path": "view.params.Nopower.Label"
+              },
+              "type": "property"
+            }
+          }
+        },
+        "props": {
+          "style": {
+            "backgroundColor": "#D5D5D5",
+            "borderStyle": "groove",
+            "borderWidth": "1%",
+            "fontSize": "1.0vw",
+            "fontWeight": "bolder",
+            "textAlign": "center"
+          }
+        },
+        "type": "ia.display.label"
+      },
+      {
+        "meta": {
+          "name": "Label_1"
+        },
+        "position": {
+          "basis": "32px"
+        },
+        "propConfig": {
+          "position.display": {
+            "binding": {
+              "config": {
+                "path": "view.params.Powered.Enable"
+              },
+              "type": "property"
+            }
+          },
+          "props.style.backgroundColor": {
+            "binding": {
+              "config": {
+                "expression": "if({view.params.Powered.Bit}\u003d True,\"#FF8C00\",\"#D5D5D5\")\r\n"
+              },
+              "type": "expr"
+            }
+          },
+          "props.text": {
+            "binding": {
+              "config": {
+                "path": "view.params.Powered.Label"
+              },
+              "type": "property"
+            }
+          }
+        },
+        "props": {
+          "style": {
+            "borderStyle": "groove",
+            "borderWidth": "1%",
+            "fontSize": "1.0vw",
+            "fontWeight": "bolder",
+            "textAlign": "center"
+          }
+        },
+        "type": "ia.display.label"
+      },
+      {
+        "meta": {
+          "name": "Label_2"
+        },
+        "position": {
+          "basis": "32px"
+        },
+        "propConfig": {
+          "position.display": {
+            "binding": {
+              "config": {
+                "path": "view.params.Heat_on.Enable"
+              },
+              "type": "property"
+            }
+          },
+          "props.style.backgroundColor": {
+            "binding": {
+              "config": {
+                "expression": "if({view.params.Heat_on.Bit}\u003d true,\u0027#FFFF47\u0027,\u0027#D5D5D5\u0027)\r\n//{[MQTT Engine]Edge Nodes/ABC_Corporation/Chicago_MxD/Area_CupFilling/Machine1/Operation/HeatsOn}"
+              },
+              "type": "expr"
+            }
+          },
+          "props.text": {
+            "binding": {
+              "config": {
+                "path": "view.params.Heat_on.Label"
+              },
+              "type": "property"
+            }
+          }
+        },
+        "props": {
+          "style": {
+            "borderStyle": "groove",
+            "borderWidth": "1%",
+            "fontSize": "1.0vw",
+            "fontWeight": "bolder",
+            "textAlign": "center"
+          }
+        },
+        "type": "ia.display.label"
+      },
+      {
+        "meta": {
+          "name": "Label_3"
+        },
+        "position": {
+          "basis": "32px"
+        },
+        "propConfig": {
+          "position.display": {
+            "binding": {
+              "config": {
+                "path": "view.params.Heats_Rdy.Enable"
+              },
+              "type": "property"
+            }
+          },
+          "props.style.backgroundColor": {
+            "binding": {
+              "config": {
+                "expression": "if({view.params.Heats_Rdy.Bit}\u003d true,\u0027#4747FF\u0027,\u0027#D5D5D5\u0027)\r\n//{[MQTT Engine]Edge Nodes/ABC_Corporation/Chicago_MxD/Area_CupFilling/Machine1/Operation/HeatsReady}"
+              },
+              "type": "expr"
+            }
+          },
+          "props.text": {
+            "binding": {
+              "config": {
+                "path": "view.params.Heats_Rdy.Label"
+              },
+              "type": "property"
+            }
+          }
+        },
+        "props": {
+          "style": {
+            "borderStyle": "groove",
+            "borderWidth": "1%",
+            "fontSize": "1.0vw",
+            "fontWeight": "bolder",
+            "textAlign": "center"
+          }
+        },
+        "type": "ia.display.label"
+      },
+      {
+        "meta": {
+          "name": "Label_4"
+        },
+        "position": {
+          "basis": "32px"
+        },
+        "propConfig": {
+          "position.display": {
+            "binding": {
+              "config": {
+                "path": "view.params.Running.Enable"
+              },
+              "type": "property"
+            }
+          },
+          "props.style.backgroundColor": {
+            "binding": {
+              "config": {
+                "expression": "if({view.params.Running.Bit}\u003d True,\u0027#FFFF47\u0027,\u0027#D5D5D5\u0027)\r\n//{[MQTT Engine]Edge Nodes/ABC_Corporation/Chicago_MxD/Area_CupFilling/Machine1/Operation/Stop}"
+              },
+              "type": "expr"
+            }
+          },
+          "props.text": {
+            "binding": {
+              "config": {
+                "path": "view.params.Running.Label"
+              },
+              "type": "property"
+            }
+          }
+        },
+        "props": {
+          "style": {
+            "borderStyle": "groove",
+            "borderWidth": "1%",
+            "fontSize": "1.0vw",
+            "fontWeight": "bolder",
+            "textAlign": "center"
+          }
+        },
+        "type": "ia.display.label"
+      },
+      {
+        "meta": {
+          "name": "Label_5"
+        },
+        "position": {
+          "basis": "32px"
+        },
+        "propConfig": {
+          "position.display": {
+            "binding": {
+              "config": {
+                "path": "view.params.Stop.Enable"
+              },
+              "type": "property"
+            }
+          },
+          "props.style.backgroundColor": {
+            "binding": {
+              "config": {
+                "expression": "if({view.params.Stop.Bit}\u003d True,\u0027#FFFF47\u0027,\u0027#D5D5D5\u0027)\r\n//{[MQTT Engine]Edge Nodes/ABC_Corporation/Chicago_MxD/Area_CupFilling/Machine1/Operation/Stop}"
+              },
+              "type": "expr"
+            }
+          },
+          "props.text": {
+            "binding": {
+              "config": {
+                "path": "view.params.Stop.Label"
+              },
+              "type": "property"
+            }
+          }
+        },
+        "props": {
+          "style": {
+            "borderStyle": "groove",
+            "borderWidth": "1%",
+            "fontSize": "1.0vw",
+            "fontWeight": "bolder",
+            "textAlign": "center"
+          }
+        },
+        "type": "ia.display.label"
+      },
+      {
+        "meta": {
+          "name": "Label_6"
+        },
+        "position": {
+          "basis": "32px"
+        },
+        "propConfig": {
+          "position.display": {
+            "binding": {
+              "config": {
+                "path": "view.params.Stop.Enable"
+              },
+              "type": "property"
+            }
+          },
+          "props.style.backgroundColor": {
+            "binding": {
+              "config": {
+                "expression": "if({view.params.Stop.Bit}\u003d True,\u0027#FFFF47\u0027,\u0027#D5D5D5\u0027)\r\n//{[MQTT Engine]Edge Nodes/ABC_Corporation/Chicago_MxD/Area_CupFilling/Machine1/Operation/Stop}"
+              },
+              "type": "expr"
+            }
+          },
+          "props.text": {
+            "binding": {
+              "config": {
+                "path": "view.params.Stop.Label"
+              },
+              "type": "property"
+            }
+          }
+        },
+        "props": {
+          "style": {
+            "borderStyle": "groove",
+            "borderWidth": "1%",
+            "fontSize": "1.0vw",
+            "fontWeight": "bolder",
+            "textAlign": "center"
+          }
+        },
+        "type": "ia.display.label"
+      }
+    ],
+    "meta": {
+      "name": "root"
+    },
+    "props": {
+      "direction": "column",
+      "style": {
+        "backgroundColor": "#AAAAAA66",
+        "classes": "Header/Card_border"
+      }
+    },
+    "type": "ia.container.flex"
+  }
+}
