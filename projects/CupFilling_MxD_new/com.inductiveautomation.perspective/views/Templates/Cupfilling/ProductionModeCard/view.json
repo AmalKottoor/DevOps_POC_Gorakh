@@ -1,0 +1,222 @@
+{
+  "custom": {},
+  "params": {
+    "Down": {
+      "Bit": 0,
+      "Enable": true,
+      "Label": "Down"
+    },
+    "Idle": {
+      "Bit": 0,
+      "Enable": true,
+      "Label": "Idle"
+    },
+    "Production": {
+      "Bit": 0,
+      "Enable": true,
+      "Label": "Production"
+    },
+    "Schedule": {
+      "Bit": 0,
+      "Enable": true,
+      "Label": "Schedule Down"
+    }
+  },
+  "propConfig": {
+    "params.Down": {
+      "paramDirection": "input",
+      "persistent": true
+    },
+    "params.Idle": {
+      "paramDirection": "input",
+      "persistent": true
+    },
+    "params.Production": {
+      "paramDirection": "input",
+      "persistent": true
+    },
+    "params.Schedule": {
+      "paramDirection": "input",
+      "persistent": true
+    }
+  },
+  "props": {
+    "defaultSize": {
+      "height": 500,
+      "width": 300
+    }
+  },
+  "root": {
+    "children": [
+      {
+        "children": [
+          {
+            "meta": {
+              "name": "Icon"
+            },
+            "position": {
+              "basis": "30px"
+            },
+            "props": {
+              "path": "material/play_for_work"
+            },
+            "type": "ia.display.icon"
+          },
+          {
+            "meta": {
+              "name": "Label"
+            },
+            "position": {
+              "basis": "90%"
+            },
+            "props": {
+              "style": {
+                "classes": "Header/Header"
+              },
+              "text": "Production Mode",
+              "textStyle": {
+                "fontSize": "1.2vw",
+                "textAlign": "center"
+              }
+            },
+            "type": "ia.display.label"
+          }
+        ],
+        "meta": {
+          "name": "FlexContainer"
+        },
+        "position": {
+          "basis": "15%"
+        },
+        "type": "ia.container.flex"
+      },
+      {
+        "meta": {
+          "name": "Label_0"
+        },
+        "position": {
+          "basis": "32px"
+        },
+        "propConfig": {
+          "props.text": {
+            "binding": {
+              "config": {
+                "path": "view.params.Idle.Label"
+              },
+              "type": "property"
+            }
+          }
+        },
+        "props": {
+          "style": {
+            "backgroundColor": "#D5D5D5",
+            "borderStyle": "groove",
+            "borderWidth": "1%",
+            "fontSize": "1.0vw",
+            "fontWeight": "bolder",
+            "textAlign": "center"
+          }
+        },
+        "type": "ia.display.label"
+      },
+      {
+        "meta": {
+          "name": "Label_1"
+        },
+        "position": {
+          "basis": "32px"
+        },
+        "propConfig": {
+          "props.text": {
+            "binding": {
+              "config": {
+                "path": "view.params.Schedule.Label"
+              },
+              "type": "property"
+            }
+          }
+        },
+        "props": {
+          "style": {
+            "backgroundColor": "#D5D5D5",
+            "borderStyle": "groove",
+            "borderWidth": "1%",
+            "fontSize": "1.0vw",
+            "fontWeight": "bolder",
+            "textAlign": "center"
+          }
+        },
+        "type": "ia.display.label"
+      },
+      {
+        "meta": {
+          "name": "Label_2"
+        },
+        "position": {
+          "basis": "32px"
+        },
+        "propConfig": {
+          "props.text": {
+            "binding": {
+              "config": {
+                "path": "view.params.Production.Label"
+              },
+              "type": "property"
+            }
+          }
+        },
+        "props": {
+          "style": {
+            "backgroundColor": "#00D900",
+            "borderStyle": "groove",
+            "borderWidth": "1%",
+            "fontSize": "1.0vw",
+            "fontWeight": "bolder",
+            "textAlign": "center"
+          }
+        },
+        "type": "ia.display.label"
+      },
+      {
+        "meta": {
+          "name": "Label_3"
+        },
+        "position": {
+          "basis": "32px"
+        },
+        "propConfig": {
+          "props.text": {
+            "binding": {
+              "config": {
+                "path": "view.params.Down.Label"
+              },
+              "type": "property"
+            }
+          }
+        },
+        "props": {
+          "style": {
+            "backgroundColor": "#D5D5D5",
+            "borderStyle": "groove",
+            "borderWidth": "1%",
+            "fontSize": "1.0vw",
+            "fontWeight": "bolder",
+            "textAlign": "center"
+          }
+        },
+        "type": "ia.display.label"
+      }
+    ],
+    "meta": {
+      "name": "root"
+    },
+    "props": {
+      "direction": "column",
+      "style": {
+        "backgroundColor": "#AAAAAA66",
+        "classes": "Header/Card_border"
+      }
+    },
+    "type": "ia.container.flex"
+  }
+}

@@ -1,0 +1,94 @@
+{
+  "custom": {
+    "Questions": [
+      "value",
+      "What are the steps to follow when Agile Factory performance slows down while using a non-fischertechnik microSD card in Agile Factory?",
+      "What are the steps to follow when Raspberry Pi won\u0027t boot in Agile Factory?",
+      "List the possible solutions to rectify an error message or when ERROR appears in the Messages view in Agile Factory",
+      "List the possible solutions to rectify The ERROR LED flashing red on the PLC of Agile Factory",
+      "List the possible solutions to rectify RUN/STOP LED on the PLC being yellow and not green in Agile Factory",
+      "What are the steps to follow when the high-bay rack feeder is brushing against the high bay storage rack or is not picking up the container correctly in Agile factory?",
+      "What are the steps to follow when the high-bay rack feeder does not move from the high bay storage rack in Agile factory?",
+      "What are the steps to follow when one of the three motors/axes no longer moves to the positions correctly and pauses briefly in front of the desired position in Agile factory?",
+      "What are the steps to follow when one of the three motors/axes moves beyond the specified position and no longer stops on its own in Agile factory?",
+      "What are the steps to follow when one of the three motors/axes is no longer moving in Agile factory?",
+      "What are the steps to follow when the conveyor belt does not move or does not move far enough even though there is a work-piece on it in Agile factory?",
+      "What are the steps to follow when one of the three motors/axes no longer moves to the positions correctly and pauses briefly in front of the desired position in Agile factory?"
+    ]
+  },
+  "propConfig": {
+    "props.auth": {
+      "access": "PRIVATE",
+      "persistent": false
+    },
+    "props.deployment.check": {
+      "access": "PUBLIC",
+      "persistent": false
+    },
+    "props.device.accelerometer": {
+      "access": "SYSTEM",
+      "persistent": false
+    },
+    "props.device.identifier": {
+      "access": "SYSTEM",
+      "persistent": false
+    },
+    "props.device.timezone": {
+      "access": "SYSTEM",
+      "persistent": false
+    },
+    "props.device.type": {
+      "access": "SYSTEM",
+      "persistent": false
+    },
+    "props.device.userAgent": {
+      "access": "SYSTEM",
+      "persistent": false
+    },
+    "props.gateway": {
+      "access": "SYSTEM",
+      "persistent": false
+    },
+    "props.geolocation.data": {
+      "access": "SYSTEM",
+      "persistent": false
+    },
+    "props.geolocation.permissionGranted": {
+      "access": "SYSTEM",
+      "persistent": false
+    },
+    "props.host": {
+      "access": "SYSTEM",
+      "persistent": false
+    },
+    "props.id": {
+      "access": "SYSTEM",
+      "persistent": false
+    },
+    "props.lastActivity": {
+      "access": "SYSTEM",
+      "persistent": false
+    },
+    "props.offline.capable": {
+      "access": "SYSTEM",
+      "persistent": false
+    },
+    "props.offline.enabled": {
+      "access": "SYSTEM",
+      "persistent": false
+    },
+    "props.offline.lastSynced": {
+      "access": "SYSTEM",
+      "persistent": false
+    }
+  },
+  "props": {
+    "address": "127.0.0.1",
+    "deployment": {},
+    "device": {},
+    "geolocation": {},
+    "locale": "en-US",
+    "offline": {},
+    "timeZoneId": "Etc/UTC"
+  }
+}
