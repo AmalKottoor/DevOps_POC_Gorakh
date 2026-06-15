@@ -9,7 +9,7 @@ ENVIRONMENT_INPUT=$1
 if [ -z "$ENVIRONMENT_INPUT" ]; then
   echo "Error: Missing required argument"
   echo "Usage: ./scripts/deploy-modules.sh <environment>"
-  echo "       Environments: local | dev | staging | prod"
+  echo "       Environments: local | dev | staging | linux | prod"
   exit 1
 fi
 
@@ -18,10 +18,11 @@ case "$ENVIRONMENT_INPUT" in
   local)            ENVIRONMENT="local";   ENV_VAR_PREFIX="LOCAL"   ;;
   dev|development)  ENVIRONMENT="dev";     ENV_VAR_PREFIX="DEV"     ;;
   staging)          ENVIRONMENT="staging"; ENV_VAR_PREFIX="STAGING" ;;
+  linux)            ENVIRONMENT="linux";   ENV_VAR_PREFIX="LINUX"   ;;
   prod|production)  ENVIRONMENT="prod";    ENV_VAR_PREFIX="PROD"    ;;
   *)
     echo "Error: Unknown environment: $ENVIRONMENT_INPUT"
-    echo "       Valid: local | dev | staging | prod"
+    echo "       Valid: local | dev | staging | linux | prod"
     exit 1
     ;;
 esac
@@ -37,7 +38,7 @@ fi
 GATEWAY_URL_FROM_CONFIG=$(grep "url:" "$CONFIG_FILE" | head -1 | awk '{print $2}')
 API_KEY_FROM_CONFIG=$(grep "api_key:" "$CONFIG_FILE" | head -1 | awk '{print $2}')
 
-# ─── Resolve credentials (env vars override config)
+# ─── Resolve credentials
 GATEWAY_URL="$(eval echo \$${ENV_VAR_PREFIX}_GATEWAY_URL)"
 API_KEY="$(eval echo \$${ENV_VAR_PREFIX}_GATEWAY_API_KEY)"
 
@@ -47,15 +48,8 @@ if [ -z "$API_KEY" ] && [ -f "$PROJECT_ROOT/secrets/gateway_api_key" ]; then
   API_KEY=$(tr -d '\r\n' < "$PROJECT_ROOT/secrets/gateway_api_key")
 fi
 
-# ─── Final validation
-if [ -z "$GATEWAY_URL" ]; then
-  echo "✗ GATEWAY_URL not configured (env var or config)"
-  exit 1
-fi
-if [ -z "$API_KEY" ]; then
-  echo "✗ API_KEY not configured (env var or config or secrets file)"
-  exit 1
-fi
+if [ -z "$GATEWAY_URL" ]; then echo "✗ GATEWAY_URL not configured"; exit 1; fi
+if [ -z "$API_KEY" ];     then echo "✗ API_KEY not configured";     exit 1; fi
 
 GATEWAY_URL="${GATEWAY_URL%/}"
 MODULES_SOURCE="$PROJECT_ROOT/third-party-modules"
@@ -69,7 +63,7 @@ echo "=========================================="
 
 # ─── Source folder check
 if [ ! -d "$MODULES_SOURCE" ]; then
-  echo "✗ third-party-modules folder not found: $MODULES_SOURCE"
+  echo "✗ third-party-modules folder not found"
   exit 1
 fi
 
@@ -77,28 +71,30 @@ HAS_FILES=false
 for f in "$MODULES_SOURCE"/*.modl "$MODULES_SOURCE"/*.jar; do
   [ -f "$f" ] && HAS_FILES=true && break
 done
-
 if [ "$HAS_FILES" = false ]; then
-  echo "⚠ No .modl/.jar files found in $MODULES_SOURCE — skipping"
+  echo "⚠ No .modl/.jar files found — skipping"
   exit 0
 fi
 
 # ─── Gateway health check
 echo ""
 echo "Verifying gateway health..."
-HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" "${GATEWAY_URL}/StatusPing" 2>/dev/null || echo "000")
+HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" \
+  --max-time 10 \
+  "${GATEWAY_URL}/StatusPing" 2>/dev/null || echo "000")
 if [ "$HTTP_STATUS" != "200" ]; then
-  echo "✗ Gateway not responding (HTTP $HTTP_STATUS) at ${GATEWAY_URL}/StatusPing"
+  echo "✗ Gateway not responding (HTTP $HTTP_STATUS)"
   exit 1
 fi
 echo "✓ Gateway is healthy"
 
-# ══════════════════════════════════════════════════
-# Fetch already-installed modules list (ek baar)
-# ══════════════════════════════════════════════════
+# =========================================================
+# FETCH INSTALLED MODULES — once only
+# =========================================================
 echo ""
 echo "Fetching installed modules list..."
 INSTALLED_RESPONSE=$(curl -s -w "\n%{http_code}" \
+  --max-time 30 \
   -X GET "${GATEWAY_URL}/data/api/v1/modules/healthy" \
   -H "X-Ignition-API-Token: $API_KEY" \
   -H "Accept: application/json")
@@ -114,23 +110,66 @@ else
   echo "✓ Found $TOTAL installed modules on gateway"
 fi
 
-# Helper: check karo moduleId already installed hai ya nahi
-# Response mein "id": "com.xxx.xxx" field hai
+# =========================================================
+# HELPER: check if module ID already installed
+# =========================================================
 is_module_installed() {
   local module_id="$1"
-  if [ -z "$INSTALLED_BODY" ]; then
-    return 1
-  fi
+  [ -z "$INSTALLED_BODY" ] && return 1
   echo "$INSTALLED_BODY" | grep -q "\"id\":\"${module_id}\""
   return $?
 }
 
-# ══════════════════════════════════════════════════
-# FUNCTION: Install one module via API (4 steps)
-# ══════════════════════════════════════════════════
-install_module() {
-  local modl_file="$1"
-  local filename
+# =========================================================
+# HELPER: fast keyword match — no loop, no broken pipe
+# Maps filename → keyword → grep installed list
+# =========================================================
+get_installed_id_by_name() {
+  local filename="$1"
+  [ -z "$INSTALLED_BODY" ] && echo "" && return
+
+  local keyword=""
+  case "$(echo "$filename" | tr '[:upper:]' '[:lower:]')" in
+    *distributor*)  keyword="distributor"  ;;
+    *engine*)       keyword="engine"       ;;
+    *transmission*) keyword="transmission" ;;
+    *apexcharts*)   keyword="apexcharts"   ;;
+    *embr*)         keyword="embr"         ;;
+    *charts*)       keyword="charts"       ;;
+    *perspective*)  keyword="perspective"  ;;
+    *vision*)       keyword="vision"       ;;
+    *reporting*)    keyword="reporting"    ;;
+    *alarm*)        keyword="alarm"        ;;
+    *tag*)          keyword="tag"          ;;
+    *opc*)          keyword="opc"          ;;
+    *sql*)          keyword="sql"          ;;
+    *sfc*)          keyword="sfc"          ;;
+    *)
+      keyword=$(echo "$filename" \
+        | sed 's/-signed//g;s/\.modl//g;s/\.jar//g' \
+        | tr '[:upper:]' '[:lower:]' \
+        | tr '-' '.' \
+        | cut -d'.' -f1)
+      ;;
+  esac
+
+  # Single grep — fast, no loop, no broken pipe
+  echo "$INSTALLED_BODY" \
+    | grep -o "\"id\":\"[^\"]*${keyword}[^\"]*\"" 2>/dev/null \
+    | head -1 \
+    | cut -d'"' -f4
+}
+
+# =========================================================
+# MAIN LOOP
+# =========================================================
+SUCCESS=0
+SKIPPED=0
+FAILED=0
+FAILED_LIST=()
+
+for modl_file in "$MODULES_SOURCE"/*.modl "$MODULES_SOURCE"/*.jar; do
+  [ -f "$modl_file" ] || continue
   filename=$(basename "$modl_file")
 
   echo ""
@@ -138,9 +177,22 @@ install_module() {
   echo " Module: $filename"
   echo "------------------------------------------"
 
-  # ── STEP 1: Upload (binary stream)
+  # =========================================================
+  # PRE-CHECK — keyword match before upload
+  # skips upload entirely if already installed
+  # =========================================================
+  PRECHECK_ID=$(get_installed_id_by_name "$filename")
+  if [ -n "$PRECHECK_ID" ]; then
+    echo "  ⏭ Already installed ($PRECHECK_ID) — skipping upload"
+    SKIPPED=$((SKIPPED + 1))
+    continue
+  fi
+
+  # ─── STEP 1: Upload
   echo "  [1/4] Uploading..."
   UPLOAD_RESPONSE=$(curl -s -w "\n%{http_code}" \
+    --max-time 60 \
+    --connect-timeout 15 \
     -X POST "${GATEWAY_URL}/data/api/v1/modules/upload?fileName=${filename}" \
     -H "X-Ignition-API-Token: $API_KEY" \
     -H "Content-Type: application/octet-stream" \
@@ -152,7 +204,9 @@ install_module() {
   if [ "$UPLOAD_CODE" != "200" ]; then
     echo "  ✗ Upload failed (HTTP $UPLOAD_CODE)"
     echo "  Response: $UPLOAD_BODY"
-    return 1
+    FAILED=$((FAILED + 1))
+    FAILED_LIST+=("$filename")
+    continue
   fi
   echo "  ✓ Upload successful (HTTP $UPLOAD_CODE)"
 
@@ -164,8 +218,9 @@ install_module() {
 
   if [ -z "$MODULE_ID" ]; then
     echo "  ✗ moduleId not found in upload response"
-    echo "  Response: $UPLOAD_BODY"
-    return 1
+    FAILED=$((FAILED + 1))
+    FAILED_LIST+=("$filename")
+    continue
   fi
 
   echo "  Module ID       : $MODULE_ID"
@@ -174,119 +229,75 @@ install_module() {
   echo "  licenseAccepted : $LICENSE_ACCEPTED"
   echo "  certAccepted    : $CERT_ACCEPTED"
 
-  # ── Already installed check
+  # Double check after upload
   if is_module_installed "$MODULE_ID"; then
     echo "  ⏭ Already installed on gateway — skipping cert/eula/install"
-    return 0
+    SKIPPED=$((SKIPPED + 1))
+    continue
   fi
   echo "  → Not yet installed, proceeding..."
 
-  # ── STEP 2: Accept Certificate (if needed)
+  # ─── STEP 2: Certificate
   if [ "$CONTAINS_CERT" = "true" ] && [ "$CERT_ACCEPTED" != "true" ]; then
     echo "  [2/4] Accepting certificate..."
-    CERT_RESPONSE=$(curl -s -w "\n%{http_code}" \
+    CERT_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
+      --max-time 30 \
       -X POST "${GATEWAY_URL}/data/api/v1/modules/certificate?moduleId=${MODULE_ID}" \
       -H "X-Ignition-API-Token: $API_KEY" \
       -H "Content-Type: application/json" \
-      -H "Accept: application/json" \
       -d '{"accepted": true}')
-
-    CERT_BODY=$(echo "$CERT_RESPONSE" | head -n -1)
-    CERT_CODE=$(echo "$CERT_RESPONSE" | tail -n 1)
-
     if [ "$CERT_CODE" != "200" ]; then
-      echo "  ✗ Certificate acceptance failed (HTTP $CERT_CODE)"
-      echo "  Response: $CERT_BODY"
-      return 1
+      echo "  ✗ Certificate failed (HTTP $CERT_CODE)"
+      FAILED=$((FAILED + 1))
+      FAILED_LIST+=("$filename")
+      continue
     fi
-    echo "  ✓ Certificate accepted (HTTP $CERT_CODE)"
+    echo "  ✓ Certificate accepted"
   else
-    echo "  [2/4] Certificate — skipping (containsCert=$CONTAINS_CERT, certAccepted=$CERT_ACCEPTED)"
+    echo "  [2/4] Certificate — skipping"
   fi
 
-  # ── STEP 3: Accept EULA (if needed)
+  # ─── STEP 3: EULA
   if [ "$CONTAINS_EULA" = "true" ] && [ "$LICENSE_ACCEPTED" != "true" ]; then
     echo "  [3/4] Accepting EULA..."
-    EULA_RESPONSE=$(curl -s -w "\n%{http_code}" \
+    EULA_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
+      --max-time 30 \
       -X POST "${GATEWAY_URL}/data/api/v1/modules/eula?moduleId=${MODULE_ID}" \
       -H "X-Ignition-API-Token: $API_KEY" \
       -H "Content-Type: application/json" \
-      -H "Accept: application/json" \
       -d '{"accepted": true}')
-
-    EULA_BODY=$(echo "$EULA_RESPONSE" | head -n -1)
-    EULA_CODE=$(echo "$EULA_RESPONSE" | tail -n 1)
-
     if [ "$EULA_CODE" != "200" ]; then
-      echo "  ✗ EULA acceptance failed (HTTP $EULA_CODE)"
-      echo "  Response: $EULA_BODY"
-      return 1
+      echo "  ✗ EULA failed (HTTP $EULA_CODE)"
+      FAILED=$((FAILED + 1))
+      FAILED_LIST+=("$filename")
+      continue
     fi
-    echo "  ✓ EULA accepted (HTTP $EULA_CODE)"
+    echo "  ✓ EULA accepted"
   else
-    echo "  [3/4] EULA — skipping (containsEula=$CONTAINS_EULA, licenseAccepted=$LICENSE_ACCEPTED)"
+    echo "  [3/4] EULA — skipping"
   fi
 
-  # ── STEP 4: Install
+  # ─── STEP 4: Install
   echo "  [4/4] Installing..."
-  INSTALL_RESPONSE=$(curl -s -w "\n%{http_code}" \
+  INSTALL_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
+    --max-time 60 \
     -X POST "${GATEWAY_URL}/data/api/v1/modules/install?moduleId=${MODULE_ID}" \
     -H "X-Ignition-API-Token: $API_KEY" \
-    -H "Content-Type: application/json" \
-    -H "Accept: application/json")
-
-  INSTALL_BODY=$(echo "$INSTALL_RESPONSE" | head -n -1)
-  INSTALL_CODE=$(echo "$INSTALL_RESPONSE" | tail -n 1)
-
+    -H "Content-Type: application/json")
   if [ "$INSTALL_CODE" != "200" ]; then
     echo "  ✗ Install failed (HTTP $INSTALL_CODE)"
-    echo "  Response: $INSTALL_BODY"
-    return 1
-  fi
-
-  echo "  ✓ $filename installed! (HTTP $INSTALL_CODE)"
-  return 0
-}
-
-# ══════════════════════════════════════════════════
-# MAIN LOOP
-# ══════════════════════════════════════════════════
-SUCCESS=0
-SKIPPED=0
-FAILED=0
-FAILED_LIST=()
-
-for modl_file in "$MODULES_SOURCE"/*.modl "$MODULES_SOURCE"/*.jar; do
-  [ -f "$modl_file" ] || continue
-
-  # result jaanne ke liye flag use karte hain
-  BEFORE_SKIP_CHECK="not_installed"
-  MODULE_ID_CHECK=$(curl -s \
-    -X POST "${GATEWAY_URL}/data/api/v1/modules/upload?fileName=$(basename "$modl_file")" \
-    -H "X-Ignition-API-Token: $API_KEY" \
-    -H "Content-Type: application/octet-stream" \
-    --data-binary "@${modl_file}" 2>/dev/null | grep -o '"moduleId":"[^"]*"' | cut -d'"' -f4)
-
-  if [ -n "$MODULE_ID_CHECK" ] && is_module_installed "$MODULE_ID_CHECK"; then
-    BEFORE_SKIP_CHECK="already_installed"
-  fi
-
-  if install_module "$modl_file"; then
-    if [ "$BEFORE_SKIP_CHECK" = "already_installed" ]; then
-      SKIPPED=$((SKIPPED + 1))
-    else
-      SUCCESS=$((SUCCESS + 1))
-    fi
-  else
     FAILED=$((FAILED + 1))
-    FAILED_LIST+=("$(basename "$modl_file")")
+    FAILED_LIST+=("$filename")
+    continue
   fi
-  sleep 2
+  echo "  ✓ $filename installed!"
+  SUCCESS=$((SUCCESS + 1))
+  sleep 1
 done
 
-# ══════════════════════════════════════════════════
+# =========================================================
 # SUMMARY
-# ══════════════════════════════════════════════════
+# =========================================================
 echo ""
 echo "=========================================="
 echo " Deployment Summary"
@@ -301,7 +312,6 @@ if [ ${#FAILED_LIST[@]} -gt 0 ]; then
   for f in "${FAILED_LIST[@]}"; do
     echo "   - $f"
   done
-  echo ""
   echo " ⚠ Check logs above for error details"
   exit 1
 fi
