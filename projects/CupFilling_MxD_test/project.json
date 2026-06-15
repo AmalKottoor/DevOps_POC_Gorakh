@@ -1,1 +1,8 @@
-{"title": "CupFilling_MxD_test", "version": "1.0.0-test", "lastModified": "Mon Jun 15 10:44:08 CUT 2026"}
+{
+  "title": "CupFilling_MxD_test",
+  "description": "Test project for validation",
+  "version": "1.0.0-test",
+  "lastModified": "2026-06-15T10:55:00",
+  "enabled": true,
+  "forceDeploy": true
+}
