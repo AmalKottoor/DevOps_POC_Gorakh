@@ -1,0 +1,17 @@
+environment: linux
+deploy_root: "/usr/local/bin/ignition/data/projects"
+tags_root: "/usr/local/bin/ignition/data/config/resources/core/ignition/tag-definition/default"
+gateway_config_root: "/usr/local/bin/ignition/data/config"
+gateway:
+  url: http://172.31.2.53:8088
+  username: admin
+  backup_path: ./backups/linux
+database:
+  host: localhost
+  port: 5432
+  name: ignition_linux
+  username: postgres
+deployment:
+  auto_backup: true
+  backup_retention_days: 1
+  require_approval: false
