@@ -238,9 +238,21 @@ UDT_FAILED=0
 if [ ! -f "$UDTS_FILE" ]; then
   echo "  No tags/udts.json found - skipping STEP 1"
 else
-  GATEWAY_UDT_NAMES=$("$JQ" -r '
-    (.tags[] | select(.name == "_types_") | .tags[]?.name) // empty
-  ' "$GATEWAY_EXPORT_FILE" 2>/dev/null || echo "")
+  # =========================================================
+  # FIX: Check if _types_ folder exists on gateway
+  # =========================================================
+  HAS_TYPES=$("$JQ" '[.tags[] | select(.name == "_types_")] | length' "$GATEWAY_EXPORT_FILE" 2>/dev/null || echo "0")
+  
+  if [ "$HAS_TYPES" = "0" ]; then
+    echo "  [INFO] No UDTs on gateway yet - all UDTs will be imported"
+    GATEWAY_UDT_NAMES=""
+  else
+    # FIX: Use array syntax instead of // empty to properly get UDT names
+    GATEWAY_UDT_NAMES=$("$JQ" -r '
+      [.tags[] | select(.name == "_types_") | .tags[]?.name] | .[]
+    ' "$GATEWAY_EXPORT_FILE" 2>/dev/null || echo "")
+    echo "  [OK] Found existing UDTs on gateway"
+  fi
 
   UDT_COUNT=$("$JQ" -r '.tags | length' "$UDTS_FILE" 2>/dev/null || echo "0")
   echo "  UDTs in udts.json: $UDT_COUNT"
@@ -249,7 +261,8 @@ else
     [ -z "$UDT_NAME" ] && continue
     UDT_NAME=$(echo "$UDT_NAME" | tr -d '\r')
 
-    if echo "$GATEWAY_UDT_NAMES" | grep -qx "$UDT_NAME"; then
+    # FIX: Check if GATEWAY_UDT_NAMES is not empty before grep
+    if [ -n "$GATEWAY_UDT_NAMES" ] && echo "$GATEWAY_UDT_NAMES" | grep -qx "$UDT_NAME"; then
       echo "  [SKIP]   UDT: $UDT_NAME"
       UDT_SKIPPED=$((UDT_SKIPPED + 1))
     else
