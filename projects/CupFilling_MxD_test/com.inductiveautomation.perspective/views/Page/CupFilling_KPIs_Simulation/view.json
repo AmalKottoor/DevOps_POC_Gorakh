@@ -1,0 +1,840 @@
+{
+  "custom": {},
+  "params": {},
+  "props": {
+    "defaultSize": {
+      "width": 1037
+    }
+  },
+  "root": {
+    "children": [
+      {
+        "meta": {
+          "name": "SectionCard_3"
+        },
+        "position": {
+          "height": 0.3,
+          "width": 0.19,
+          "x": 0.8004,
+          "y": 0.0503
+        },
+        "props": {
+          "params": {
+            "Title": "Defect"
+          },
+          "path": "Templates/Cupfilling/SectionCard"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "Image_0"
+        },
+        "position": {
+          "height": 0.9949,
+          "width": 0.9952,
+          "x": 0.0048,
+          "y": 0.0035
+        },
+        "props": {
+          "fit": {
+            "height": 800,
+            "mode": "contain",
+            "width": 1037
+          },
+          "source": "/system/images/CTSH.png",
+          "style": {
+            "opacity": 0.1
+          }
+        },
+        "type": "ia.display.image"
+      },
+      {
+        "meta": {
+          "name": "SectionCard"
+        },
+        "position": {
+          "height": 0.3013,
+          "width": 0.5998,
+          "x": 0.002,
+          "y": 0.0503
+        },
+        "props": {
+          "params": {
+            "Title": "Duration in Minutes"
+          },
+          "path": "Templates/Cupfilling/SectionCard"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "Card_setup"
+        },
+        "position": {
+          "height": 0.1242,
+          "width": 0.1977,
+          "x": 0.0047,
+          "y": 0.0954
+        },
+        "propConfig": {
+          "props.params.Value": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "tagPath": "[MxD_Cupfiller]VirtualMachine/LogicalTags/SetupDuration"
+              },
+              "type": "tag"
+            }
+          }
+        },
+        "props": {
+          "params": {
+            "Title": "Setup"
+          },
+          "path": "Templates/Cupfilling/DurationCard"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "Card_lineclr"
+        },
+        "position": {
+          "height": 0.1242,
+          "width": 0.1977,
+          "x": 0.2035,
+          "y": 0.0954
+        },
+        "propConfig": {
+          "props.params.Value": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "tagPath": "[MQTT Engine]test2/Line Clearance Duration"
+              },
+              "enabled": false,
+              "type": "tag"
+            }
+          }
+        },
+        "props": {
+          "params": {
+            "Title": "Line Clearance",
+            "Value": 5
+          },
+          "path": "Templates/Cupfilling/DurationCard"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "Card_wo"
+        },
+        "position": {
+          "height": 0.1242,
+          "width": 0.1977,
+          "x": 0.402,
+          "y": 0.0954
+        },
+        "propConfig": {
+          "props.params.Value": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "tagPath": "[MxD_Cupfiller]VirtualMachine/KPIs/RuntimeInSecToMin"
+              },
+              "transforms": [
+                {
+                  "expression": "round({value},2)",
+                  "type": "expression"
+                }
+              ],
+              "type": "tag"
+            }
+          }
+        },
+        "props": {
+          "params": {
+            "Title": "Workorder"
+          },
+          "path": "Templates/Cupfilling/DurationCard"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "Card_planned"
+        },
+        "position": {
+          "height": 0.1242,
+          "width": 0.1977,
+          "x": 0.0047,
+          "y": 0.2215
+        },
+        "propConfig": {
+          "props.params.Value": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "tagPath": "[Tulip_Test]TableData"
+              },
+              "transforms": [
+                {
+                  "code": "\tds \u003d system.dataset.toPyDataSet(value)\n\ttargetQTY \u003d ds[0][\"Target Qty\"]\n\treturn targetQTY\n\t",
+                  "type": "script"
+                }
+              ],
+              "type": "tag"
+            }
+          }
+        },
+        "props": {
+          "params": {
+            "Title": "Planned"
+          },
+          "path": "Templates/Cupfilling/DurationCard"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "Card_actual"
+        },
+        "position": {
+          "height": 0.1243,
+          "width": 0.1977,
+          "x": 0.2035,
+          "y": 0.2222
+        },
+        "propConfig": {
+          "props.params.Value": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "tagPath": "[MxD_Cupfiller]VirtualMachine/KPIs/GoodQty"
+              },
+              "type": "tag"
+            }
+          }
+        },
+        "props": {
+          "params": {
+            "Title": "Good Quantity"
+          },
+          "path": "Templates/Cupfilling/DurationCard"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "SectionCard_0"
+        },
+        "position": {
+          "height": 0.3,
+          "width": 0.1919,
+          "x": 0.6052,
+          "y": 0.0503
+        },
+        "props": {
+          "params": {
+            "Title": "Downtime"
+          },
+          "path": "Templates/Cupfilling/SectionCard"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "Card_reason"
+        },
+        "position": {
+          "height": 0.1243,
+          "width": 0.1871,
+          "x": 0.8014,
+          "y": 0.22
+        },
+        "propConfig": {
+          "props.params.Value": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "tagPath": "[MxD_Cupfiller]VirtualMachine/KPIs/DefectReason"
+              },
+              "type": "tag"
+            }
+          }
+        },
+        "props": {
+          "params": {
+            "Title": "Reason Code"
+          },
+          "path": "Templates/Cupfilling/DurationCard"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "Card_scrap"
+        },
+        "position": {
+          "height": 0.1237,
+          "width": 0.1871,
+          "x": 0.8014,
+          "y": 0.0954
+        },
+        "propConfig": {
+          "props.params.Value": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "publishInitial": false,
+                "tagPath": "[MxD_Cupfiller]VirtualMachine/KPIs/DefectQty"
+              },
+              "type": "tag"
+            }
+          }
+        },
+        "props": {
+          "params": {
+            "Title": "Total Defect QTY"
+          },
+          "path": "Templates/Cupfilling/DurationCard"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "Card_reasoncode"
+        },
+        "position": {
+          "height": 0.1243,
+          "width": 0.1871,
+          "x": 0.6074,
+          "y": 0.22
+        },
+        "propConfig": {
+          "props.params.Value": {
+            "binding": {
+              "config": {
+                "expression": "{[MxD_Cupfiller]VirtualMachine/KPIs/MachineStopReason}"
+              },
+              "type": "expr"
+            }
+          }
+        },
+        "props": {
+          "params": {
+            "Title": "Machine Fault"
+          },
+          "path": "Templates/Cupfilling/DurationCard"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "SectionCard_1"
+        },
+        "position": {
+          "height": 0.3138,
+          "width": 0.8361,
+          "x": 0.082,
+          "y": 0.3643
+        },
+        "props": {
+          "params": {
+            "Title": "Current Workorder KPIs in %"
+          },
+          "path": "Templates/Cupfilling/SectionCard"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "custom": {
+          "formula": "(A x P x Q \u003d OEE)"
+        },
+        "meta": {
+          "name": "Card_oee"
+        },
+        "position": {
+          "height": 0.2562,
+          "width": 0.1977,
+          "x": 0.0902,
+          "y": 0.4127
+        },
+        "propConfig": {
+          "custom.val": {
+            "binding": {
+              "config": {
+                "expression": "(round({[MxD_Cupfiller]VirtualMachine/KPIs/OEE}*100))"
+              },
+              "overlayOptOut": true,
+              "type": "expr"
+            }
+          },
+          "props.params.Value": {
+            "binding": {
+              "config": {
+                "expression": "if({[MxD_Cupfiller]VirtualMachine/KPIs/OEE.Quality}\u003d\"Good\", \r\nround({[MxD_Cupfiller]VirtualMachine/KPIs/OEE}*100),\r\n0)\r\n"
+              },
+              "overlayOptOut": true,
+              "type": "expr"
+            }
+          }
+        },
+        "props": {
+          "params": {
+            "Title": "OEE"
+          },
+          "path": "Templates/Cupfilling/KPICard"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "custom": {
+          "formula": "Total Downtime/ Total Uptime"
+        },
+        "meta": {
+          "name": "Card_dtime"
+        },
+        "position": {
+          "height": 0.2562,
+          "width": 0.1977,
+          "x": 0.5047,
+          "y": 0.4127
+        },
+        "propConfig": {
+          "props.params.Value": {
+            "binding": {
+              "config": {
+                "expression": "round({[MxD_Cupfiller]VirtualMachine/KPIs/Downtime_per}*100,2)"
+              },
+              "type": "expr"
+            }
+          }
+        },
+        "props": {
+          "params": {
+            "Title": "Downtime"
+          },
+          "path": "Templates/Cupfilling/KPICard"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "custom": {
+          "description": "First Pass Yield (FPY) refers to the percentage of products that are manufactured correctly the first time, without needing rework, repairs, or adjustments",
+          "formula": "Actual Qty - Scrap Qty / Actual Qty"
+        },
+        "meta": {
+          "name": "Card_yield"
+        },
+        "position": {
+          "height": 0.2562,
+          "width": 0.1977,
+          "x": 0.7122,
+          "y": 0.4127
+        },
+        "propConfig": {
+          "props.params.Value": {
+            "binding": {
+              "config": {
+                "expression": "round(({[MxD_Cupfiller]VirtualMachine/KPIs/FPY}*100),2)"
+              },
+              "type": "expr"
+            }
+          }
+        },
+        "props": {
+          "params": {
+            "Title": "Yield"
+          },
+          "path": "Templates/Cupfilling/KPICard"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "custom": {
+          "formula": "Availability \u003d Run Time / Planned Production Time"
+        },
+        "meta": {
+          "name": "Card_avail"
+        },
+        "position": {
+          "height": 0.2562,
+          "width": 0.1977,
+          "x": 0.2975,
+          "y": 0.4127
+        },
+        "propConfig": {
+          "props.params.Value": {
+            "binding": {
+              "config": {
+                "expression": "if({[MxD_Cupfiller]VirtualMachine/KPIs/OEE.Quality}\u003d\"Good\", \r\nround({[MxD_Cupfiller]VirtualMachine/KPIs/Availability}*100,2),\r\n0)"
+              },
+              "overlayOptOut": true,
+              "type": "expr"
+            }
+          }
+        },
+        "props": {
+          "params": {
+            "Title": "Availability"
+          },
+          "path": "Templates/Cupfilling/KPICard"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "SectionCard_2"
+        },
+        "position": {
+          "height": 0.2525,
+          "width": 0.3414,
+          "x": 0.3293,
+          "y": 0.699
+        },
+        "props": {
+          "params": {
+            "Title": "Overall Production Progess"
+          },
+          "path": "Templates/Cupfilling/SectionCard"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "Progress"
+        },
+        "position": {
+          "height": 0.044,
+          "width": 0.3356,
+          "x": 0.3311,
+          "y": 0.8107
+        },
+        "propConfig": {
+          "props.max": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "tagPath": "[MxD_Cupfiller]VirtualMachine/KPIs/TargetQty"
+              },
+              "type": "tag"
+            }
+          },
+          "props.value": {
+            "binding": {
+              "config": {
+                "expression": "//{[MxD_Cupfiller]VirtualMachine/KPIs/GoodQty}+{[MxD_Cupfiller]VirtualMachine/KPIs/DefectQty}\r\n{[MxD_Cupfiller]VirtualMachine/KPIs/GoodQty}"
+              },
+              "type": "expr"
+            }
+          }
+        },
+        "props": {
+          "bar": {
+            "color": "#00D900",
+            "style": {
+              "color": "#FFFFFF",
+              "fontSize": "1.0vw",
+              "fontWeight": "bold"
+            }
+          },
+          "track": {
+            "color": "#808080"
+          },
+          "valueDisplay": {
+            "enabled": true,
+            "format": "0.##%",
+            "style": {
+              "color": "#FFFFFF"
+            }
+          }
+        },
+        "type": "ia.display.progress"
+      },
+      {
+        "meta": {
+          "name": "Card_downtime"
+        },
+        "position": {
+          "height": 0.1237,
+          "width": 0.1871,
+          "x": 0.6083,
+          "y": 0.0954
+        },
+        "propConfig": {
+          "props.params.Value": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "publishInitial": false,
+                "tagPath": "[MxD_Cupfiller]VirtualMachine/KPIs/Downtime"
+              },
+              "type": "tag"
+            }
+          }
+        },
+        "props": {
+          "params": {
+            "Title": "Total Downtime in Sec"
+          },
+          "path": "Templates/Cupfilling/DurationCard"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "Card_WOID"
+        },
+        "position": {
+          "height": 0.045,
+          "width": 0.14,
+          "x": 0.0077,
+          "y": 0.0021
+        },
+        "propConfig": {
+          "props.params.Value": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "tagPath": "[MxD_Cupfiller]VirtualMachine/KPIs/WorkOrder"
+              },
+              "type": "tag"
+            }
+          }
+        },
+        "props": {
+          "params": {
+            "Label": "Current WOID :"
+          },
+          "path": "Templates/Cupfilling/Status"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "Card_WOduedt"
+        },
+        "position": {
+          "height": 0.045,
+          "width": 0.14,
+          "x": 0.1485,
+          "y": 0.0021
+        },
+        "propConfig": {
+          "props.params.Value": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "tagPath": "[Tulip_Test]Clock"
+              },
+              "transforms": [
+                {
+                  "formatType": "datetime",
+                  "formatValue": {
+                    "date": "medium"
+                  },
+                  "type": "format"
+                }
+              ],
+              "type": "tag"
+            }
+          }
+        },
+        "props": {
+          "params": {
+            "Label": "WO Due Date :"
+          },
+          "path": "Templates/Cupfilling/Status"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "Card_NextWO",
+          "visible": false
+        },
+        "position": {
+          "height": 0.045,
+          "width": 0.14,
+          "x": 0.2893,
+          "y": 0.0021
+        },
+        "propConfig": {
+          "props.params.Value": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "tagPath": "[MxD_Cupfiller]VirtualMachine/KPIs/WorkOrderNext"
+              },
+              "type": "tag"
+            }
+          }
+        },
+        "props": {
+          "params": {
+            "Label": "Next WOID :"
+          },
+          "path": "Templates/Cupfilling/Status"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "Card_MachineID"
+        },
+        "position": {
+          "height": 0.045,
+          "width": 0.14,
+          "x": 0.4302,
+          "y": 0.0021
+        },
+        "props": {
+          "params": {
+            "Label": "Machine ID :",
+            "Value": 2
+          },
+          "path": "Templates/Cupfilling/Status"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "Card_PN"
+        },
+        "position": {
+          "height": 0.045,
+          "width": 0.14,
+          "x": 0.5709,
+          "y": 0.0021
+        },
+        "props": {
+          "params": {
+            "Label": "Part Number :",
+            "Value": "PRT00001"
+          },
+          "path": "Templates/Cupfilling/Status"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "Card_Operator"
+        },
+        "position": {
+          "height": 0.045,
+          "width": 0.14,
+          "x": 0.7117,
+          "y": 0.0021
+        },
+        "propConfig": {
+          "props.params.Value": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "tagPath": "[MxD_Cupfiller]VirtualMachine/KPIs/operatorid"
+              },
+              "type": "tag"
+            }
+          }
+        },
+        "props": {
+          "params": {
+            "Label": "Operator :"
+          },
+          "path": "Templates/Cupfilling/Status"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "Card_actual_0"
+        },
+        "position": {
+          "height": 0.1237,
+          "width": 0.1977,
+          "x": 0.4022,
+          "y": 0.2225
+        },
+        "props": {
+          "params": {
+            "Title": "Rework",
+            "Value": 232
+          },
+          "path": "Templates/Cupfilling/DurationCard"
+        },
+        "type": "ia.display.view"
+      },
+      {
+        "meta": {
+          "name": "Card_OrderType"
+        },
+        "position": {
+          "height": 0.045,
+          "width": 0.14,
+          "x": 0.2893,
+          "y": 0.0021
+        },
+        "propConfig": {
+          "custom.OrderType": {
+            "binding": {
+              "config": {
+                "fallbackDelay": 2.5,
+                "mode": "direct",
+                "tagPath": "[Tulip_Test]TableData"
+              },
+              "transforms": [
+                {
+                  "code": "\tds \u003d system.dataset.toPyDataSet(value)\n\tworkorderId \u003d ds[0][3]\n\treturn workorderId",
+                  "type": "script"
+                }
+              ],
+              "type": "tag"
+            }
+          },
+          "props.params.Value": {
+            "binding": {
+              "config": {
+                "path": "this.custom.OrderType"
+              },
+              "type": "property"
+            }
+          }
+        },
+        "props": {
+          "params": {
+            "Label": "Order Type :"
+          },
+          "path": "Templates/Cupfilling/Status"
+        },
+        "type": "ia.display.view"
+      }
+    ],
+    "meta": {
+      "name": "root"
+    },
+    "position": {
+      "x": -0.296,
+      "y": -0.27
+    },
+    "props": {
+      "mode": "percent"
+    },
+    "type": "ia.container.coord"
+  }
+}
