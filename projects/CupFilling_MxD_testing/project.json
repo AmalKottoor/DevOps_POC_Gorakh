@@ -1,1 +1,9 @@
-{\n  "title": "CupFilling_MxD_testing",\n  "description": "Deployed via pipeline",\n  "lastModified": "2026-06-16T05:55:43+00:00",\n  "version": "1.0.0",\n  "enabled": true\n}
+{
+  "title": "CupFilling_MxD_testing",
+  "description": "Deployed via CI/CD pipeline",
+  "lastModified": "2026-06-16T06:12:06+00:00",
+  "version": "1.0.0",
+  "enabled": true,
+  "inheritable": false,
+  "parent": ""
+}
