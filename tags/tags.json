@@ -15,6 +15,12 @@
     },
     {
       "dataType": "Float4",
+      "name": "Speed12345",
+      "tagType": "AtomicTag",
+      "valueSource": "memory"
+    },
+    {
+      "dataType": "Float4",
       "name": "POC",
       "tagType": "AtomicTag",
       "valueSource": "memory"
