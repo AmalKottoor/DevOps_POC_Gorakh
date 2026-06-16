@@ -1,1 +1,0 @@
-SELECT max("Total Defect Count") FROM work_order_history where "Status" = 'Line Clearance'
