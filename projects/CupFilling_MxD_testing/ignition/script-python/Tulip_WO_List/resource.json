@@ -1,0 +1,17 @@
+{
+  "scope": "A",
+  "version": 1,
+  "restricted": false,
+  "overridable": true,
+  "files": [
+    "code.py"
+  ],
+  "attributes": {
+    "lastModification": {
+      "actor": "external",
+      "timestamp": "2026-05-15T11:50:20Z"
+    },
+    "hintScope": 7,
+    "lastModificationSignature": "574e18315b629cb61d93902c1114d17fb8ae0d8fd022c6fee26b001650233cbb"
+  }
+}

@@ -1,0 +1,594 @@
+{
+  "custom": {
+    "isEditing": false,
+    "isRenaming": false
+  },
+  "params": {
+    "canEdit": true,
+    "name": null
+  },
+  "propConfig": {
+    "custom.existingLibraries": {
+      "binding": {
+        "config": {
+          "expression": "1"
+        },
+        "transforms": [
+          {
+            "code": "\tlibraries \u003d exchange.svg.getLibraries()\n\tnames \u003d []\n\tfor library in libraries:\n\t\tnames.append(library.getName())\n\treturn names",
+            "type": "script"
+          }
+        ],
+        "type": "expr"
+      },
+      "persistent": false
+    },
+    "custom.isEditing": {
+      "persistent": true
+    },
+    "custom.isRenaming": {
+      "persistent": true
+    },
+    "params.canEdit": {
+      "paramDirection": "input",
+      "persistent": true
+    },
+    "params.name": {
+      "binding": {
+        "config": {
+          "bidirectional": true,
+          "path": "/root/Selection/Dropdown.props.value"
+        },
+        "type": "property"
+      },
+      "paramDirection": "inout",
+      "persistent": true
+    }
+  },
+  "props": {},
+  "root": {
+    "children": [
+      {
+        "meta": {
+          "name": "Label"
+        },
+        "position": {
+          "shrink": 0
+        },
+        "props": {
+          "style": {
+            "classes": "Exchange/IconManager/typography-header"
+          },
+          "text": "Icon Library"
+        },
+        "type": "ia.display.label"
+      },
+      {
+        "children": [
+          {
+            "meta": {
+              "name": "Dropdown"
+            },
+            "position": {
+              "grow": 1,
+              "shrink": 0
+            },
+            "propConfig": {
+              "props.options": {
+                "binding": {
+                  "config": {
+                    "expression": "{view.custom.existingLibraries}"
+                  },
+                  "transforms": [
+                    {
+                      "code": "\treturn [{\u0027label\u0027: v, \u0027value\u0027: v} for v in value]",
+                      "type": "script"
+                    }
+                  ],
+                  "type": "expr"
+                }
+              }
+            },
+            "props": {
+              "placeholder": {
+                "text": "Select Library..."
+              },
+              "style": {
+                "minWidth": "300px"
+              },
+              "value": null
+            },
+            "type": "ia.input.dropdown"
+          },
+          {
+            "events": {
+              "component": {
+                "onActionPerformed": {
+                  "config": {
+                    "script": "\tself.view.custom.isRenaming \u003d True"
+                  },
+                  "scope": "G",
+                  "type": "script"
+                }
+              }
+            },
+            "meta": {
+              "name": "Rename"
+            },
+            "position": {
+              "shrink": 0
+            },
+            "propConfig": {
+              "position.display": {
+                "binding": {
+                  "config": {
+                    "path": "view.params.canEdit"
+                  },
+                  "type": "property"
+                }
+              },
+              "props.enabled": {
+                "binding": {
+                  "config": {
+                    "expression": "{../Dropdown.props.value}"
+                  },
+                  "transforms": [
+                    {
+                      "code": "\t\n\tif value in exchange.svg.protectedLibraries or value is None:\n\t\treturn False\n\t\n\treturn True",
+                      "type": "script"
+                    }
+                  ],
+                  "type": "expr"
+                }
+              }
+            },
+            "props": {
+              "image": {
+                "icon": {
+                  "path": "material/edit"
+                },
+                "position": "center",
+                "width": 30
+              },
+              "primary": false,
+              "style": {
+                "aspectRatio": 1
+              },
+              "text": ""
+            },
+            "type": "ia.input.button"
+          },
+          {
+            "events": {
+              "component": {
+                "onActionPerformed": {
+                  "config": {
+                    "script": "\tself.view.custom.isEditing \u003d True"
+                  },
+                  "scope": "G",
+                  "type": "script"
+                }
+              }
+            },
+            "meta": {
+              "name": "Add"
+            },
+            "position": {
+              "shrink": 0
+            },
+            "propConfig": {
+              "position.display": {
+                "binding": {
+                  "config": {
+                    "path": "view.params.canEdit"
+                  },
+                  "type": "property"
+                }
+              },
+              "props.enabled": {
+                "binding": {
+                  "config": {
+                    "expression": "!{view.custom.isEditing}"
+                  },
+                  "type": "expr"
+                }
+              }
+            },
+            "props": {
+              "image": {
+                "icon": {
+                  "path": "material/add"
+                },
+                "position": "center",
+                "width": 30
+              },
+              "primary": false,
+              "style": {
+                "aspectRatio": 1
+              },
+              "text": ""
+            },
+            "type": "ia.input.button"
+          },
+          {
+            "events": {
+              "component": {
+                "onActionPerformed": {
+                  "config": {
+                    "script": "\tlibrary \u003d exchange.svg.Library(self.getSibling(\"Dropdown\").props.value)\n\tlibrary.delete()\n\texchange.perspective.broadcastMessage(\"iconManager_refreshLibraries\")"
+                  },
+                  "scope": "G",
+                  "type": "script"
+                }
+              }
+            },
+            "meta": {
+              "name": "Delete"
+            },
+            "position": {
+              "shrink": 0
+            },
+            "propConfig": {
+              "position.display": {
+                "binding": {
+                  "config": {
+                    "path": "view.params.canEdit"
+                  },
+                  "type": "property"
+                }
+              },
+              "props.enabled": {
+                "binding": {
+                  "config": {
+                    "expression": "{../Dropdown.props.value}"
+                  },
+                  "transforms": [
+                    {
+                      "code": "\t\n\tif value in exchange.svg.protectedLibraries or value is None:\n\t\treturn False\n\t\n\treturn True",
+                      "type": "script"
+                    }
+                  ],
+                  "type": "expr"
+                }
+              }
+            },
+            "props": {
+              "image": {
+                "icon": {
+                  "path": "material/remove"
+                },
+                "position": "center",
+                "width": 30
+              },
+              "primary": false,
+              "style": {
+                "aspectRatio": 1
+              },
+              "text": ""
+            },
+            "type": "ia.input.button"
+          }
+        ],
+        "meta": {
+          "name": "Selection"
+        },
+        "position": {
+          "shrink": 0
+        },
+        "props": {
+          "style": {
+            "gap": "0.5rem"
+          }
+        },
+        "type": "ia.container.flex"
+      },
+      {
+        "children": [
+          {
+            "meta": {
+              "name": "Label"
+            },
+            "position": {
+              "shrink": 0
+            },
+            "props": {
+              "style": {
+                "classes": "Exchange/IconManager/typography-header"
+              },
+              "text": "New Library"
+            },
+            "type": "ia.display.label"
+          },
+          {
+            "meta": {
+              "name": "TextField"
+            },
+            "position": {
+              "basis": "32px"
+            },
+            "props": {
+              "deferUpdates": false,
+              "placeholder": "Library Name...",
+              "style": {
+                "marginBottom": "0.5rem"
+              }
+            },
+            "type": "ia.input.text-field"
+          },
+          {
+            "children": [
+              {
+                "events": {
+                  "component": {
+                    "onActionPerformed": {
+                      "config": {
+                        "script": "\tself.view.custom.isEditing \u003d False\n\tself.parent.parent.getChild(\"TextField\").props.text \u003d \u0027\u0027"
+                      },
+                      "scope": "G",
+                      "type": "script"
+                    }
+                  }
+                },
+                "meta": {
+                  "name": "Cancel"
+                },
+                "props": {
+                  "style": {
+                    "padding": "0.25rem"
+                  },
+                  "text": "Cancel"
+                },
+                "type": "ia.input.button"
+              },
+              {
+                "events": {
+                  "component": {
+                    "onActionPerformed": {
+                      "config": {
+                        "script": "\tnewName \u003d self.parent.parent.getChild(\"TextField\").props.text\n\texchange.svg.createLibrary(newName)\n\texchange.perspective.broadcastMessage(\u0027iconManager_refreshLibraries\u0027)\n\t\n\tself.view.params.name \u003d newName\n\tself.view.custom.isEditing \u003d False\n\tself.parent.parent.getChild(\"TextField\").props.text \u003d \"\""
+                      },
+                      "scope": "G",
+                      "type": "script"
+                    }
+                  }
+                },
+                "meta": {
+                  "name": "Confirm"
+                },
+                "propConfig": {
+                  "props.enabled": {
+                    "binding": {
+                      "config": {
+                        "expression": "indexOf({view.custom.existingLibraries}, {.../TextField.props.text}) \u003d -1"
+                      },
+                      "type": "expr"
+                    }
+                  }
+                },
+                "props": {
+                  "style": {
+                    "marginLeft": "auto",
+                    "padding": "0.25rem"
+                  },
+                  "text": "Create Library"
+                },
+                "type": "ia.input.button"
+              }
+            ],
+            "meta": {
+              "name": "Buttons"
+            },
+            "type": "ia.container.flex"
+          }
+        ],
+        "meta": {
+          "name": "Creation"
+        },
+        "propConfig": {
+          "custom.existingLibraries": {
+            "binding": {
+              "config": {
+                "expression": "1"
+              },
+              "transforms": [
+                {
+                  "code": "\tlibraries \u003d exchange.svg.getLibraries()\n\tnames \u003d []\n\tfor library in libraries:\n\t\tnames.append(library.getName())\n\treturn names",
+                  "type": "script"
+                }
+              ],
+              "type": "expr"
+            }
+          },
+          "position.display": {
+            "binding": {
+              "config": {
+                "path": "view.custom.isEditing"
+              },
+              "type": "property"
+            }
+          }
+        },
+        "props": {
+          "direction": "column",
+          "justify": "space-between",
+          "style": {
+            "marginTop": "1rem"
+          }
+        },
+        "type": "ia.container.flex"
+      },
+      {
+        "children": [
+          {
+            "meta": {
+              "name": "Label"
+            },
+            "position": {
+              "shrink": 0
+            },
+            "props": {
+              "style": {
+                "classes": "Exchange/IconManager/typography-header"
+              },
+              "text": "New Name"
+            },
+            "type": "ia.display.label"
+          },
+          {
+            "meta": {
+              "name": "TextField"
+            },
+            "position": {
+              "basis": "32px",
+              "shrink": 0
+            },
+            "propConfig": {
+              "props.text": {
+                "binding": {
+                  "config": {
+                    "path": "view.params.name"
+                  },
+                  "transforms": [
+                    {
+                      "expression": "if(isNull({value}), \u0027\u0027, {value})",
+                      "type": "expression"
+                    }
+                  ],
+                  "type": "property"
+                }
+              }
+            },
+            "props": {
+              "deferUpdates": false,
+              "placeholder": "New Name...",
+              "style": {
+                "marginBottom": "0.5rem"
+              }
+            },
+            "type": "ia.input.text-field"
+          },
+          {
+            "children": [
+              {
+                "events": {
+                  "component": {
+                    "onActionPerformed": {
+                      "config": {
+                        "script": "\tself.view.custom.isRenaming \u003d False\n\tself.parent.parent.getChild(\"TextField\").props.text \u003d \u0027\u0027"
+                      },
+                      "scope": "G",
+                      "type": "script"
+                    }
+                  }
+                },
+                "meta": {
+                  "name": "Cancel"
+                },
+                "props": {
+                  "style": {
+                    "padding": "0.25rem"
+                  },
+                  "text": "Cancel"
+                },
+                "type": "ia.input.button"
+              },
+              {
+                "events": {
+                  "component": {
+                    "onActionPerformed": {
+                      "config": {
+                        "script": "\toldName \u003d self.view.params.name\n\tnewName \u003d self.parent.parent.getChild(\"TextField\").props.text\n\tlibrary \u003d exchange.svg.Library(oldName)\n\tlibrary.rename(newName)\n\texchange.perspective.broadcastMessage(\u0027iconManager_refreshLibraries\u0027)\n\t\n\tself.view.custom.isRenaming \u003d False\n\tself.getSibling(\"TextField\").props.text \u003d \"\"\n\tself.view.params.name \u003d newName"
+                      },
+                      "scope": "G",
+                      "type": "script"
+                    }
+                  }
+                },
+                "meta": {
+                  "name": "Save"
+                },
+                "position": {
+                  "shrink": 0
+                },
+                "propConfig": {
+                  "props.enabled": {
+                    "binding": {
+                      "config": {
+                        "path": ".../TextField.props.text"
+                      },
+                      "transforms": [
+                        {
+                          "code": "\t\n\tif value in ([\u0027\u0027, None]):\n\t\treturn False\n\t\n\tif value in self.view.custom.existingLibraries:\n\t\treturn False\n\t\t\n\treturn True",
+                          "type": "script"
+                        }
+                      ],
+                      "type": "property"
+                    }
+                  }
+                },
+                "props": {
+                  "image": {
+                    "position": "center",
+                    "width": 30
+                  },
+                  "style": {
+                    "marginLeft": "auto"
+                  },
+                  "text": "Save Name"
+                },
+                "type": "ia.input.button"
+              }
+            ],
+            "meta": {
+              "name": "Buttons"
+            },
+            "type": "ia.container.flex"
+          }
+        ],
+        "meta": {
+          "name": "Rename"
+        },
+        "position": {
+          "shrink": 0
+        },
+        "propConfig": {
+          "position.display": {
+            "binding": {
+              "config": {
+                "path": "view.custom.isRenaming"
+              },
+              "type": "property"
+            }
+          }
+        },
+        "props": {
+          "direction": "column",
+          "style": {
+            "marginTop": "1rem"
+          }
+        },
+        "type": "ia.container.flex"
+      }
+    ],
+    "meta": {
+      "name": "root"
+    },
+    "props": {
+      "direction": "column"
+    },
+    "scripts": {
+      "customMethods": [],
+      "extensionFunctions": null,
+      "messageHandlers": [
+        {
+          "messageType": "iconManager_refreshLibraries",
+          "pageScope": false,
+          "script": "\tself.view.refreshBinding(\u0027custom.existingLibraries\u0027)\n\t\n\t\n\tlibraries \u003d [library.name for library in exchange.svg.getLibraries()]\n\tif self.view.params.name not in libraries:\n\t\tself.view.params.name \u003d None",
+          "sessionScope": true,
+          "viewScope": false
+        }
+      ]
+    },
+    "type": "ia.container.flex"
+  }
+}
